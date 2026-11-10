@@ -97,9 +97,11 @@ export class StudentExamController {
 
   /** Current user's latest attempts across all exams (titles + exam type name). */
   @Get('attempts')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(Role.STUDENT)
-  async myAttempts(@CurrentUser('id') userId: number) {
+  @UseGuards(JwtOptionalAuthGuard)
+  async myAttempts(@CurrentUser('id') userId?: number) {
+    // The exam catalogue is public. A stale browser token should not make its
+    // optional "recent attempts" section fail or emit an authentication error.
+    if (!userId) return [];
     const attempts = await this.examAttemptRepo.findByUserId(userId, 10);
     const withTitles = await Promise.all(
       attempts.map(async (attempt) => {

@@ -665,6 +665,179 @@ export async function initDatabaseTables(dataSource: DataSource) {
         ON student_self_assessments (user_id, created_at DESC);
     `);
     // END: Learner quiz
+
+    // Exam module — the listing API is available immediately after a fresh
+    // database is created. Exam content is still populated separately by
+    // `npm run seed:exams`; this block only provides the required schema.
+    await dataSource.query(`
+      DO $$ BEGIN
+        CREATE TYPE exam_status AS ENUM ('DRAFT', 'PUBLISHED', 'ARCHIVED');
+      EXCEPTION WHEN duplicate_object THEN null;
+      END $$;
+      DO $$ BEGIN
+        CREATE TYPE exam_attempt_status AS ENUM ('IN_PROGRESS', 'SUBMITTED', 'EXPIRED');
+      EXCEPTION WHEN duplicate_object THEN null;
+      END $$;
+      DO $$ BEGIN
+        CREATE TYPE exam_question_type AS ENUM (
+          'MULTIPLE_CHOICE', 'MULTI_SELECT', 'TRUE_FALSE', 'FILL_BLANK',
+          'MATCHING', 'SHORT_ANSWER', 'ESSAY', 'AUDIO_RECORD'
+        );
+      EXCEPTION WHEN duplicate_object THEN null;
+      END $$;
+      DO $$ BEGIN
+        CREATE TYPE exam_material_type AS ENUM ('AUDIO', 'PASSAGE', 'IMAGE', 'TEXT');
+      EXCEPTION WHEN duplicate_object THEN null;
+      END $$;
+
+      CREATE TABLE IF NOT EXISTS exam_types (
+        id BIGSERIAL PRIMARY KEY,
+        name VARCHAR(100) NOT NULL UNIQUE,
+        description TEXT,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE IF NOT EXISTS exam_formats (
+        id BIGSERIAL PRIMARY KEY,
+        exam_type_id BIGINT NOT NULL REFERENCES exam_types(id),
+        name VARCHAR(255) NOT NULL,
+        version VARCHAR(50) NOT NULL,
+        description TEXT,
+        duration_seconds INTEGER,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        effective_from DATE,
+        effective_to DATE,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (exam_type_id, name, version)
+      );
+      CREATE TABLE IF NOT EXISTS exam_format_sections (
+        id BIGSERIAL PRIMARY KEY,
+        exam_format_id BIGINT NOT NULL REFERENCES exam_formats(id) ON DELETE CASCADE,
+        name VARCHAR(255) NOT NULL,
+        description TEXT,
+        instructions TEXT,
+        position INTEGER NOT NULL,
+        duration_seconds INTEGER,
+        question_count INTEGER NOT NULL DEFAULT 0,
+        section_type VARCHAR(20),
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (exam_format_id, position)
+      );
+      CREATE TABLE IF NOT EXISTS exams (
+        id BIGSERIAL PRIMARY KEY,
+        exam_format_id BIGINT NOT NULL REFERENCES exam_formats(id),
+        title VARCHAR(255) NOT NULL,
+        description TEXT,
+        is_premium BOOLEAN NOT NULL DEFAULT FALSE,
+        duration_seconds INTEGER,
+        status exam_status NOT NULL DEFAULT 'DRAFT',
+        created_by BIGINT REFERENCES users(id),
+        published_at TIMESTAMP,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE IF NOT EXISTS exam_sections (
+        id BIGSERIAL PRIMARY KEY,
+        exam_id BIGINT NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+        format_section_id BIGINT REFERENCES exam_format_sections(id),
+        name VARCHAR(255) NOT NULL,
+        description TEXT,
+        instructions TEXT,
+        position INTEGER NOT NULL,
+        duration_seconds INTEGER,
+        question_count INTEGER NOT NULL DEFAULT 0,
+        section_type VARCHAR(20),
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (exam_id, position)
+      );
+      CREATE TABLE IF NOT EXISTS exam_question_groups (
+        id BIGSERIAL PRIMARY KEY,
+        section_id BIGINT NOT NULL REFERENCES exam_sections(id) ON DELETE CASCADE,
+        group_type VARCHAR(50) NOT NULL DEFAULT 'CUSTOM',
+        title TEXT,
+        instructions TEXT,
+        position INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (section_id, position)
+      );
+      CREATE TABLE IF NOT EXISTS exam_group_materials (
+        id BIGSERIAL PRIMARY KEY,
+        group_id BIGINT NOT NULL REFERENCES exam_question_groups(id) ON DELETE CASCADE,
+        type exam_material_type NOT NULL DEFAULT 'TEXT',
+        title VARCHAR(255),
+        content TEXT,
+        file_url TEXT,
+        transcript TEXT,
+        position INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE IF NOT EXISTS exam_questions (
+        id BIGSERIAL PRIMARY KEY,
+        section_id BIGINT NOT NULL REFERENCES exam_sections(id) ON DELETE CASCADE,
+        group_id BIGINT REFERENCES exam_question_groups(id) ON DELETE CASCADE,
+        type exam_question_type NOT NULL DEFAULT 'MULTIPLE_CHOICE',
+        question TEXT NOT NULL,
+        explanation TEXT,
+        points NUMERIC(8,2) NOT NULL DEFAULT 1,
+        position INTEGER NOT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (group_id, position)
+      );
+      CREATE TABLE IF NOT EXISTS exam_options (
+        id BIGSERIAL PRIMARY KEY,
+        question_id BIGINT NOT NULL REFERENCES exam_questions(id) ON DELETE CASCADE,
+        content TEXT NOT NULL,
+        is_correct BOOLEAN NOT NULL DEFAULT FALSE,
+        position INTEGER NOT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (question_id, position)
+      );
+      CREATE TABLE IF NOT EXISTS exam_attempts (
+        id BIGSERIAL PRIMARY KEY,
+        exam_id BIGINT NOT NULL REFERENCES exams(id) ON DELETE CASCADE,
+        user_id BIGINT NOT NULL REFERENCES users(id),
+        score NUMERIC(8,2) NOT NULL DEFAULT 0,
+        correct_count INTEGER NOT NULL DEFAULT 0,
+        total_questions INTEGER NOT NULL DEFAULT 0,
+        status exam_attempt_status NOT NULL DEFAULT 'IN_PROGRESS',
+        started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        submitted_at TIMESTAMP,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE IF NOT EXISTS exam_answers (
+        id BIGSERIAL PRIMARY KEY,
+        attempt_id BIGINT NOT NULL REFERENCES exam_attempts(id) ON DELETE CASCADE,
+        question_id BIGINT NOT NULL REFERENCES exam_questions(id) ON DELETE CASCADE,
+        selected_option_id BIGINT REFERENCES exam_options(id) ON DELETE SET NULL,
+        answer_text TEXT,
+        is_correct BOOLEAN NOT NULL DEFAULT FALSE,
+        earned_points NUMERIC(8,2) NOT NULL DEFAULT 0,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (attempt_id, question_id)
+      );
+      ALTER TABLE exam_types ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;
+      ALTER TABLE exam_formats ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;
+      ALTER TABLE exams ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;
+      CREATE INDEX IF NOT EXISTS idx_exams_status ON exams(status);
+      CREATE INDEX IF NOT EXISTS idx_exams_format_id ON exams(exam_format_id);
+      CREATE INDEX IF NOT EXISTS idx_exam_types_deleted_at ON exam_types(deleted_at);
+      CREATE INDEX IF NOT EXISTS idx_exam_formats_deleted_at ON exam_formats(deleted_at);
+      CREATE INDEX IF NOT EXISTS idx_exams_deleted_at ON exams(deleted_at);
+      CREATE INDEX IF NOT EXISTS idx_exam_sections_exam_id ON exam_sections(exam_id);
+      CREATE INDEX IF NOT EXISTS idx_exam_questions_group_id ON exam_questions(group_id);
+      CREATE INDEX IF NOT EXISTS idx_exam_options_question_id ON exam_options(question_id);
+      CREATE INDEX IF NOT EXISTS idx_exam_attempts_user_id ON exam_attempts(user_id);
+      CREATE INDEX IF NOT EXISTS idx_exam_answers_attempt_id ON exam_answers(attempt_id);
+    `);
   } catch (error) {
     logger.error(`Lỗi khi khởi tạo bảng database: ${(error as Error).message}`);
   }
