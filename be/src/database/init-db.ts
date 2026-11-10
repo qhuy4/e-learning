@@ -287,7 +287,384 @@ export async function initDatabaseTables(dataSource: DataSource) {
       CREATE INDEX IF NOT EXISTS idx_refresh_sessions_token_hash ON refresh_sessions(token_hash);
     `);
 
+
+    // 8. lesson_materials - tài liệu đính kèm từng bài học (file lưu trên R2)
+    await dataSource.query(`
+      CREATE TABLE IF NOT EXISTS lesson_materials (
+        id BIGSERIAL PRIMARY KEY,
+        lesson_id BIGINT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+        title VARCHAR(255) NOT NULL,
+        description TEXT,
+        file_key VARCHAR(500) NOT NULL,
+        file_name VARCHAR(255) NOT NULL,
+        file_size BIGINT,
+        mime_type VARCHAR(100),
+        position INTEGER NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_lesson_materials_lesson_id ON lesson_materials (lesson_id);
+    `);
+
+    // 9. lessons.thumbnail - ảnh xem trước khi phát video (file lưu trên R2)
+    await dataSource.query(`
+      ALTER TABLE lessons ADD COLUMN IF NOT EXISTS thumbnail VARCHAR(255);
+    `);
+
     logger.log('Khởi tạo / kiểm tra các bảng instructor và auth thành công!');
+
+    // BEGIN: Instructor Skill Profiling (NEW MODULE)
+    // 7. Tạo enum skill_category, skill_source_type, skill_evidence_status
+    await dataSource.query(`
+      DO $$ BEGIN
+        CREATE TYPE skill_category_enum AS ENUM ('SUBJECT', 'PEDAGOGY');
+      EXCEPTION WHEN duplicate_object THEN null;
+      END $$;
+    `);
+    await dataSource.query(
+      `ALTER TYPE skill_category_enum ADD VALUE IF NOT EXISTS 'LANGUAGE';`,
+    );
+    await dataSource.query(
+      `ALTER TYPE skill_category_enum ADD VALUE IF NOT EXISTS 'EXAM';`,
+    );
+    await dataSource.query(`
+      DO $$ BEGIN
+        CREATE TYPE skill_source_type_enum AS ENUM ('SELF_ASSESSMENT', 'EXPERIENCE', 'LESSON_PLAN', 'CERTIFICATE', 'STUDENT_RATING', 'STUDENT_OUTCOME');
+      EXCEPTION WHEN duplicate_object THEN null;
+      END $$;
+    `);
+    await dataSource.query(`
+      DO $$ BEGIN
+        CREATE TYPE skill_evidence_status_enum AS ENUM ('ACTIVE', 'SUPERSEDED', 'REVOKED');
+      EXCEPTION WHEN duplicate_object THEN null;
+      END $$;
+    `);
+
+    // 8. Tạo bảng instructor_skills
+    await dataSource.query(`
+      CREATE TABLE IF NOT EXISTS instructor_skills (
+        id BIGSERIAL PRIMARY KEY,
+        code VARCHAR(100) NOT NULL UNIQUE,
+        name VARCHAR(150) NOT NULL,
+        category skill_category_enum NOT NULL,
+        description TEXT,
+        display_order INT NOT NULL DEFAULT 0,
+        is_active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    // 9. Tạo bảng instructor_skill_profiles
+    await dataSource.query(`
+      CREATE TABLE IF NOT EXISTS instructor_skill_profiles (
+        id BIGSERIAL PRIMARY KEY,
+        instructor_id BIGINT NOT NULL REFERENCES instructor_profiles(id) ON DELETE CASCADE,
+        skill_id BIGINT NOT NULL REFERENCES instructor_skills(id) ON DELETE RESTRICT,
+        score NUMERIC(4,3) NOT NULL CHECK (score BETWEEN 0 AND 1),
+        confidence NUMERIC(4,3) NOT NULL CHECK (confidence BETWEEN 0 AND 1),
+        evidence_count INT NOT NULL DEFAULT 0,
+        model_version VARCHAR(30) NOT NULL,
+        computed_at TIMESTAMP NOT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_instructor_skill_profiles_instructor_skill ON instructor_skill_profiles(instructor_id, skill_id);
+      CREATE INDEX IF NOT EXISTS idx_instructor_skill_profiles_skill_score_desc ON instructor_skill_profiles(skill_id, score DESC);
+    `);
+
+    // 10. Tạo bảng instructor_skill_evidences
+    await dataSource.query(`
+      CREATE TABLE IF NOT EXISTS instructor_skill_evidences (
+        id BIGSERIAL PRIMARY KEY,
+        instructor_id BIGINT NOT NULL REFERENCES instructor_profiles(id) ON DELETE CASCADE,
+        skill_id BIGINT NOT NULL REFERENCES instructor_skills(id) ON DELETE RESTRICT,
+        source_type skill_source_type_enum NOT NULL,
+        source_id VARCHAR(100),
+        score NUMERIC(4,3) NOT NULL CHECK (score BETWEEN 0 AND 1),
+        weight NUMERIC(5,4) NOT NULL CHECK (weight >= 0),
+        confidence NUMERIC(4,3) NOT NULL CHECK (confidence BETWEEN 0 AND 1),
+        observed_at TIMESTAMP NOT NULL,
+        extractor_version VARCHAR(30) NOT NULL,
+        status skill_evidence_status_enum NOT NULL DEFAULT 'ACTIVE',
+        metadata JSONB,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_instructor_skill_evidences_active ON instructor_skill_evidences(instructor_id, skill_id, source_type, source_id, extractor_version) WHERE status='ACTIVE';
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_instructor_skill_evidences_null_source_active ON instructor_skill_evidences(instructor_id, skill_id, source_type, extractor_version) WHERE source_id IS NULL AND status='ACTIVE';
+      CREATE INDEX IF NOT EXISTS idx_instructor_skill_evidences_instructor_skill_status ON instructor_skill_evidences(instructor_id, skill_id, status);
+      CREATE INDEX IF NOT EXISTS idx_instructor_skill_evidences_source_type_id ON instructor_skill_evidences(source_type, source_id);
+    `);
+
+    // 11. Seed instructor_skills (idempotent) — bảng mã chung v2.
+    //     Đổi mã cũ *_teaching trước khi seed để không tạo bản trùng.
+    await dataSource.query(`
+      UPDATE instructor_skills SET code = 'grammar', name = 'Grammar' WHERE code = 'grammar_teaching';
+      UPDATE instructor_skills SET code = 'vocabulary', name = 'Vocabulary' WHERE code = 'vocabulary_teaching';
+      UPDATE instructor_skills SET code = 'speaking', name = 'Speaking' WHERE code = 'speaking_teaching';
+      UPDATE instructor_skills SET code = 'listening', name = 'Listening' WHERE code = 'listening_teaching';
+      UPDATE instructor_skills SET code = 'writing', name = 'Writing' WHERE code = 'writing_teaching';
+      UPDATE instructor_skills SET code = 'pronunciation', name = 'Pronunciation' WHERE code = 'pronunciation_teaching';
+      UPDATE instructor_skills SET category = 'LANGUAGE'
+        WHERE code IN ('grammar', 'vocabulary', 'speaking', 'listening', 'writing', 'pronunciation');
+    `);
+    await dataSource.query(`
+      INSERT INTO instructor_skills (code, name, category, description, display_order, is_active)
+      VALUES
+        ('grammar', 'Grammar', 'LANGUAGE', 'English grammar rules and structures', 1, TRUE),
+        ('vocabulary', 'Vocabulary', 'LANGUAGE', 'English vocabulary and word usage', 2, TRUE),
+        ('speaking', 'Speaking', 'LANGUAGE', 'English speaking skills and fluency', 3, TRUE),
+        ('listening', 'Listening', 'LANGUAGE', 'English listening comprehension', 4, TRUE),
+        ('writing', 'Writing', 'LANGUAGE', 'English writing skills and composition', 5, TRUE),
+        ('pronunciation', 'Pronunciation', 'LANGUAGE', 'English pronunciation and phonetics', 6, TRUE),
+        ('reading', 'Reading', 'LANGUAGE', 'Reading comprehension', 7, TRUE),
+        ('ielts', 'IELTS', 'EXAM', 'IELTS certificate', 8, TRUE),
+        ('toeic', 'TOEIC', 'EXAM', 'TOEIC certificate', 9, TRUE),
+        ('toefl', 'TOEFL', 'EXAM', 'TOEFL certificate', 10, TRUE),
+        ('instructional_clarity', 'Instructional Clarity', 'PEDAGOGY', 'Clarity and effectiveness of teaching explanations', 11, TRUE),
+        ('student_engagement', 'Student Engagement', 'PEDAGOGY', 'Ability to engage and motivate students in learning', 12, TRUE)
+      ON CONFLICT (code) DO NOTHING;
+      UPDATE instructor_skills
+      SET display_order = CASE code
+        WHEN 'instructional_clarity' THEN 11
+        WHEN 'student_engagement' THEN 12
+        ELSE display_order
+      END
+      WHERE code IN ('instructional_clarity', 'student_engagement');
+    `);
+
+    // 12. Teaching Profile — các cột giảng viên tự khai báo trên instructor_profiles
+    await dataSource.query(`
+      ALTER TABLE instructor_profiles ADD COLUMN IF NOT EXISTS experience_years SMALLINT;
+      ALTER TABLE instructor_profiles ADD COLUMN IF NOT EXISTS teaching_levels JSON;
+      ALTER TABLE instructor_profiles ADD COLUMN IF NOT EXISTS teaching_methods JSON;
+      ALTER TABLE instructor_profiles ADD COLUMN IF NOT EXISTS teaching_video_url TEXT;
+    `);
+
+    // 13. Availability exceptions — "extra availability" (exception cộng thêm giờ thay vì chặn)
+    // await dataSource.query(`
+    //   ALTER TABLE instructor_availability_exceptions ADD COLUMN IF NOT EXISTS is_extra BOOLEAN NOT NULL DEFAULT FALSE;
+    // `);
+    await dataSource.query(`
+      DO $$
+      BEGIN
+        IF to_regclass('public.instructor_availability_exceptions') IS NOT NULL THEN
+          ALTER TABLE instructor_availability_exceptions ADD COLUMN IF NOT EXISTS is_extra BOOLEAN NOT NULL DEFAULT FALSE;
+        END IF;
+      END $$;
+    `);
+
+    // 14. Skill Scoring v2 — feature store (input ML) + minh bạch model trên profile
+    await dataSource.query(`
+      CREATE TABLE IF NOT EXISTS instructor_skill_features (
+        id BIGSERIAL PRIMARY KEY,
+        instructor_id BIGINT NOT NULL REFERENCES instructor_profiles(id) ON DELETE CASCADE,
+        skill_id BIGINT NOT NULL REFERENCES instructor_skills(id) ON DELETE RESTRICT,
+        features JSONB NOT NULL,
+        sample_size INT NOT NULL DEFAULT 0,
+        feature_version VARCHAR(30) NOT NULL DEFAULT 'fv1',
+        computed_at TIMESTAMP NOT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_instructor_skill_features_instructor_skill ON instructor_skill_features(instructor_id, skill_id);
+    `);
+    await dataSource.query(`
+      ALTER TABLE instructor_skill_profiles ADD COLUMN IF NOT EXISTS model_kind VARCHAR(10) NOT NULL DEFAULT 'heuristic';
+      ALTER TABLE instructor_skill_profiles ADD COLUMN IF NOT EXISTS score_model NUMERIC(4,3) CHECK (score_model BETWEEN 0 AND 1);
+    `);
+
+    // 15. Teacher evidence v2 — phân loại VERIFIED/INFERRED/DECLARED,
+    //     verified_ratio, OCR copy trên chứng chỉ đã duyệt.
+    await dataSource.query(`
+      ALTER TABLE instructor_skill_profiles
+        ADD COLUMN IF NOT EXISTS verified_ratio NUMERIC(4,3) NOT NULL DEFAULT 0
+        CHECK (verified_ratio BETWEEN 0 AND 1);
+      ALTER TABLE instructor_skill_evidences
+        ADD COLUMN IF NOT EXISTS verification VARCHAR(10) NOT NULL DEFAULT 'INFERRED';
+      ALTER TABLE instructor_skill_evidences
+        ADD COLUMN IF NOT EXISTS capability VARCHAR(20) NOT NULL DEFAULT 'TEACHING';
+      CREATE INDEX IF NOT EXISTS idx_instructor_skill_evidences_verification
+        ON instructor_skill_evidences(verification);
+      ALTER TABLE instructor_certificates ADD COLUMN IF NOT EXISTS ocr_status VARCHAR(20);
+      ALTER TABLE instructor_certificates ADD COLUMN IF NOT EXISTS ocr_raw_text TEXT;
+      ALTER TABLE instructor_certificates ADD COLUMN IF NOT EXISTS ocr_extracted_data JSONB;
+    `);
+    // Bằng chứng cũ bị dựng lại theo phân loại mới (giữ lịch sử, không xóa).
+    // Idempotent: chỉ đánh dấu lại rows cũ (verification còn DEFAULT 'INFERRED'
+    // từ khi ADD COLUMN) — rows chứng chỉ mới sinh bởi refresh luôn VERIFIED
+    // nên không bị đụng ở các lần boot sau (trước đây chạy mỗi boot → nghiệt
+    // toàn bộ evidence sau mỗi lần khởi động).
+    await dataSource.query(`
+      UPDATE instructor_skill_evidences
+      SET status = 'SUPERSEDED'
+      WHERE status = 'ACTIVE' AND (metadata ->> 'extracted') = 'true'
+        AND verification = 'INFERRED';
+      UPDATE instructor_skill_evidences
+      SET verification = 'DECLARED', weight = 0
+      WHERE source_type = 'SELF_ASSESSMENT'
+        AND (metadata ->> 'extracted') IS DISTINCT FROM 'true';
+      UPDATE instructor_certificates ic
+      SET ocr_raw_text = ac.ocr_raw_text,
+          ocr_extracted_data = ac.ocr_extracted_data,
+          ocr_status = ac.ocr_status
+      FROM instructor_applications ia
+      JOIN instructor_application_certificates ac ON ac.application_id = ia.id
+      WHERE ic.user_id = ia.user_id
+        AND ic.certificate_name = ac.certificate_name
+        AND ic.issued_at IS NOT DISTINCT FROM ac.issued_at
+        AND ic.ocr_extracted_data IS NULL
+        AND ac.ocr_extracted_data IS NOT NULL;
+    `);
+
+    // 16. Evidence-driven assessment runs/history. Latest profile remains a
+    // projection; immutable runs/results/snapshots are the audit trail.
+    await dataSource.query(`
+      ALTER TABLE instructor_skill_profiles ALTER COLUMN score DROP NOT NULL;
+      ALTER TABLE instructor_skill_profiles ALTER COLUMN confidence DROP NOT NULL;
+      ALTER TABLE instructor_skill_profiles
+        ADD COLUMN IF NOT EXISTS assessment_status VARCHAR(30) NOT NULL DEFAULT 'PROVISIONAL';
+      ALTER TABLE instructor_skill_profiles
+        ADD COLUMN IF NOT EXISTS independent_evidence_count INT NOT NULL DEFAULT 0;
+      ALTER TABLE instructor_skill_profiles
+        ADD COLUMN IF NOT EXISTS current_run_id BIGINT;
+
+      CREATE TABLE IF NOT EXISTS skill_assessment_runs (
+        id BIGSERIAL PRIMARY KEY,
+        instructor_id BIGINT NOT NULL REFERENCES instructor_profiles(id) ON DELETE CASCADE,
+        trigger_type VARCHAR(30) NOT NULL,
+        processing_status VARCHAR(20) NOT NULL DEFAULT 'PROCESSING',
+        algorithm_version VARCHAR(30) NOT NULL,
+        input_hash VARCHAR(64),
+        affected_skill_ids BIGINT[],
+        started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        completed_at TIMESTAMP,
+        error TEXT,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_skill_assessment_runs_instructor_id
+        ON skill_assessment_runs(instructor_id, id DESC);
+
+      CREATE TABLE IF NOT EXISTS skill_assessment_results (
+        id BIGSERIAL PRIMARY KEY,
+        run_id BIGINT NOT NULL REFERENCES skill_assessment_runs(id) ON DELETE CASCADE,
+        skill_id BIGINT NOT NULL REFERENCES instructor_skills(id) ON DELETE RESTRICT,
+        score NUMERIC(4,3) CHECK (score BETWEEN 0 AND 1),
+        confidence NUMERIC(4,3) CHECK (confidence BETWEEN 0 AND 1),
+        assessment_status VARCHAR(30) NOT NULL,
+        evidence_count INT NOT NULL DEFAULT 0,
+        independent_evidence_count INT NOT NULL DEFAULT 0,
+        verified_ratio NUMERIC(4,3) NOT NULL DEFAULT 0,
+        explanation JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(run_id, skill_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS skill_assessment_evidence_snapshots (
+        id BIGSERIAL PRIMARY KEY,
+        run_id BIGINT NOT NULL REFERENCES skill_assessment_runs(id) ON DELETE CASCADE,
+        skill_id BIGINT NOT NULL REFERENCES instructor_skills(id) ON DELETE RESTRICT,
+        evidence_id BIGINT REFERENCES instructor_skill_evidences(id) ON DELETE SET NULL,
+        source_type VARCHAR(40) NOT NULL,
+        source_id VARCHAR(100),
+        independence_key VARCHAR(180) NOT NULL,
+        eligible BOOLEAN NOT NULL,
+        exclusion_reason VARCHAR(100),
+        normalized_score NUMERIC(4,3),
+        effective_weight NUMERIC(10,6),
+        contribution JSONB NOT NULL DEFAULT '{}'::jsonb,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_skill_assessment_snapshots_run_skill
+        ON skill_assessment_evidence_snapshots(run_id, skill_id);
+
+      CREATE TABLE IF NOT EXISTS skill_recommendations (
+        id BIGSERIAL PRIMARY KEY,
+        instructor_id BIGINT NOT NULL REFERENCES instructor_profiles(id) ON DELETE CASCADE,
+        skill_id BIGINT NOT NULL REFERENCES instructor_skills(id) ON DELETE RESTRICT,
+        recommendation_type VARCHAR(50) NOT NULL,
+        status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+        rationale TEXT NOT NULL,
+        created_by_run_id BIGINT REFERENCES skill_assessment_runs(id) ON DELETE SET NULL,
+        completed_at TIMESTAMP,
+        dismissed_at TIMESTAMP,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_skill_recommendations_active_gap
+        ON skill_recommendations(instructor_id, skill_id, recommendation_type)
+        WHERE status = 'ACTIVE';
+    `);
+
+    // END: Instructor Skill Profiling
+    logger.log(
+      'Khởi tạo / kiểm tra bảng instructor_skill_profiling thành công!',
+    );
+
+    // BEGIN: Student Assessment (writing sample -> CEFR + focus targets)
+    await dataSource.query(`
+      CREATE TABLE IF NOT EXISTS student_assessments (
+        id BIGSERIAL PRIMARY KEY,
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        cefr_band VARCHAR(4),
+        cefr_mean_level NUMERIC(4,2),
+        vocab_coverage NUMERIC(4,3),
+        vocab_low_confidence BOOLEAN,
+        grammar_error_signal NUMERIC(7,2),
+        grammar_reliability VARCHAR(8),
+        word_count INT,
+        accepted_changes INT,
+        rejected_changes INT,
+        grammar_model_version VARCHAR(80),
+        vocab_model_version VARCHAR(80),
+        text_sha256 CHAR(64),
+        raw JSONB,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_student_assessments_user_created
+        ON student_assessments (user_id, created_at DESC);
+    `);
+    // END: Student Assessment
+
+    // BEGIN: Learner quiz (cloze từ vựng) + self-assessment — skill match 3 bước
+    await dataSource.query(`
+      CREATE TABLE IF NOT EXISTS student_quiz_attempts (
+        id BIGSERIAL PRIMARY KEY,
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        form_seed BIGINT NOT NULL,
+        item_count INT NOT NULL,
+        raw_score INT NOT NULL,
+        band VARCHAR(8),
+        band_source VARCHAR(16),
+        provisional_band VARCHAR(8),
+        theta NUMERIC(8,4),
+        se NUMERIC(8,4),
+        calibrated BOOLEAN,
+        per_band JSONB,
+        responses JSONB,
+        raw JSONB,
+        model_version VARCHAR(80),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_student_quiz_attempts_user_created
+        ON student_quiz_attempts (user_id, created_at DESC);
+
+      -- Tự sửa width nếu bảng được tạo từ bản build cũ (idempotent).
+      ALTER TABLE student_quiz_attempts ALTER COLUMN band TYPE VARCHAR(8);
+      ALTER TABLE student_quiz_attempts ALTER COLUMN provisional_band TYPE VARCHAR(8);
+      ALTER TABLE student_quiz_attempts ALTER COLUMN theta TYPE NUMERIC(8,4);
+      ALTER TABLE student_quiz_attempts ALTER COLUMN se TYPE NUMERIC(8,4);
+
+      CREATE TABLE IF NOT EXISTS student_self_assessments (
+        id BIGSERIAL PRIMARY KEY,
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        band VARCHAR(8) NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_student_self_assessments_user_created
+        ON student_self_assessments (user_id, created_at DESC);
+    `);
+    // END: Learner quiz
   } catch (error) {
     logger.error(`Lỗi khi khởi tạo bảng database: ${(error as Error).message}`);
   }
