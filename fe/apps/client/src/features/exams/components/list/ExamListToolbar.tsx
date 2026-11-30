@@ -66,7 +66,7 @@ export function ExamListToolbar({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
-            Tổng kho đề thi
+            Kho đề thi
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Chọn loại đề, rồi bấm vào đề để bắt đầu làm bài

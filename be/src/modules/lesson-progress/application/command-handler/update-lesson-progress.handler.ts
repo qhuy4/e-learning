@@ -12,6 +12,8 @@ import { EnrollmentOrmEntity } from '@/modules/enrollments/infrastructure/entity
 import { LessonOrmEntity } from '@/modules/lessons/infrastructure/entity/lesson.orm-entity';
 import { LearningEvent } from '@/modules/achievements/application/event/learning.event';
 import { AchievementCriteria } from '@/modules/achievements/domain/enum/achievement-criteria.enum';
+import { EnrollmentCompletedEvent } from '@/modules/enrollments/application/event/enrollment-completed.event';
+import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
 
 @CommandHandler(UpdateLessonProgressCommand)
 export class UpdateLessonProgressHandler implements ICommandHandler<UpdateLessonProgressCommand> {
@@ -24,6 +26,8 @@ export class UpdateLessonProgressHandler implements ICommandHandler<UpdateLesson
     private readonly enrollmentRepository: Repository<EnrollmentOrmEntity>,
     @InjectRepository(LessonOrmEntity)
     private readonly lessonRepository: Repository<LessonOrmEntity>,
+    @InjectRepository(CourseOrmEntity)
+    private readonly courseRepo: Repository<CourseOrmEntity>,
     private readonly eventBus: EventBus,
   ) {}
 
@@ -100,11 +104,42 @@ export class UpdateLessonProgressHandler implements ICommandHandler<UpdateLesson
       ? Math.min(Math.round((totalWatchedSeconds / totalCourseSeconds) * 100), 100)
       : 0;
 
+    const enrollment = await this.enrollmentRepository.findOne({
+      where: { userId: userId.toString(), courseId: courseId.toString() },
+    });
+
+    const patch: Partial<EnrollmentOrmEntity> = { progress };
+    const wasCompleted = !!enrollment?.completedAt;
+    if (progress >= 100 && !wasCompleted) {
+      patch.completedAt = new Date();
+    }
+
     await this.enrollmentRepository.update(
       { userId: userId.toString(), courseId: courseId.toString() },
-      { progress },
+      patch,
     );
 
     this.logger.debug(`Synced enrollment progress: userId=${userId}, courseId=${courseId}, progress=${progress}`);
+
+    if (progress >= 100 && !wasCompleted) {
+      // Publish EnrollmentCompletedEvent
+      const course = await this.courseRepo.findOne({
+        where: { id: String(courseId) },
+      });
+      this.eventBus
+        .publish(
+          new EnrollmentCompletedEvent(
+            userId,
+            courseId,
+            course?.title ?? null,
+            course?.instructorId ? Number(course.instructorId) : null,
+          ),
+        )
+        .catch((err) =>
+          this.logger.error(
+            `Failed to publish EnrollmentCompletedEvent: ${(err as Error).message}`,
+          ),
+        );
+    }
   }
 }

@@ -2,8 +2,9 @@ import { Separator } from "@fe/components/ui/separator";
 import { SidebarTrigger } from "@fe/components/ui/sidebar";
 import { useTheme } from "@/components/theme-provider.tsx";
 import { Button } from "@fe/components/ui/button.tsx";
-import { Moon, Sun, Bell } from "lucide-react";
+import { Moon, Sun } from "lucide-react";
 import { useLocation } from "react-router";
+import { NotificationsBell } from "@/features/notifications/components/NotificationsBell";
 
 const PAGE_TITLES: Record<string, string> = {
   "/": "Tổng quan",
@@ -17,6 +18,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/achievements": "Thành tựu",
   "/qa": "Câu hỏi & Thảo luận",
   "/profile": "Hồ sơ",
+  "/notifications": "Thông báo",
 };
 
 export function SiteHeader() {
@@ -46,14 +48,7 @@ export function SiteHeader() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="relative h-9 w-9 rounded-full text-muted-foreground hover:text-foreground"
-          >
-            <Bell className="h-4.5 w-4.5" />
-            <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-red-500 border-2 border-background" />
-          </Button>
+          <NotificationsBell />
 
           <Button
             variant="ghost"

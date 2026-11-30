@@ -1,4 +1,4 @@
-import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { CommandHandler, EventBus, ICommandHandler } from '@nestjs/cqrs';
 import { Inject, Logger, HttpStatus } from '@nestjs/common';
 
 import { RefundPaymentCommand } from '@/modules/payments/application/command/refund-payment.command';
@@ -13,6 +13,11 @@ import {
   PaymentGatewayService,
 } from '@/modules/payments/domain/gateway/payment-gateway.interface';
 import { PaymentStatus } from '@/modules/payments/domain/enum/payment-status.enum';
+import { OrderRefundedEvent } from '@/modules/payments/application/event/order-refunded.event';
+import {
+  ORDER_REPOSITORY,
+  IOrderRepository,
+} from '@/modules/orders/domain/repository/order.repository';
 
 @CommandHandler(RefundPaymentCommand)
 export class RefundPaymentHandler
@@ -26,6 +31,11 @@ export class RefundPaymentHandler
 
     @Inject(PAYMENT_GATEWAY_SERVICE)
     private readonly gatewayService: PaymentGatewayService,
+
+    @Inject(ORDER_REPOSITORY)
+    private readonly orderRepository: IOrderRepository,
+
+    private readonly eventBus: EventBus,
   ) {}
 
   async execute(command: RefundPaymentCommand) {
@@ -62,6 +72,18 @@ export class RefundPaymentHandler
     }
 
     const updated = await this.paymentRepository.update(payment);
+
+    const order = await this.orderRepository.findById(updated.orderId);
+    if (order) {
+      this.eventBus.publish(
+        new OrderRefundedEvent(
+          Number(order.userId),
+          Number(updated.orderId),
+          Number(updated.amount ?? 0),
+          updated.currency ?? 'VND',
+        ),
+      );
+    }
 
     return {
       id: updated.id,

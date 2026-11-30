@@ -1,4 +1,4 @@
-import { ICommandHandler, CommandHandler } from '@nestjs/cqrs';
+import { ICommandHandler, CommandHandler, EventBus } from '@nestjs/cqrs';
 import { Inject } from '@nestjs/common';
 import { CreatePayoutCommand } from '@/modules/instructor-payouts/application/command/create-payout.command';
 import {
@@ -11,6 +11,7 @@ import {
 } from '@/modules/instructor-payouts/domain/repository/revenue-split.repository';
 import { PayoutStatus } from '@/modules/instructor-payouts/domain/enum/payout-status.enum';
 import { PaymentMethod } from '@/modules/instructor-payouts/domain/enum/payment-method.enum';
+import { PayoutCreatedEvent } from '@/modules/instructor-payouts/application/event/payout-events';
 
 @CommandHandler(CreatePayoutCommand)
 export class CreatePayoutHandler implements ICommandHandler<CreatePayoutCommand> {
@@ -19,6 +20,7 @@ export class CreatePayoutHandler implements ICommandHandler<CreatePayoutCommand>
     private readonly payoutRepository: IInstructorPayoutRepository,
     @Inject(REVENUE_SPLIT_REPOSITORY)
     private readonly revenueSplitRepository: IRevenueSplitRepository,
+    private readonly eventBus: EventBus,
   ) {}
 
   async execute(command: CreatePayoutCommand) {
@@ -58,6 +60,15 @@ export class CreatePayoutHandler implements ICommandHandler<CreatePayoutCommand>
       status: PayoutStatus.PENDING,
       paymentMethod: PaymentMethod.BANK_TRANSFER,
     });
+
+    this.eventBus.publish(
+      new PayoutCreatedEvent(
+        Number((payout as any).id),
+        Number(instructorId),
+        Number(totalInstructorAmount),
+        'VND',
+      ),
+    );
 
     // Mark splits as included_in_payout
     for (const split of periodSplits) {

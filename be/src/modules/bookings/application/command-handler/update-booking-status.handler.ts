@@ -1,4 +1,4 @@
-import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { CommandHandler, EventBus, ICommandHandler } from '@nestjs/cqrs';
 import { HttpStatus } from '@nestjs/common';
 import { AppException } from '@/common/exception/app.exception';
 import { ErrorCode } from '@/common/enum/error-code.enum';
@@ -8,6 +8,7 @@ import { DataSource } from 'typeorm';
 import { MeetingRoomStatus } from '@/modules/bookings/domain/enum/meeting-room-status.enum';
 import { BookingStatusEnum } from '@/modules/bookings/domain/enum/booking-status.enum';
 import { MeetingRoomRepositoryImpl } from '@/modules/meeting-room/infrastructure/repository/meeting-room.repository';
+import { BookingStatusChangedEvent } from '@/modules/bookings/application/event/booking-events';
 
 const VALID_TRANSITIONS: Record<number, number[]> = {
   0: [1, 2],
@@ -22,6 +23,7 @@ export class UpdateBookingStatusHandler implements ICommandHandler<UpdateBooking
     private readonly dataSource: DataSource,
     private readonly bookingRepository: BookingRepository,
     private readonly meetingRoomRepository: MeetingRoomRepositoryImpl,
+    private readonly eventBus: EventBus,
   ) {}
 
   async execute(command: UpdateBookingStatusCommand) {
@@ -40,8 +42,8 @@ export class UpdateBookingStatusHandler implements ICommandHandler<UpdateBooking
       );
     }
 
-    return this.dataSource.transaction(async (manager) => {
-      const updatedBooking = await this.bookingRepository.updateStatus(
+    const updatedBooking = await this.dataSource.transaction(async (manager) => {
+      const updated = await this.bookingRepository.updateStatus(
         command.id,
         command.status,
         manager,
@@ -58,7 +60,20 @@ export class UpdateBookingStatusHandler implements ICommandHandler<UpdateBooking
         );
       }
 
-      return updatedBooking;
+      return updated;
     });
+
+    this.eventBus.publish(
+      new BookingStatusChangedEvent(
+        Number(booking.id),
+        Number(booking.studentId),
+        Number(booking.instructorId),
+        command.status as BookingStatusEnum,
+        String(booking.bookingDate),
+        String(booking.startTime),
+      ),
+    );
+
+    return updatedBooking;
   }
 }

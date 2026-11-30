@@ -1,5 +1,7 @@
-import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { CommandHandler, EventBus, ICommandHandler } from '@nestjs/cqrs';
 import { Inject, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 
 import { ProcessPaymentCallbackCommand } from '@/modules/payments/application/command/process-payment-callback.command';
 import {
@@ -7,6 +9,8 @@ import {
   IPaymentRepository,
 } from '@/modules/payments/domain/repository/payment.repository';
 import { PaymentStatus } from '@/modules/payments/domain/enum/payment-status.enum';
+import { PaymentSucceededEvent } from '@/modules/payments/application/event/payment-succeeded.event';
+import { PaymentFailedEvent } from '@/modules/payments/application/event/payment-failed.event';
 
 import { ORDER_REPOSITORY, IOrderRepository } from '@/modules/orders/domain/repository/order.repository';
 import { OrderStatus } from '@/modules/orders/domain/enum/order-status.enum';
@@ -14,6 +18,8 @@ import { OrderStatus } from '@/modules/orders/domain/enum/order-status.enum';
 import { ENROLLMENT_REPOSITORY, IEnrollmentRepository } from '@/modules/enrollments/domain/repository/enrollment.repository';
 import { Enrollment } from '@/modules/enrollments/domain/entity/enrollment.entity';
 import { EnrollmentStatus } from '@/modules/enrollments/domain/enum/enrollment-status.enum';
+import { EnrollmentCreatedEvent } from '@/modules/enrollments/application/event/enrollment-created.event';
+import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
 
 @CommandHandler(ProcessPaymentCallbackCommand)
 export class ProcessPaymentCallbackHandler
@@ -30,6 +36,10 @@ export class ProcessPaymentCallbackHandler
 
     @Inject(ENROLLMENT_REPOSITORY)
     private readonly enrollmentRepository: IEnrollmentRepository,
+
+    @InjectRepository(CourseOrmEntity)
+    private readonly courseRepo: Repository<CourseOrmEntity>,
+    private readonly eventBus: EventBus,
   ) {}
 
   async execute(command: ProcessPaymentCallbackCommand) {
@@ -63,8 +73,30 @@ export class ProcessPaymentCallbackHandler
       `Payment ${updated.id} updated to ${updated.status} via callback`,
     );
 
+    const order = await this.orderRepository.findById(orderId);
+
     if (status === 'success') {
       await this.handlePaymentSuccess(orderId);
+      if (order) {
+        this.eventBus.publish(
+          new PaymentSucceededEvent(
+            Number(order.userId),
+            orderId,
+            Number(order.total ?? 0),
+            order.currency ?? 'VND',
+          ),
+        );
+      }
+    } else if (order) {
+      this.eventBus.publish(
+        new PaymentFailedEvent(
+          Number(order.userId),
+          orderId,
+          Number(order.total ?? 0),
+          order.currency ?? 'VND',
+          status,
+        ),
+      );
     }
 
     return updated;
@@ -78,31 +110,42 @@ export class ProcessPaymentCallbackHandler
       const order = await this.orderRepository.findById(orderId);
       if (order?.items) {
         for (const item of order.items) {
-          const enrollment = Enrollment.restore({
-            id: 0,
-            userId: order.userId,
-            courseId: item.courseId,
-            status: EnrollmentStatus.ACTIVE,
-            progress: 0,
-            pricePaid: item.finalPrice,
-            currency: order.currency,
-            completedAt: null,
-            lastAccessedAt: null,
-            expiresAt: null,
-            enrolledAt: new Date(),
-            createdAt: new Date(),
-            updatedAt: null,
-          });
-
           const exists = await this.enrollmentRepository.existsActiveByUserAndCourse(
             order.userId,
             item.courseId,
           );
 
           if (!exists) {
+            const enrollment = Enrollment.restore({
+              id: 0,
+              userId: order.userId,
+              courseId: item.courseId,
+              status: EnrollmentStatus.ACTIVE,
+              progress: 0,
+              pricePaid: item.finalPrice,
+              currency: order.currency,
+              completedAt: null,
+              lastAccessedAt: null,
+              expiresAt: null,
+              enrolledAt: new Date(),
+              createdAt: new Date(),
+              updatedAt: null,
+            });
+
             await this.enrollmentRepository.create(enrollment);
             this.logger.log(
               `Enrollment created: user ${order.userId}, course ${item.courseId}`,
+            );
+
+            const course = await this.courseRepo.findOne({
+              where: { id: String(item.courseId) },
+            });
+            this.eventBus.publish(
+              new EnrollmentCreatedEvent(
+                Number(order.userId),
+                Number(item.courseId),
+                course?.title ?? null,
+              ),
             );
           }
         }

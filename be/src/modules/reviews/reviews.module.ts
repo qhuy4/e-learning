@@ -6,6 +6,8 @@ import { EnrollmentsModule } from '@/modules/enrollments/enrollments.module';
 
 import { ReviewOrmEntity } from '@/modules/reviews/infrastructure/entity/review.orm-entity';
 import { ReviewImageOrmEntity } from '@/modules/reviews/infrastructure/entity/review-image.orm-entity';
+import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
+import { UserOrmEntity } from '@/modules/users/infrastructure/entity/user.orm.entity';
 import { ReviewRepository } from '@/modules/reviews/infrastructure/repository/review.repository';
 
 import { ReviewsController } from '@/modules/reviews/presentation/reviews.controller';
@@ -39,7 +41,7 @@ const CommandHandlers = [
     CqrsModule,
     StorageModule,
     EnrollmentsModule,
-    TypeOrmModule.forFeature([ReviewOrmEntity, ReviewImageOrmEntity]),
+    TypeOrmModule.forFeature([ReviewOrmEntity, ReviewImageOrmEntity, CourseOrmEntity, UserOrmEntity]),
   ],
   controllers: [
     ReviewsController,

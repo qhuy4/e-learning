@@ -1,10 +1,11 @@
-import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { CommandHandler, EventBus, ICommandHandler } from '@nestjs/cqrs';
 import { HttpStatus } from '@nestjs/common';
 import { AppException } from '@/common/exception/app.exception';
 import { ErrorCode } from '@/common/enum/error-code.enum';
 import { CreateBookingCommand } from '@/modules/bookings/application/command/create-booking.command';
 import { BookingRepository } from '@/modules/bookings/infrastructure/repository/booking.repository';
 import { AvailabilityRepository } from '@/modules/bookings/infrastructure/repository/availability.repository';
+import { BookingCreatedEvent } from '@/modules/bookings/application/event/booking-events';
 
 function toMin(t: string): number {
   const [h, m] = t.split(':').map(Number);
@@ -25,6 +26,7 @@ export class CreateBookingHandler implements ICommandHandler<CreateBookingComman
   constructor(
     private readonly bookingRepository: BookingRepository,
     private readonly availabilityRepository: AvailabilityRepository,
+    private readonly eventBus: EventBus,
   ) {}
 
   async execute(command: CreateBookingCommand) {
@@ -75,7 +77,7 @@ export class CreateBookingHandler implements ICommandHandler<CreateBookingComman
       throw new AppException(ErrorCode.BOOKING_TIME_CONFLICT, HttpStatus.CONFLICT);
     }
 
-    return this.bookingRepository.create({
+    const booking = await this.bookingRepository.create({
       student_id: command.studentId,
       instructor_id: command.instructorId,
       booking_date: command.bookingDate,
@@ -84,5 +86,20 @@ export class CreateBookingHandler implements ICommandHandler<CreateBookingComman
       notes: command.notes ?? null,
       status: 1,
     });
+
+    if (booking?.id) {
+      this.eventBus.publish(
+        new BookingCreatedEvent(
+          Number(booking.id),
+          Number(command.studentId),
+          Number(command.instructorId),
+          command.bookingDate,
+          command.startTime,
+          command.endTime,
+        ),
+      );
+    }
+
+    return booking;
   }
 }

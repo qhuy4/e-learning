@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router";
-import { Menu, X, LogOut, BookOpen, ChevronDown, User, ShoppingBag, CalendarDays, History } from "lucide-react";
+import { Menu, X, LogOut, BookOpen, ChevronDown, User, ShoppingBag, CalendarDays, History, Bell } from "lucide-react";
 import { Navigation } from "./Navigation";
 import { useCart } from "@/features/cart/hooks/use-cart";
+import { NotificationsBell } from "@/features/notifications/components/NotificationsBell";
 
 interface HeaderProps {
   user?: {
@@ -52,6 +53,7 @@ export const Header = ({ user, onLogout }: HeaderProps) => {
 
         {/* Desktop Actions */}
         <div className="hidden md:flex items-center gap-4">
+          {user ? <NotificationsBell /> : null}
           <Link
             to="/cart"
             className="relative p-2 text-muted-foreground hover:text-foreground transition-colors"
@@ -182,6 +184,14 @@ export const Header = ({ user, onLogout }: HeaderProps) => {
             </Link>
             {user ? (
               <>
+                <Link
+                  to="/notifications"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="flex items-center gap-2 px-2 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted rounded-lg"
+                >
+                  <Bell size={16} />
+                  Thông báo
+                </Link>
                 <div className="flex items-center gap-3 px-2 py-2">
                   <img
                     src={user.avatar || "https://ui-avatars.com/api/?name=" + encodeURIComponent(user.name || "U") + "&background=F38181&color=fff&bold=true&size=80"}

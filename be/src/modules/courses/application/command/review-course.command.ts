@@ -4,6 +4,7 @@ export class ReviewCourseCommand {
       id: string;
       status: number;
       rejectReason?: string;
+      reviewerId?: number;
     },
   ) {}
 }

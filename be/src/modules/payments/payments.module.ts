@@ -3,6 +3,7 @@ import { CqrsModule } from '@nestjs/cqrs';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { PaymentOrmEntity } from '@/modules/payments/infrastructure/entity/payment.orm-entity';
+import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
 import { PaymentRepository } from '@/modules/payments/infrastructure/repository/payment.repository';
 import { PAYMENT_REPOSITORY } from '@/modules/payments/domain/repository/payment.repository';
 
@@ -48,7 +49,7 @@ const QueryHandlers = [
 @Module({
   imports: [
     CqrsModule,
-    TypeOrmModule.forFeature([PaymentOrmEntity]),
+    TypeOrmModule.forFeature([PaymentOrmEntity, CourseOrmEntity]),
     OrdersModule,
     EnrollmentsModule,
   ],

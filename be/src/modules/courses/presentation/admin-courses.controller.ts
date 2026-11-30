@@ -2,6 +2,7 @@ import { Controller, Get, Param, Patch, Query, Body, UseGuards } from '@nestjs/c
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
 import { RolesGuard } from '@/common/guards/roles.guard';
 import { Roles } from '@/common/decorators/roles.decorator';
+import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { Role } from '@/common/enum/role.enum';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { PaginationDto } from '@/common/pagination/pagination.dto';
@@ -48,12 +49,14 @@ export class AdminCoursesController {
   review(
     @Param('id') id: string,
     @Body() body: { status: number; rejectReason?: string },
+    @CurrentUser('id') reviewerId: number,
   ) {
     return this.commandBus.execute(
       new ReviewCourseCommand({
         id,
         status: body.status,
         rejectReason: body.rejectReason,
+        reviewerId,
       }),
     );
   }

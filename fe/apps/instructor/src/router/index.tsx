@@ -21,6 +21,7 @@ import CertificatesPage from "@/pages/certificates/certificates-page"
 import CertificateDetailPage from "@/pages/certificates/certificate-detail-page"
 import CertificateCreatePage from "@/pages/certificates/certificate-create-page"
 import AchievementsPage from "@/pages/achievements/achievements-page"
+import { NotificationsPage } from "@/pages/notifications/notifications-page"
 import CourseAnalyticsPage from "@/pages/analytics/course-analytics-page"
 import CourseRevenuePage from "@/pages/analytics/course-revenue-page"
 import CourseReviewsPage from "@/pages/analytics/course-reviews-page"
@@ -82,6 +83,7 @@ export const router = createBrowserRouter([
                     { path: "qa", element: <QuestionsPage /> },
                     { path: "qa/:id", element: <QuestionDetailPage /> },
                     { path: "profile", element: <ProfilePage /> },
+                    { path: "notifications", element: <NotificationsPage /> },
                     { path: "lessons/create", element: <CreateLessonPage /> },
                     { path: "lessons/:id/edit", element: <CreateLessonPage /> },
                     { path: "quizzes/create", element: <CreateQuizPage /> },

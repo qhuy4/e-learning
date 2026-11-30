@@ -61,6 +61,7 @@ import { IeltsExamProvider } from "../features/ielts/contexts/ielts-exam-context
 import { MeetingRoom } from "@/pages/meeting/meeting.tsx";
 import { MyBookingsPage } from "@/pages/meeting/MyBookingsPage";
 import { ProfilePage } from "@/pages/profile/ProfilePage";
+import { NotificationsPage } from "@/pages/notifications/NotificationsPage";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 
 /**
@@ -135,6 +136,10 @@ const router = createBrowserRouter([
       {
         path: "profile",
         element: <ProfilePage />,
+      },
+      {
+        path: "notifications",
+        element: <NotificationsPage />,
       },
       {
         path: "cart",

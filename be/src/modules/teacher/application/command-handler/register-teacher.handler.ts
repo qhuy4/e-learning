@@ -1,5 +1,5 @@
 import { ConflictException, Logger } from '@nestjs/common';
-import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { CommandHandler, EventBus, ICommandHandler } from '@nestjs/cqrs';
 import { DataSource, QueryFailedError } from 'typeorm';
 import { RegisterTeacherCommand } from '@/modules/teacher/application/command/register-teacher.command';
 import { TeacherRegistrationResult } from '@/modules/teacher/domain/entity/teacher-registration-result.model';
@@ -8,6 +8,10 @@ import { CertificateStatus } from '@/modules/teacher/domain/enum/certificate-sta
 import { InstructorCertificateEntity } from '@/modules/teacher/infrastructure/entity/instructor-certificate.entity';
 import { InstructorProfileEntity } from '@/modules/teacher/infrastructure/entity/instructor-profile.entity';
 import { InstructorProfileRepository } from '@/modules/teacher/infrastructure/repository/instructor-profile.repository';
+import { TeacherApplicationSubmittedEvent } from '@/modules/teacher/application/event/teacher-events';
+import { UserOrmEntity } from '@/modules/users/infrastructure/entity/user.orm.entity';
+import { Repository } from 'typeorm';
+import { InjectRepository } from '@nestjs/typeorm';
 
 @CommandHandler(RegisterTeacherCommand)
 export class RegisterTeacherHandler
@@ -18,6 +22,9 @@ export class RegisterTeacherHandler
   constructor(
     private readonly dataSource: DataSource,
     private readonly instructorProfileRepository: InstructorProfileRepository,
+    private readonly eventBus: EventBus,
+    @InjectRepository(UserOrmEntity)
+    private readonly userRepo: Repository<UserOrmEntity>,
   ) {}
 
   async execute(command: RegisterTeacherCommand): Promise<TeacherRegistrationResult> {
@@ -76,6 +83,18 @@ export class RegisterTeacherHandler
         this.logger.log(
           `User #${command.userId} nộp hồ sơ giáo viên đã xác thực email -> profileId=${profile.id}`,
         );
+
+        const applicant = await manager.findOne(UserOrmEntity, {
+          where: { id: command.userId },
+        });
+        this.eventBus.publish(
+          new TeacherApplicationSubmittedEvent(
+            Number(profile.id),
+            Number(command.userId),
+            applicant?.name ?? 'Ứng viên',
+          ),
+        );
+
         return new TeacherRegistrationResult(
           profile.id,
           profile.approvalStatus,

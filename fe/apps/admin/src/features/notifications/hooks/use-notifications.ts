@@ -1,5 +1,8 @@
+import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { notificationService } from "@/features/notifications/services/notification.service";
+import { useNotificationSocket } from "@fe/lib/notifications";
+import { useAuth } from "@/features/auth/hook/useAuth";
 
 export const notificationKeys = {
   all: ["notifications"] as const,
@@ -72,4 +75,17 @@ export function useDeleteNotification() {
       void queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount() });
     },
   });
+}
+
+export function useNotificationRealtime() {
+  const queryClient = useQueryClient();
+  const { token } = useAuth();
+  const baseUrl = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
+
+  const onNotification = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: notificationKeys.lists() });
+    void queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount() });
+  }, [queryClient]);
+
+  return useNotificationSocket({ token, baseUrl, onNotification });
 }

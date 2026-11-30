@@ -4,7 +4,7 @@ import { useTheme } from "@/components/theme-provider.tsx";
 import { Button } from "@fe/components/ui/button.tsx";
 import { Moon, Sun, Bell } from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
-import { useUnreadCount } from "@/features/notifications/hooks/use-notifications";
+import { useUnreadCount, useNotificationRealtime } from "@/features/notifications/hooks/use-notifications";
 
 const PAGE_TITLES: Record<string, string> = {
   "/": "Dashboard",
@@ -42,6 +42,7 @@ export function SiteHeader() {
   const navigate = useNavigate();
   const { data: unreadData } = useUnreadCount();
   const unreadCount = unreadData?.count ?? 0;
+  useNotificationRealtime();
 
   const getPageTitle = () => {
     // Check exact match first

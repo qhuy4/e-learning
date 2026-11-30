@@ -1163,6 +1163,33 @@ export async function initDatabaseTables(dataSource: DataSource) {
       WHERE NOT EXISTS (SELECT 1 FROM dictation_sentences ds WHERE ds.dictation_id = 4);
     `);
 
+    // Bảng notifications (chi tiết: be/src/database/migrate/005_notifications.sql)
+    await dataSource.query(`
+      CREATE TABLE IF NOT EXISTS notifications (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        type VARCHAR(255) NOT NULL,
+        title VARCHAR(255),
+        body TEXT,
+        data JSON,
+        notifiable_type VARCHAR(255) NOT NULL DEFAULT 'user',
+        notifiable_id BIGINT NOT NULL,
+        is_read BOOLEAN NOT NULL DEFAULT FALSE,
+        read_at TIMESTAMP,
+        action_url TEXT,
+        entity_type VARCHAR(255),
+        entity_id BIGINT,
+        created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
+        CONSTRAINT fk_notifications_user
+          FOREIGN KEY (notifiable_id) REFERENCES users(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_notifications_user_created
+        ON notifications (notifiable_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_notifications_user_unread
+        ON notifications (notifiable_id, is_read);
+      CREATE INDEX IF NOT EXISTS idx_notifications_type
+        ON notifications (type);
+    `);
   } catch (error) {
     logger.error(`Lỗi khi khởi tạo bảng database: ${(error as Error).message}`);
   }

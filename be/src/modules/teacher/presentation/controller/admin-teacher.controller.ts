@@ -11,10 +11,12 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { EventBus } from '@nestjs/cqrs';
 import { InstructorProfileEntity } from '@/modules/teacher/infrastructure/entity/instructor-profile.entity';
 import { InstructorCertificateEntity } from '@/modules/teacher/infrastructure/entity/instructor-certificate.entity';
 import { ApprovalStatus } from '@/modules/teacher/domain/enum/approval-status.enum';
 import { ReviewTeacherProfileDto } from '@/modules/teacher/presentation/dto/review-teacher-profile.dto';
+import { TeacherReviewedEvent } from '@/modules/teacher/application/event/teacher-events';
 import { UserOrmEntity } from '@/modules/users/infrastructure/entity/user.orm.entity';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
 import { RolesGuard } from '@/common/guards/roles.guard';
@@ -35,6 +37,7 @@ export class AdminTeacherController {
     private readonly certRepo: Repository<InstructorCertificateEntity>,
     @InjectRepository(UserOrmEntity)
     private readonly userRepo: Repository<UserOrmEntity>,
+    private readonly eventBus: EventBus,
   ) {}
 
   /**
@@ -148,6 +151,15 @@ export class AdminTeacherController {
     }
 
     await this.profileRepo.save(profile);
+
+    this.eventBus.publish(
+      new TeacherReviewedEvent(
+        Number(profile.id),
+        Number(profile.userId),
+        dto.status === ApprovalStatus.APPROVED,
+        profile.reviewReason ?? null,
+      ),
+    );
 
     return {
       success: true,

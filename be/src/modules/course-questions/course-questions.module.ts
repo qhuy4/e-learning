@@ -4,6 +4,7 @@ import { CqrsModule } from '@nestjs/cqrs';
 
 import { CourseQuestionOrmEntity } from '@/modules/course-questions/infrastructure/entity/course-question.orm-entity';
 import { CourseQuestionAnswerOrmEntity } from '@/modules/course-questions/infrastructure/entity/course-question-answer.orm-entity';
+import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
 import { CourseQuestionRepository } from '@/modules/course-questions/infrastructure/repository/course-question.repository';
 import { COURSE_QUESTION_REPOSITORY } from '@/modules/course-questions/domain/repository/course-question.repository';
 
@@ -40,7 +41,7 @@ const CommandHandlers = [
 @Module({
   imports: [
     CqrsModule,
-    TypeOrmModule.forFeature([CourseQuestionOrmEntity, CourseQuestionAnswerOrmEntity]),
+    TypeOrmModule.forFeature([CourseQuestionOrmEntity, CourseQuestionAnswerOrmEntity, CourseOrmEntity]),
   ],
   controllers: [
     AdminCourseQuestionsController,
