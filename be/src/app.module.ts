@@ -36,6 +36,7 @@ import { ExamsModule } from '@/modules/exams/exams.module';
 import { ExamsImportModule } from '@/modules/exams/import/exams-import.module';
 import { BookingsModule } from '@/modules/bookings/bookings.module';
 import { MeetingRoomModule } from '@/modules/meeting-room/meeting-room.module';
+import { FlashcardsModule } from '@/modules/flashcards/flashcards.module';
 
 @Module({
   imports: [
@@ -81,6 +82,7 @@ import { MeetingRoomModule } from '@/modules/meeting-room/meeting-room.module';
     ExamsModule,
     ExamsImportModule,
     MeetingRoomModule,
+    FlashcardsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
