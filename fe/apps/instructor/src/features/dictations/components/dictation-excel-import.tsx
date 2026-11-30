@@ -7,9 +7,11 @@ import type { DictationSentence } from "../types/dictation.types";
 
 interface DictationExcelImportProps {
   onImport: (sentences: Omit<DictationSentence, "id" | "dictationId">[]) => void;
+  /** Bài dùng giọng đọc máy không cần cột thời gian vì backend tự căn. */
+  requireTimings?: boolean;
 }
 
-export function DictationExcelImport({ onImport }: DictationExcelImportProps) {
+export function DictationExcelImport({ onImport, requireTimings = true }: DictationExcelImportProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleDownloadTemplate = () => {
@@ -57,8 +59,12 @@ export function DictationExcelImport({ onImport }: DictationExcelImportProps) {
         const textIdx = headers.findIndex((h: string) => h === "text");
         const hintIdx = headers.findIndex((h: string) => h === "hint");
 
-        if (startTimeIdx === -1 || endTimeIdx === -1 || textIdx === -1) {
-          toast.error("File Excel phai co it nhat 3 cot: start_time, end_time, text");
+        if (textIdx === -1 || (requireTimings && (startTimeIdx === -1 || endTimeIdx === -1))) {
+          toast.error(
+            requireTimings
+              ? "File Excel phai co it nhat 3 cot: start_time, end_time, text"
+              : "File Excel phai co it nhat cot: text",
+          );
           return;
         }
 
@@ -69,8 +75,8 @@ export function DictationExcelImport({ onImport }: DictationExcelImportProps) {
           const row = data[i];
           if (!row || row.length === 0) continue;
 
-          const startTime = Number(row[startTimeIdx]);
-          const endTime = Number(row[endTimeIdx]);
+          const startTime = startTimeIdx !== -1 ? Number(row[startTimeIdx]) : 0;
+          const endTime = endTimeIdx !== -1 ? Number(row[endTimeIdx]) : 0;
           const text = String(row[textIdx] || "").trim();
           const hint = hintIdx !== -1 ? String(row[hintIdx] || "").trim() : "";
 
@@ -78,13 +84,15 @@ export function DictationExcelImport({ onImport }: DictationExcelImportProps) {
             errors.push(`Dong ${i + 1}: noi dung text khong duoc de trong.`);
             continue;
           }
-          if (isNaN(startTime) || isNaN(endTime)) {
-            errors.push(`Dong ${i + 1}: start_time va end_time phai la so.`);
-            continue;
-          }
-          if (startTime >= endTime) {
-            errors.push(`Dong ${i + 1}: start_time (${startTime}) phai nho hon end_time (${endTime}).`);
-            continue;
+          if (requireTimings) {
+            if (isNaN(startTime) || isNaN(endTime)) {
+              errors.push(`Dong ${i + 1}: start_time va end_time phai la so.`);
+              continue;
+            }
+            if (startTime >= endTime) {
+              errors.push(`Dong ${i + 1}: start_time (${startTime}) phai nho hon end_time (${endTime}).`);
+              continue;
+            }
           }
 
           sentences.push({

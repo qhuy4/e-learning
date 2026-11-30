@@ -24,9 +24,9 @@ export class DictationRepository implements IDictationRepository {
     return this.repo.findOne({ where: { id: id.toString() } }) as any;
   }
   async findByCreator(userId: number): Promise<Dictation[]> {
-    return this.repo.find({ where: { createdBy: userId.toString() } }) as any;
+    return this.repo.find({ where: { createdBy: userId.toString() }, order: { createdAt: 'DESC' } }) as any;
   }
   async findAll(): Promise<Dictation[]> {
-    return this.repo.find() as any;
+    return this.repo.find({ order: { createdAt: 'DESC' } }) as any;
   }
 }

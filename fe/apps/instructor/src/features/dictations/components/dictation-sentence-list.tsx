@@ -14,7 +14,7 @@ import { DictationExcelImport } from "./dictation-excel-import";
 function FieldHint({ text }: { text: string }) {
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
+      <TooltipTrigger>
         <HelpCircle className="h-3 w-3 text-muted-foreground cursor-help" />
       </TooltipTrigger>
       <TooltipContent>
@@ -24,8 +24,9 @@ function FieldHint({ text }: { text: string }) {
   );
 }
 
-export default function DictationSentenceList({ sentences, onChange }: any) {
+export default function DictationSentenceList({ sentences, onChange, audioSource = "UPLOAD" }: any) {
   const [transcript, setTranscript] = useState("");
+  const isTts = audioSource === "TTS";
 
   const addSentence = () => {
     onChange([...sentences, { sentence: "", startTime: 0, endTime: 0, position: sentences.length + 1 }]);
@@ -55,7 +56,11 @@ export default function DictationSentenceList({ sentences, onChange }: any) {
 
     onChange([...sentences, ...newSentences]);
     setTranscript("");
-    toast.success(`Da tach thanh ${newSentences.length} cau.`);
+    toast.success(
+      isTts
+        ? `Da tach thanh ${newSentences.length} cau. Thoi gian se duoc tu can theo do dai cau.`
+        : `Da tach thanh ${newSentences.length} cau. Hay can thoi gian tung cau theo audio truoc khi luu.`,
+    );
   };
 
   const handleExcelImport = (imported: Omit<DictationSentence, "id" | "dictationId">[]) => {
@@ -102,7 +107,11 @@ export default function DictationSentenceList({ sentences, onChange }: any) {
 
             <TabsContent value="excel" className="bg-muted/30 p-4 rounded-lg border border-dashed mt-2 space-y-3">
               <div className="space-y-2">
-                <Label className="block">Dinh dang file Excel (cot bat buoc: start_time, end_time, text)</Label>
+                <Label className="block">
+                  {isTts
+                    ? "Dinh dang file Excel (cot bat buoc: text; start_time/end_time se duoc tu can)"
+                    : "Dinh dang file Excel (cot bat buoc: start_time, end_time, text)"}
+                </Label>
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs border-collapse">
                     <thead>
@@ -133,7 +142,7 @@ export default function DictationSentenceList({ sentences, onChange }: any) {
                   Cot <code className="px-1 py-0.5 rounded bg-muted font-mono">hint</code> la tuy chon. Du lieu chi duoc preview truoc, chi luu DB khi teacher Submit.
                 </p>
               </div>
-              <DictationExcelImport onImport={handleExcelImport} />
+              <DictationExcelImport onImport={handleExcelImport} requireTimings={!isTts} />
             </TabsContent>
 
             <TabsContent value="manual" className="mt-2">
@@ -161,27 +170,31 @@ export default function DictationSentenceList({ sentences, onChange }: any) {
                       </div>
                     </div>
                     <div className="flex gap-4">
-                      <div className="w-1/4 space-y-1">
-                        <Label className="text-xs flex items-center gap-1">
-                          Start time (giay) <FieldHint text="Thoi diem bat dau cau noi trong audio (giay). Vd: 0, 5, 12..." />
-                        </Label>
-                        <Input
-                          type="number" min="0" step="1"
-                          value={s.startTime}
-                          onChange={e => updateSentence(idx, "startTime", Number(e.target.value))}
-                        />
-                      </div>
-                      <div className="w-1/4 space-y-1">
-                        <Label className="text-xs flex items-center gap-1">
-                          End time (giay) <FieldHint text="Thoi diem ket thuc cau noi. Phai lon hon start_time." />
-                        </Label>
-                        <Input
-                          type="number" min="0" step="1"
-                          value={s.endTime}
-                          onChange={e => updateSentence(idx, "endTime", Number(e.target.value))}
-                        />
-                      </div>
-                      <div className="w-1/4 space-y-1">
+                      {!isTts && (
+                        <>
+                          <div className="w-1/4 space-y-1">
+                            <Label className="text-xs flex items-center gap-1">
+                              Start time (giay) <FieldHint text="Thoi diem bat dau cau noi trong audio (giay). Vd: 0, 5, 12..." />
+                            </Label>
+                            <Input
+                              type="number" min="0" step="1"
+                              value={s.startTime}
+                              onChange={e => updateSentence(idx, "startTime", Number(e.target.value))}
+                            />
+                          </div>
+                          <div className="w-1/4 space-y-1">
+                            <Label className="text-xs flex items-center gap-1">
+                              End time (giay) <FieldHint text="Thoi diem ket thuc cau noi. Phai lon hon start_time." />
+                            </Label>
+                            <Input
+                              type="number" min="0" step="1"
+                              value={s.endTime}
+                              onChange={e => updateSentence(idx, "endTime", Number(e.target.value))}
+                            />
+                          </div>
+                        </>
+                      )}
+                      <div className={`${isTts ? "w-1/2" : "w-1/4"} space-y-1`}>
                         <Label className="text-xs">Vi tri</Label>
                         <Input
                           type="number" min="1" step="1"
@@ -189,7 +202,7 @@ export default function DictationSentenceList({ sentences, onChange }: any) {
                           onChange={e => updateSentence(idx, "position", Number(e.target.value))}
                         />
                       </div>
-                      <div className="w-1/4 space-y-1">
+                      <div className={`${isTts ? "w-1/2" : "w-1/4"} space-y-1`}>
                         <Label className="text-xs flex items-center gap-1">
                           Goi y (tuy chon) <FieldHint text="Goi y cho hoc vien, khong bat buoc. Vd: ban dich, ghi chu..." />
                         </Label>
@@ -200,6 +213,11 @@ export default function DictationSentenceList({ sentences, onChange }: any) {
                         />
                       </div>
                     </div>
+                    {isTts && (
+                      <p className="text-xs text-muted-foreground">
+                        Bài dùng giọng đọc máy: không cần nhập thời gian, hệ thống tự căn theo độ dài câu và tốc độ đọc.
+                      </p>
+                    )}
                   </div>
                   <Button
                     variant="ghost"

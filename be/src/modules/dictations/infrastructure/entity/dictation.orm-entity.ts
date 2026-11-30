@@ -19,8 +19,18 @@ export class DictationOrmEntity {
   @Column({ type: 'text', nullable: true })
   description: string | null;
 
-  @Column({ name: 'audio_url', type: 'text' })
-  audioUrl: string;
+  @Column({ name: 'audio_url', type: 'text', nullable: true })
+  audioUrl: string | null;
+
+  /** UPLOAD: dùng tệp audio tải lên · TTS: đọc transcript bằng giọng máy. */
+  @Column({ name: 'audio_source', type: 'varchar', length: 20, default: 'UPLOAD' })
+  audioSource: string;
+
+  @Column({ name: 'tts_voice', type: 'varchar', length: 255, nullable: true })
+  ttsVoice: string | null;
+
+  @Column({ name: 'tts_rate', type: 'real', nullable: true })
+  ttsRate: number | null;
 
   @Column({ type: 'enum', enum: DictationLevel, default: DictationLevel.BEGINNER })
   level: DictationLevel;

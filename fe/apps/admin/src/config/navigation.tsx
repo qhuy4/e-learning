@@ -26,6 +26,7 @@ import {
     FileText,
     ClipboardCheck,
     LayoutList,
+    Headphones,
 } from "lucide-react"
 import type { NavGroup, NavItem } from "@/shared/types/navigation"
 
@@ -97,6 +98,11 @@ export const navigation: Navigation = {
                     title: "Khóa học",
                     url: "/courses",
                     icon: BookOpen,
+                },
+                {
+                    title: "Luyện nghe chính tả",
+                    url: "/dictations",
+                    icon: Headphones,
                 },
                 {
                     title: "Danh mục",

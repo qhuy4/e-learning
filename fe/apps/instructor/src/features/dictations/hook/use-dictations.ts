@@ -18,6 +18,13 @@ export const useGetLessonDictations = (lessonId?: number) => {
   });
 };
 
+export const useGetMyDictations = () => {
+  return useQuery({
+    queryKey: ["my-dictations"],
+    queryFn: () => dictationService.getMyDictations(),
+  });
+};
+
 export const useCreateDictation = () => {
   const queryClient = useQueryClient();
   return useMutation({

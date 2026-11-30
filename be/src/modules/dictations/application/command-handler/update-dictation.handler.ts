@@ -6,17 +6,16 @@ import { IDictationSentenceRepository, DICTATION_SENTENCE_REPOSITORY } from '../
 import { FILE_STORAGE, FileStorage } from '@/common/storage/domain/interface/file-storage.interface';
 import { extname } from 'path';
 import { randomUUID } from 'crypto';
-
-const ALLOWED_AUDIO_TYPES = [
-  'audio/mpeg',
-  'audio/mp3',
-  'audio/wav',
-  'audio/ogg',
-  'audio/webm',
-  'audio/x-m4a',
-  'audio/mp4',
-];
-const MAX_AUDIO_SIZE = 50 * 1024 * 1024;
+import {
+  ALLOWED_AUDIO_TYPES,
+  DEFAULT_TTS_RATE,
+  MAX_AUDIO_SIZE,
+  normalizeTtsRate,
+  normalizeTtsVoice,
+  parseAudioSource,
+  withTtsTimings,
+  type DictationAudioSource,
+} from '../dictation-audio.util';
 
 @CommandHandler(UpdateDictationCommand)
 export class UpdateDictationHandler implements ICommandHandler<UpdateDictationCommand> {
@@ -31,9 +30,17 @@ export class UpdateDictationHandler implements ICommandHandler<UpdateDictationCo
 
     const dict = await this.dictRepo.findById(Number(id));
     if (!dict) throw new NotFoundException();
-    if (dict.createdBy !== userId) throw new UnauthorizedException();
+    if (!command.isAdmin && dict.createdBy !== userId) throw new UnauthorizedException();
 
-    let audioUrl = dto.audioUrl ?? dict.audioUrl;
+    const dictAny = dict as any;
+    const currentSource: DictationAudioSource =
+      dictAny.audioSource === 'TTS' || !dictAny.audioUrl ? 'TTS' : 'UPLOAD';
+    const requestedSource = parseAudioSource(dto?.audioSource);
+    const audioUrlProvided = !!dto && Object.prototype.hasOwnProperty.call(dto, 'audioUrl');
+    const existingAudioUrl: string | null = dictAny.audioUrl || null;
+
+    let audioSource: DictationAudioSource = requestedSource ?? currentSource;
+    let audioUrl: string | null = existingAudioUrl;
     let oldAudioKey: string | null = null;
 
     if (audio) {
@@ -53,18 +60,52 @@ export class UpdateDictationHandler implements ICommandHandler<UpdateDictationCo
         contentLength: audio.size,
       });
       audioUrl = this.storage.getPublicUrl(key) ?? key;
+      audioSource = 'UPLOAD';
 
-      if (dict.audioUrl) {
-        oldAudioKey = this.extractStorageKey(dict.audioUrl);
+      if (existingAudioUrl) {
+        oldAudioKey = this.extractStorageKey(existingAudioUrl);
+      }
+    } else if (audioSource === 'TTS') {
+      // Chuyển sang giọng đọc máy: gỡ audio cũ để học viên dùng TTS.
+      if (existingAudioUrl) {
+        oldAudioKey = this.extractStorageKey(existingAudioUrl);
+      }
+      audioUrl = null;
+    } else if (audioUrlProvided) {
+      // Client gửi audioUrl: null/"" nghĩa là người dùng đã xóa tệp trong form.
+      audioUrl = typeof dto.audioUrl === 'string' && dto.audioUrl.trim() ? dto.audioUrl.trim() : null;
+      if (audioUrl && existingAudioUrl && audioUrl !== existingAudioUrl) {
+        oldAudioKey = this.extractStorageKey(existingAudioUrl);
       }
     }
 
-    this.validateSentences(dto.sentences);
+    if (audioSource === 'UPLOAD' && !audioUrl) {
+      throw new BadRequestException('Vui lòng tải lên file audio hoặc chọn nguồn "Giọng đọc máy".');
+    }
+
+    const ttsRate =
+      audioSource === 'TTS'
+        ? normalizeTtsRate(dto?.ttsRate ?? dictAny.ttsRate ?? DEFAULT_TTS_RATE)
+        : null;
+    const ttsVoice =
+      audioSource === 'TTS'
+        ? normalizeTtsVoice(dto?.ttsVoice ?? dictAny.ttsVoice)
+        : null;
+
+    const rawSentences = Array.isArray(dto?.sentences) ? dto.sentences : null;
+    if (audioSource === 'TTS' && rawSentences && rawSentences.length === 0) {
+      throw new BadRequestException('Bài nghe dùng giọng đọc máy cần ít nhất 1 câu để đọc.');
+    }
+
+    this.validateSentences(rawSentences, audioSource === 'UPLOAD');
 
     const updateData: any = {
       title: dto.title ?? dict.title,
       description: dto.description ?? dict.description,
       audioUrl,
+      audioSource,
+      ttsVoice,
+      ttsRate,
       level: dto.level ?? dict.level,
       playLimit: dto.playLimit !== undefined ? dto.playLimit : dict.playLimit,
     };
@@ -75,9 +116,11 @@ export class UpdateDictationHandler implements ICommandHandler<UpdateDictationCo
       this.storage.delete(oldAudioKey).catch(() => {});
     }
 
-    if (dto.sentences) {
+    if (rawSentences) {
       await this.sentenceRepo.deleteAllByDictationId(Number(id));
-      const sentences = dto.sentences.map((s: any, i: number) => ({
+      const prepared =
+        audioSource === 'TTS' ? withTtsTimings(rawSentences, ttsRate ?? DEFAULT_TTS_RATE) : rawSentences;
+      const sentences = prepared.map((s: any, i: number) => ({
         sentence: s.sentence,
         startTime: s.startTime,
         endTime: s.endTime,
@@ -91,13 +134,14 @@ export class UpdateDictationHandler implements ICommandHandler<UpdateDictationCo
     return { success: true };
   }
 
-  private validateSentences(sentences: any[]) {
-    if (!sentences || !Array.isArray(sentences)) return;
+  private validateSentences(sentences: any[] | null, requireTimings: boolean) {
+    if (!Array.isArray(sentences)) return;
     for (let i = 0; i < sentences.length; i++) {
       const s = sentences[i];
       if (!s.sentence || !s.sentence.trim()) {
         throw new BadRequestException(`Câu thứ ${i + 1}: nội dung không được để trống.`);
       }
+      if (!requireTimings) continue;
       if (typeof s.startTime !== 'number' || typeof s.endTime !== 'number') {
         throw new BadRequestException(`Câu thứ ${i + 1}: startTime và endTime phải là số.`);
       }

@@ -1012,7 +1012,157 @@ export async function initDatabaseTables(dataSource: DataSource) {
         pronunciation = EXCLUDED.pronunciation,
         example_sentence = EXCLUDED.example_sentence,
         example_translation = EXCLUDED.example_translation;
+
+      -- Dictations & Sentences for DailyDictation practice
+      CREATE TABLE IF NOT EXISTS dictations (
+        id BIGSERIAL PRIMARY KEY,
+        title VARCHAR(255) NOT NULL,
+        description TEXT,
+        audio_url TEXT,
+        audio_source VARCHAR(20) NOT NULL DEFAULT 'UPLOAD',
+        tts_voice VARCHAR(255),
+        tts_rate REAL,
+        level VARCHAR(50) DEFAULT 'BEGINNER',
+        category VARCHAR(50) DEFAULT 'SHORT_CONVERSATIONS',
+        play_limit INTEGER,
+        created_by BIGINT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      ALTER TABLE dictations ADD COLUMN IF NOT EXISTS category VARCHAR(50) DEFAULT 'SHORT_CONVERSATIONS';
+      -- Nguồn âm thanh: UPLOAD (tệp tải lên) hoặc TTS (giọng đọc máy).
+      ALTER TABLE dictations ALTER COLUMN audio_url DROP NOT NULL;
+      ALTER TABLE dictations ADD COLUMN IF NOT EXISTS audio_source VARCHAR(20) NOT NULL DEFAULT 'UPLOAD';
+      ALTER TABLE dictations ADD COLUMN IF NOT EXISTS tts_voice VARCHAR(255);
+      ALTER TABLE dictations ADD COLUMN IF NOT EXISTS tts_rate REAL;
+      -- Các bài cũ không có tệp audio thực chất đang được đọc bằng TTS.
+      UPDATE dictations SET audio_source = 'TTS'
+        WHERE (audio_url IS NULL OR TRIM(audio_url) = '') AND audio_source = 'UPLOAD';
+
+      CREATE TABLE IF NOT EXISTS dictation_sentences (
+        id BIGSERIAL PRIMARY KEY,
+        dictation_id BIGINT NOT NULL REFERENCES dictations(id) ON DELETE CASCADE,
+        sentence TEXT NOT NULL,
+        start_time INTEGER NOT NULL DEFAULT 0,
+        end_time INTEGER NOT NULL DEFAULT 0,
+        position INTEGER NOT NULL DEFAULT 0,
+        hint TEXT,
+        translation TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      ALTER TABLE dictation_sentences ADD COLUMN IF NOT EXISTS translation TEXT;
+
+      -- Legacy: luồng luyện tập hiện không chấm điểm nên không ghi attempt/answer.
+      -- Giữ bảng để tương thích dữ liệu cũ, không dùng trong code.
+      CREATE TABLE IF NOT EXISTS dictation_attempts (
+        id BIGSERIAL PRIMARY KEY,
+        dictation_id BIGINT NOT NULL REFERENCES dictations(id) ON DELETE CASCADE,
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        accuracy NUMERIC(5,2) DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        submitted_at TIMESTAMPTZ
+      );
+
+      CREATE TABLE IF NOT EXISTS dictation_answers (
+        id BIGSERIAL PRIMARY KEY,
+        attempt_id BIGINT NOT NULL REFERENCES dictation_attempts(id) ON DELETE CASCADE,
+        sentence_id BIGINT NOT NULL REFERENCES dictation_sentences(id) ON DELETE CASCADE,
+        answer_text TEXT,
+        is_correct BOOLEAN DEFAULT FALSE,
+        similarity NUMERIC(5,2),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS dictation_progress (
+        id BIGSERIAL PRIMARY KEY,
+        dictation_id BIGINT NOT NULL REFERENCES dictations(id) ON DELETE CASCADE,
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        last_position INTEGER NOT NULL DEFAULT 0,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (dictation_id, user_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS lesson_dictations (
+        id BIGSERIAL PRIMARY KEY,
+        lesson_id BIGINT NOT NULL,
+        dictation_id BIGINT NOT NULL REFERENCES dictations(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_dictation_sentences_dictation ON dictation_sentences(dictation_id, position);
+      CREATE INDEX IF NOT EXISTS idx_dictation_attempts_user ON dictation_attempts(user_id, dictation_id);
+
+      -- Xoá các câu seed bị chèn lặp qua nhiều lần boot (giữ id nhỏ nhất mỗi vị trí)
+      DELETE FROM dictation_sentences a
+      USING dictation_sentences b
+      WHERE a.dictation_id = b.dictation_id
+        AND a.position = b.position
+        AND a.id > b.id;
+
+      -- Seed Dictations if empty
+      INSERT INTO dictations (id, title, description, level, category, audio_url, audio_source)
+      VALUES
+        (1, 'Hội thoại 1: At the Coffee Shop (Gọi món & Đồ uống)', 'Hội thoại gọi cà phê hằng ngày, chọn cỡ ly, sữa và thanh toán thẻ.', 'BEGINNER', 'SHORT_CONVERSATIONS', NULL, 'TTS'),
+        (2, 'Hội thoại 2: Asking for Directions (Hỏi đường đến ga tàu)', 'Các mẫu câu chỉ đường cơ bản: đi thẳng, rẽ trái, ngã tư và bưu điện đối diện.', 'ELEMENTARY', 'SHORT_CONVERSATIONS', NULL, 'TTS'),
+        (3, 'TOEIC Listening: Workplace & Meeting Arrangements', 'Đoạn hội thoại ngắn thường gặp trong bài thi TOEIC về phê duyệt ngân sách và lịch họp.', 'INTERMEDIATE', 'TOEIC', NULL, 'TTS'),
+        (4, 'IELTS Section 1: Hotel Booking & Registration', 'Đoạn thoại điền thông tin đăng ký phòng khách sạn, đánh vần họ tên và dịch vụ đưa đón.', 'INTERMEDIATE', 'IELTS', NULL, 'TTS')
+      ON CONFLICT (id) DO UPDATE SET
+        title = EXCLUDED.title,
+        description = EXCLUDED.description,
+        level = EXCLUDED.level,
+        category = EXCLUDED.category;
+
+      -- Seed Sentences for Dictation 1 (Coffee Shop)
+      INSERT INTO dictation_sentences (dictation_id, position, sentence, hint, translation)
+      SELECT v.dictation_id, v.position, v.sentence, v.hint, v.translation
+      FROM (VALUES
+        (1, 1, 'Good morning, welcome to Central Coffee, what can I get started for you today?', 'Good morning... Central Coffee', 'Chào buổi sáng, chào mừng bạn đến Central Coffee, tôi có thể lấy gì cho bạn hôm nay?'),
+        (1, 2, 'Hi, could I please have a medium iced latte with oat milk?', 'medium iced latte... oat milk', 'Chào bạn, cho tôi một ly latte đá cỡ vừa với sữa yến mạch được không?'),
+        (1, 3, 'Sure thing, would you like any extra syrup or sugar with that?', 'extra syrup or sugar', 'Chắc chắn rồi, bạn có muốn thêm si-rô hay đường không?'),
+        (1, 4, 'No thanks, that will be all for now, how much is it?', 'that will be all for now', 'Không cần đâu, vậy là đủ rồi, hết bao nhiêu tiền vậy?'),
+        (1, 5, 'That comes to four dollars and fifty cents, you can tap your card right here.', 'four dollars and fifty cents... tap your card', 'Tổng cộng là 4 đô la 50 xu, bạn có thể chạm thẻ ngay tại đây.'),
+        (1, 6, 'Here you go, thank you so much and have a wonderful day.', 'Here you go... wonderful day', 'Của bạn đây, cảm ơn bạn rất nhiều và chúc một ngày tuyệt vời.')
+      ) AS v(dictation_id, position, sentence, hint, translation)
+      WHERE NOT EXISTS (SELECT 1 FROM dictation_sentences ds WHERE ds.dictation_id = 1);
+
+      -- Seed Sentences for Dictation 2 (Directions)
+      INSERT INTO dictation_sentences (dictation_id, position, sentence, hint, translation)
+      SELECT v.dictation_id, v.position, v.sentence, v.hint, v.translation
+      FROM (VALUES
+        (2, 1, 'Excuse me, could you tell me how to get to the central train station?', 'Excuse me... central train station', 'Xin lỗi, bạn có thể chỉ cho tôi cách đi đến ga tàu trung tâm được không?'),
+        (2, 2, 'Walk straight down this street for two blocks until you see the traffic light.', 'two blocks... traffic light', 'Đi thẳng theo con phố này qua hai dãy nhà cho đến khi bạn thấy đèn giao thông.'),
+        (2, 3, 'Turn left at the intersection and walk past the large bookstore on your right.', 'Turn left... bookstore', 'Rẽ trái tại ngã tư và đi qua hiệu sách lớn ở bên tay phải của bạn.'),
+        (2, 4, 'The station entrance is directly opposite the post office, you cannot miss it.', 'directly opposite... post office', 'Lối vào nhà ga nằm ngay đối diện bưu điện, bạn không thể bỏ lỡ đâu.'),
+        (2, 5, 'Thank you so much for your help, I really appreciate it.', 'really appreciate it', 'Cảm ơn bạn rất nhiều vì đã giúp đỡ, tôi thực sự cảm kích.')
+      ) AS v(dictation_id, position, sentence, hint, translation)
+      WHERE NOT EXISTS (SELECT 1 FROM dictation_sentences ds WHERE ds.dictation_id = 2);
+
+      -- Seed Sentences for Dictation 3 (TOEIC)
+      INSERT INTO dictation_sentences (dictation_id, position, sentence, hint, translation)
+      SELECT v.dictation_id, v.position, v.sentence, v.hint, v.translation
+      FROM (VALUES
+        (3, 1, 'Has the project manager reviewed our quarterly marketing proposal yet?', 'project manager... marketing proposal', 'Người quản lý dự án đã xem qua đề xuất tiếp thị quý của chúng ta chưa?'),
+        (3, 2, 'Yes, she approved the budget during the meeting yesterday afternoon.', 'approved the budget... yesterday afternoon', 'Rồi, cô ấy đã phê duyệt ngân sách trong cuộc họp chiều hôm qua.'),
+        (3, 3, 'Where can I find the extra copies of the financial report?', 'extra copies... financial report', 'Tôi có thể tìm các bản sao thêm của báo cáo tài chính ở đâu?'),
+        (3, 4, 'They are on the conference table next to the presentation projector.', 'conference table... projector', 'Chúng ở trên bàn hội nghị cạnh máy chiếu thuyết trình.'),
+        (3, 5, 'Do you prefer to take the express train or travel by taxi to the airport?', 'express train or taxi', 'Bạn thích đi tàu tốc hành hay đi taxi ra sân bay hơn?'),
+        (3, 6, 'The train is much faster because the highway is under heavy construction.', 'under heavy construction', 'Tàu hỏa nhanh hơn nhiều vì đường cao tốc đang thi công nặng.')
+      ) AS v(dictation_id, position, sentence, hint, translation)
+      WHERE NOT EXISTS (SELECT 1 FROM dictation_sentences ds WHERE ds.dictation_id = 3);
+
+      -- Seed Sentences for Dictation 4 (IELTS)
+      INSERT INTO dictation_sentences (dictation_id, position, sentence, hint, translation)
+      SELECT v.dictation_id, v.position, v.sentence, v.hint, v.translation
+      FROM (VALUES
+        (4, 1, 'Good afternoon, I would like to reserve a double room for three nights starting next Monday.', 'reserve a double room... next Monday', 'Xin chào buổi chiều, tôi muốn đặt một phòng đôi trong ba đêm bắt đầu từ thứ Hai tuần sau.'),
+        (4, 2, 'Could you please spell your last name and provide your contact phone number?', 'spell your last name... phone number', 'Bạn có thể vui lòng đánh vần họ của mình và cung cấp số điện thoại liên lạc không?'),
+        (4, 3, 'My surname is Henderson, that is spelled H-E-N-D-E-R-S-O-N.', 'surname... H-E-N-D-E-R-S-O-N', 'Họ của tôi là Henderson, đánh vần là H-E-N-D-E-R-S-O-N.'),
+        (4, 4, 'Does the room rate include complimentary breakfast and airport shuttle service?', 'complimentary breakfast... shuttle service', 'Giá phòng đã bao gồm bữa sáng miễn phí và dịch vụ xe đưa đón sân bay chưa?'),
+        (4, 5, 'Yes, breakfast is served daily from seven to ten in the main dining hall.', 'served daily... main dining hall', 'Vâng, bữa sáng được phục vụ hàng ngày từ 7 giờ đến 10 giờ tại sảnh ăn chính.')
+      ) AS v(dictation_id, position, sentence, hint, translation)
+      WHERE NOT EXISTS (SELECT 1 FROM dictation_sentences ds WHERE ds.dictation_id = 4);
     `);
+
   } catch (error) {
     logger.error(`Lỗi khi khởi tạo bảng database: ${(error as Error).message}`);
   }

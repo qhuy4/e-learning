@@ -3,8 +3,7 @@ import { useSearchParams, useNavigate } from "react-router";
 import { Button } from "@fe/components/ui/button";
 import { ChevronLeft, Loader2, Save } from "lucide-react";
 import { useCreateDictation, useUpdateDictation, useAttachDictationToLesson, useGetDictationById } from "../hook/use-dictations";
-import { useGetCourseDetail } from "@/features/courses/hook/use-courses";
-import type { Dictation, DictationSentence } from "../types/dictation.types";
+import type { Dictation, DictationSentence, DictationAudioSource } from "../types/dictation.types";
 import { DictationLevel } from "../types/dictation.types";
 import { toast } from "sonner";
 import { getErrorMessage } from "@/shared/utils/error";
@@ -19,7 +18,6 @@ export default function CreateDictationPage() {
   const editId = searchParams.get("editId");
   const navigate = useNavigate();
 
-  const { data: courseData } = useGetCourseDetail(courseId);
   const { data: dictationResponse, isLoading: isLoadingDictation } = useGetDictationById(editId ? Number(editId) : undefined);
   const { mutateAsync: createDictation, isPending: isCreating } = useCreateDictation();
   const { mutateAsync: updateDictation, isPending: isUpdating } = useUpdateDictation();
@@ -29,8 +27,10 @@ export default function CreateDictationPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [audioFile, setAudioFile] = useState<File | string | undefined>(undefined);
+  const [audioSource, setAudioSource] = useState<DictationAudioSource>("UPLOAD");
+  const [ttsVoice, setTtsVoice] = useState<string | null>(null);
+  const [ttsRate, setTtsRate] = useState(1);
   const [level, setLevel] = useState<DictationLevel>(DictationLevel.BEGINNER);
-  const [playLimit, setPlayLimit] = useState<number | "">("");
   const [sentences, setSentences] = useState<DictationSentence[]>([]);
 
   useEffect(() => {
@@ -39,8 +39,12 @@ export default function CreateDictationPage() {
       setTitle(d.title || "");
       setDescription(d.description || "");
       setAudioFile(d.audioUrl || "");
+      const source: DictationAudioSource =
+        d.audioSource === "TTS" || !d.audioUrl ? "TTS" : "UPLOAD";
+      setAudioSource(source);
+      setTtsVoice(d.ttsVoice ?? null);
+      setTtsRate(d.ttsRate ?? 1);
       setLevel(d.level || DictationLevel.BEGINNER);
-      setPlayLimit(d.playLimit || "");
       if (d.sentences) setSentences(d.sentences);
     }
   }, [dictationResponse]);
@@ -49,7 +53,7 @@ export default function CreateDictationPage() {
     if (courseId) {
       navigate(`/courses/${courseId}/content`);
     } else {
-      navigate(-1);
+      navigate("/dictations");
     }
   };
 
@@ -60,8 +64,8 @@ export default function CreateDictationPage() {
       toast.error("Vui long nhap ten bai tap.");
       return;
     }
-    if (!hasAudio) {
-      toast.error("Vui long tai len file audio.");
+    if (!hasAudio && audioSource === "UPLOAD") {
+      toast.error("Vui long tai len file audio hoac chon nguon 'Giong doc may (TTS)'.");
       return;
     }
     if (sentences.length === 0) {
@@ -72,13 +76,15 @@ export default function CreateDictationPage() {
     const payload: Dictation = {
       title: title.trim(),
       description: description.trim() || null,
-      audioUrl: typeof audioFile === "string" ? audioFile : "",
+      audioUrl: audioSource === "UPLOAD" && typeof audioFile === "string" ? audioFile : null,
+      audioSource,
+      ttsVoice: audioSource === "TTS" ? ttsVoice : null,
+      ttsRate: audioSource === "TTS" ? ttsRate : null,
       level,
-      playLimit: playLimit === "" ? null : Number(playLimit),
       sentences: sentences.map((s, i) => ({ ...s, position: i + 1 })),
     };
 
-    const audioFileObj = audioFile instanceof File ? audioFile : undefined;
+    const audioFileObj = audioSource === "UPLOAD" && audioFile instanceof File ? audioFile : undefined;
 
     try {
       if (editId) {
@@ -155,14 +161,17 @@ export default function CreateDictationPage() {
             title={title} setTitle={setTitle}
             description={description} setDescription={setDescription}
             audioFile={audioFile} setAudioFile={setAudioFile}
+            audioSource={audioSource} setAudioSource={setAudioSource}
+            ttsVoice={ttsVoice} setTtsVoice={setTtsVoice}
+            ttsRate={ttsRate} setTtsRate={setTtsRate}
             level={level} setLevel={setLevel}
-            playLimit={playLimit} setPlayLimit={setPlayLimit}
           />
         </div>
         <div className="col-span-8">
           <DictationSentenceList
             sentences={sentences}
             onChange={setSentences}
+            audioSource={audioSource}
           />
         </div>
       </div>

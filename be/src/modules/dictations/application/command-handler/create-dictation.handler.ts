@@ -7,17 +7,16 @@ import { Dictation } from '../../domain/entity/dictation.entity';
 import { FILE_STORAGE, FileStorage } from '@/common/storage/domain/interface/file-storage.interface';
 import { extname } from 'path';
 import { randomUUID } from 'crypto';
-
-const ALLOWED_AUDIO_TYPES = [
-  'audio/mpeg',
-  'audio/mp3',
-  'audio/wav',
-  'audio/ogg',
-  'audio/webm',
-  'audio/x-m4a',
-  'audio/mp4',
-];
-const MAX_AUDIO_SIZE = 50 * 1024 * 1024; // 50MB
+import {
+  ALLOWED_AUDIO_TYPES,
+  DEFAULT_TTS_RATE,
+  MAX_AUDIO_SIZE,
+  normalizeTtsRate,
+  normalizeTtsVoice,
+  parseAudioSource,
+  withTtsTimings,
+  type DictationAudioSource,
+} from '../dictation-audio.util';
 
 @CommandHandler(CreateDictationCommand)
 export class CreateDictationHandler implements ICommandHandler<CreateDictationCommand> {
@@ -30,7 +29,9 @@ export class CreateDictationHandler implements ICommandHandler<CreateDictationCo
   async execute(command: CreateDictationCommand) {
     const { dto, createdBy, audio } = command;
 
-    let audioUrl = dto.audioUrl || '';
+    const requestedSource = parseAudioSource(dto?.audioSource);
+    let audioSource: DictationAudioSource = requestedSource ?? 'UPLOAD';
+    let audioUrl: string | null = null;
 
     if (audio) {
       if (!ALLOWED_AUDIO_TYPES.includes(audio.mimetype)) {
@@ -48,26 +49,48 @@ export class CreateDictationHandler implements ICommandHandler<CreateDictationCo
         contentLength: audio.size,
       });
       audioUrl = this.storage.getPublicUrl(key) ?? key;
+      audioSource = 'UPLOAD';
+    } else if (requestedSource === 'TTS') {
+      // Người tạo chủ động chọn giọng đọc máy: bỏ qua audioUrl cũ (nếu có).
+      audioSource = 'TTS';
+      audioUrl = null;
+    } else if (typeof dto?.audioUrl === 'string' && dto.audioUrl.trim()) {
+      audioUrl = dto.audioUrl.trim();
+      audioSource = 'UPLOAD';
+    } else if (requestedSource === 'UPLOAD') {
+      throw new BadRequestException('Vui lòng tải lên file audio hoặc chọn nguồn "Giọng đọc máy".');
+    } else {
+      // Client cũ không gửi audioSource/audio: mặc định dùng TTS thay vì chặn lưu.
+      audioSource = 'TTS';
     }
 
-    if (!audioUrl) {
-      throw new BadRequestException('Vui lòng tải lên file audio.');
+    const ttsRate = audioSource === 'TTS' ? normalizeTtsRate(dto?.ttsRate ?? DEFAULT_TTS_RATE) : null;
+    const ttsVoice = audioSource === 'TTS' ? normalizeTtsVoice(dto?.ttsVoice) : null;
+
+    const rawSentences = Array.isArray(dto?.sentences) ? dto.sentences : [];
+    if (audioSource === 'TTS' && rawSentences.length === 0) {
+      throw new BadRequestException('Bài nghe dùng giọng đọc máy cần ít nhất 1 câu để đọc.');
     }
 
-    this.validateSentences(dto.sentences);
+    this.validateSentences(rawSentences, audioSource === 'UPLOAD');
 
     const dict = Dictation.create({
       title: dto.title,
       description: dto.description || null,
       audioUrl,
+      audioSource,
+      ttsVoice,
+      ttsRate,
       level: dto.level || 'BEGINNER',
       playLimit: dto.playLimit ?? null,
       createdBy,
     });
     const saved = await this.dictRepo.create(dict);
 
-    if (dto.sentences && dto.sentences.length > 0) {
-      const sentences = dto.sentences.map((s: any, i: number) => ({
+    if (rawSentences.length > 0) {
+      const prepared =
+        audioSource === 'TTS' ? withTtsTimings(rawSentences, ttsRate ?? DEFAULT_TTS_RATE) : rawSentences;
+      const sentences = prepared.map((s: any, i: number) => ({
         sentence: s.sentence,
         startTime: s.startTime,
         endTime: s.endTime,
@@ -81,13 +104,14 @@ export class CreateDictationHandler implements ICommandHandler<CreateDictationCo
     return saved;
   }
 
-  private validateSentences(sentences: any[]) {
-    if (!sentences || !Array.isArray(sentences)) return;
+  private validateSentences(sentences: any[], requireTimings: boolean) {
+    if (!Array.isArray(sentences)) return;
     for (let i = 0; i < sentences.length; i++) {
       const s = sentences[i];
       if (!s.sentence || !s.sentence.trim()) {
         throw new BadRequestException(`Câu thứ ${i + 1}: nội dung không được để trống.`);
       }
+      if (!requireTimings) continue;
       if (typeof s.startTime !== 'number' || typeof s.endTime !== 'number') {
         throw new BadRequestException(`Câu thứ ${i + 1}: startTime và endTime phải là số.`);
       }

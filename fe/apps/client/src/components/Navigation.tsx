@@ -12,7 +12,7 @@ export function Navigation() {
         Khóa học
       </NavLink>
       <NavLink to="/exams" className={getLinkClass}>
-        Đề thi
+        Luyện tập
       </NavLink>
       <NavLink to="/mentors" className={getLinkClass}>
         Gia sư

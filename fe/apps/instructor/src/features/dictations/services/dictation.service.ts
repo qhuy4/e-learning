@@ -21,8 +21,11 @@ export const dictationService = {
     formData.append("data", JSON.stringify({
       title: payload.title,
       description: payload.description,
+      audioUrl: payload.audioUrl ?? null,
+      audioSource: payload.audioSource ?? 'UPLOAD',
+      ttsVoice: payload.ttsVoice ?? null,
+      ttsRate: payload.ttsRate ?? null,
       level: payload.level,
-      playLimit: payload.playLimit,
       sentences: payload.sentences,
     }));
     if (audioFile) {
@@ -36,9 +39,11 @@ export const dictationService = {
     formData.append("data", JSON.stringify({
       title: payload.title,
       description: payload.description,
-      audioUrl: payload.audioUrl,
+      audioUrl: payload.audioUrl ?? null,
+      audioSource: payload.audioSource ?? 'UPLOAD',
+      ttsVoice: payload.ttsVoice ?? null,
+      ttsRate: payload.ttsRate ?? null,
       level: payload.level,
-      playLimit: payload.playLimit,
       sentences: payload.sentences,
     }));
     if (audioFile) {
@@ -49,6 +54,11 @@ export const dictationService = {
 
   getDictationById: async (id: number) => {
     const response = await api.get(`/teacher/dictations/${id}`);
+    return response.data;
+  },
+
+  getMyDictations: async () => {
+    const response = await api.get('/teacher/dictations/my-dictations');
     return response.data;
   },
 

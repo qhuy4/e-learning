@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { BookOpenCheck, Layers3, SearchX } from "lucide-react";
+import { AudioLines, BookOpenCheck, Layers3, SearchX } from "lucide-react";
 import { Button } from "@fe/components/ui/button";
 import { Pagination } from "@fe/components/common/Pagination";
 import { useMyAttempts, usePublishedExams } from "../hooks";
@@ -14,9 +14,10 @@ import type { ExamCategoryFilter, ExamListFilter } from "../components/list";
 import type { Exam, ExamCategory, ExamListItem, ExamSectionTag } from "../types";
 import { routeForExam, skillsFromExam } from "../utils";
 import { FlashcardPractice } from "@/features/flashcards/FlashcardPractice";
+import { DictationPracticeSection } from "@/features/dictations/DictationPracticeSection";
 
 const PAGE_SIZE = 9;
-type PracticeMode = "EXAMS" | "FLASHCARDS";
+type PracticeMode = "EXAMS" | "DICTATION" | "FLASHCARDS";
 
 const PRACTICE_MODES: {
   id: PracticeMode;
@@ -29,6 +30,12 @@ const PRACTICE_MODES: {
     title: "Đề thi",
     description: "Làm đề TOEIC, IELTS và đề tổng hợp",
     icon: BookOpenCheck,
+  },
+  {
+    id: "DICTATION",
+    title: "Nghe chép chính tả",
+    description: "Luyện nghe từng câu và tự đối chiếu đáp án",
+    icon: AudioLines,
   },
   {
     id: "FLASHCARDS",
@@ -224,8 +231,10 @@ export function ExamListPage() {
 
             <RecentAttemptsSection attempts={attempts} isLoading={loadingAttempts} />
           </>
-        ) : (
+        ) : practiceMode === "FLASHCARDS" ? (
           <FlashcardPractice />
+        ) : (
+          <DictationPracticeSection onSwitchToFlashcards={() => setPracticeMode("FLASHCARDS")} />
         )}
       </div>
     </div>
