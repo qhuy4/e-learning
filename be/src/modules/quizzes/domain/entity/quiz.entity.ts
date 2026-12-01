@@ -6,7 +6,7 @@ export class Quiz {
     public isPremium: boolean,
     public timeLimit: number | null,
     public passingScore: number,
-    public maxAttempts: number,
+    public maxAttempts: number | null,
     public shuffleQuestions: boolean,
     public shuffleOptions: boolean,
     public showAnswerAfterSubmit: boolean,
@@ -21,7 +21,7 @@ export class Quiz {
     isPremium?: boolean;
     timeLimit?: number | null;
     passingScore?: number;
-    maxAttempts?: number;
+    maxAttempts?: number | null;
     shuffleQuestions?: boolean;
     shuffleOptions?: boolean;
     showAnswerAfterSubmit?: boolean;
@@ -34,7 +34,7 @@ export class Quiz {
       params.isPremium ?? false,
       params.timeLimit ?? null,
       params.passingScore ?? 0,
-      params.maxAttempts ?? 1,
+      params.maxAttempts ?? null,
       params.shuffleQuestions ?? false,
       params.shuffleOptions ?? false,
       params.showAnswerAfterSubmit ?? true,
@@ -51,7 +51,7 @@ export class Quiz {
     isPremium: boolean;
     timeLimit: number | null;
     passingScore: number;
-    maxAttempts: number;
+    maxAttempts: number | null;
     shuffleQuestions: boolean;
     shuffleOptions: boolean;
     showAnswerAfterSubmit: boolean;

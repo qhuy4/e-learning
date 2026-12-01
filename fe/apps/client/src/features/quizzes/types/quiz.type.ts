@@ -32,12 +32,13 @@ export interface LessonQuiz {
   timeLimit: number | null;
   /** Điểm đạt (điểm thô), 0 = không yêu cầu */
   passingScore: number;
-  maxAttempts: number;
+  maxAttempts: number | null;
   showAnswerAfterSubmit: boolean;
   shuffleQuestions: boolean;
   shuffleOptions: boolean;
   /** Số lần học viên đã NỘP bài */
   attemptsUsed: number;
+  inProgress?: { expiresAt: string | null; serverNow: string; answeredCount: number } | null;
   /** Kết quả lần nộp gần nhất, chỉ trả cho học viên đã ghi danh. */
   latestAttempt?: {
     score: number;
@@ -58,6 +59,9 @@ export interface QuizAttemptResult {
   totalQuestions: number;
   status: string;
   startedAt?: string | null;
+  expiresAt?: string | null;
+  serverNow?: string;
+  draftAnswers?: SubmitQuizAnswer[];
   submittedAt?: string | null;
 }
 

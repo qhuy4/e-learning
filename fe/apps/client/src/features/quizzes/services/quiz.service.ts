@@ -14,6 +14,10 @@ export const quizService = {
     return res.data;
   },
 
+  saveDraft: async (attemptId: string, answers: SubmitQuizAnswer[]): Promise<void> => {
+    await api.put(`/student/quizzes/attempts/${attemptId}/draft`, { answers });
+  },
+
   /** Nộp bài → BE chấm điểm, trả về attempt đã cập nhật. */
   submitQuiz: async (
     attemptId: string,

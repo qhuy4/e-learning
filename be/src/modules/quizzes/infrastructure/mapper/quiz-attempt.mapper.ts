@@ -13,6 +13,9 @@ export class QuizAttemptMapper {
       startedAt: entity.startedAt,
       submittedAt: entity.submittedAt,
       createdAt: entity.createdAt,
+      draftAnswers: entity.draftAnswers ?? [],
+      expiresAt: entity.expiresAt ?? null,
+      deadlineSnapshotSet: entity.deadlineSnapshotSet ?? false,
     });
   }
 }

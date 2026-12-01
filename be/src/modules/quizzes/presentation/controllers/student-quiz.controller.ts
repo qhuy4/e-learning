@@ -1,10 +1,11 @@
-import { Controller, Get, Post, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Body, Param, UseGuards } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { StartQuizCommand } from '../../application/command/start-quiz.command';
 import { SubmitQuizCommand } from '../../application/command/submit-quiz.command';
 import { GetStudentLessonQuizzesQuery, StudentLessonQuizItem } from '../../application/query/get-student-lesson-quizzes.query';
 import { GetQuizAttemptHistoryQuery, QuizAttemptHistoryItem } from '../../application/query/get-quiz-attempt-history.query';
 import { GetQuizAttemptReviewQuery, QuizAttemptReviewResult } from '../../application/query/get-quiz-attempt-review.query';
+import { QuizAttemptLifecycleService } from '../../application/service/quiz-attempt-lifecycle.service';
 import { QuizAttempt } from '../../domain/entity/quiz-attempt.entity';
 import { SubmitQuizDto } from '../dto/submit-quiz.dto';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
@@ -17,7 +18,7 @@ import { CurrentUser } from '@/common/decorators/current-user.decorator';
 @Roles(Role.STUDENT)
 @Controller('student/quizzes')
 export class StudentQuizController {
-  constructor(private readonly commandBus: CommandBus, private readonly queryBus: QueryBus) {}
+  constructor(private readonly commandBus: CommandBus, private readonly queryBus: QueryBus, private readonly lifecycle: QuizAttemptLifecycleService) {}
 
   @Get('lesson/:lessonId')
   async getLessonQuizzes(@Param('lessonId') lessonId: string, @CurrentUser('id') studentId: number) {
@@ -32,6 +33,11 @@ export class StudentQuizController {
     return this.commandBus.execute<StartQuizCommand, QuizAttempt>(
       new StartQuizCommand(quizId, studentId.toString()),
     );
+  }
+
+  @Put('attempts/:attemptId/draft')
+  async saveDraft(@Param('attemptId') attemptId: string, @Body() dto: SubmitQuizDto, @CurrentUser('id') studentId: number) {
+    return this.lifecycle.saveDraft(attemptId, studentId, dto.answers);
   }
 
   @Post('attempts/:attemptId/submit')

@@ -11,6 +11,7 @@ import { QuizAnswerOrmEntity } from './infrastructure/entity/quiz-answer.orm-ent
 import { LessonOrmEntity } from '@/modules/lessons/infrastructure/entity/lesson.orm-entity';
 import { SectionOrmEntity } from '@/modules/sections/infrastructure/entity/section.orm-entity';
 import { EnrollmentsModule } from '@/modules/enrollments/enrollments.module';
+import { LessonsModule } from '@/modules/lessons/lessons.module';
 
 import { AdminQuizController } from './presentation/controllers/admin-quiz.controller';
 import { InstructorQuizController } from './presentation/controllers/instructor-quiz.controller';
@@ -32,6 +33,7 @@ import { GetStudentLessonQuizzesHandler } from './application/query-handler/get-
 import { GetQuizAttemptHistoryHandler } from './application/query-handler/get-quiz-attempt-history.handler';
 import { GetQuizAttemptReviewHandler } from './application/query-handler/get-quiz-attempt-review.handler';
 
+import { QuizAttemptLifecycleService } from './application/service/quiz-attempt-lifecycle.service';
 import { QuizRepository } from './infrastructure/repository/quiz.repository';
 import { QUIZ_REPOSITORY } from './domain/repository/quiz.repository';
 import { QuizAttemptRepository } from './infrastructure/repository/quiz-attempt.repository';
@@ -86,8 +88,8 @@ const repositories = [
 ];
 
 @Module({
-  imports: [TypeOrmModule.forFeature(ormEntities), CqrsModule, EnrollmentsModule],
+  imports: [TypeOrmModule.forFeature(ormEntities), CqrsModule, EnrollmentsModule, LessonsModule],
   controllers: [AdminQuizController, InstructorQuizController, StudentQuizController],
-  providers: [...commandHandlers, ...queryHandlers, ...repositories],
+  providers: [QuizAttemptLifecycleService, ...commandHandlers, ...queryHandlers, ...repositories],
 })
 export class QuizzesModule {}

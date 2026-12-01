@@ -35,6 +35,7 @@ export default function CreateQuizPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [timeLimit, setTimeLimit] = useState<number | "">("");
+  const [maxAttempts, setMaxAttempts] = useState<number | "">("");
   const [passingScore, setPassingScore] = useState<number | "">(0);
   const [showAnswerAfterSubmit, setShowAnswerAfterSubmit] = useState(true);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
@@ -46,6 +47,7 @@ export default function CreateQuizPage() {
       setDescription(q.description || "");
       setTimeLimit(q.timeLimit ?? "");
       setPassingScore(q.passingScore ?? 0);
+      setMaxAttempts(q.maxAttempts ?? "");
       setShowAnswerAfterSubmit(q.showAnswerAfterSubmit ?? true);
       if (q.questions) {
         setQuestions(q.questions);
@@ -163,6 +165,11 @@ export default function CreateQuizPage() {
       return;
     }
 
+    if (maxAttempts !== "" && (!Number.isInteger(maxAttempts) || maxAttempts < 1)) {
+      toast.error("Số lần làm tối đa phải là số nguyên lớn hơn 0");
+      return;
+    }
+
     if (questions.length === 0) {
       toast.error("Vui lòng thêm ít nhất 1 câu hỏi");
       return;
@@ -190,6 +197,7 @@ export default function CreateQuizPage() {
       description,
       timeLimit: timeLimit === "" ? undefined : Number(timeLimit),
       passingScore: passingScore === "" ? undefined : Number(passingScore),
+      maxAttempts: maxAttempts === "" ? null : maxAttempts,
       showAnswerAfterSubmit,
       questions: questions.map((q, i) => ({
         ...q,
@@ -287,6 +295,8 @@ export default function CreateQuizPage() {
             setTitle={setTitle}
             description={description}
             setDescription={setDescription}
+            maxAttempts={maxAttempts}
+            setMaxAttempts={setMaxAttempts}
             timeLimit={timeLimit}
             setTimeLimit={setTimeLimit}
             passingScore={passingScore}

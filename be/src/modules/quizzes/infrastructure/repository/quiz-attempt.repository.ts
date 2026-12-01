@@ -16,11 +16,21 @@ export class QuizAttemptRepository implements IQuizAttemptRepository {
     return entity ? QuizAttemptMapper.toDomain(entity) : null;
   }
 
+  async findLatestInProgressByQuizAndUser(quizId: number, userId: number): Promise<QuizAttempt | null> {
+    const entity = await this.repository.findOne({
+      where: { quizId: String(quizId), userId: String(userId), status: QuizAttemptStatus.IN_PROGRESS },
+      order: { startedAt: 'DESC', id: 'DESC' },
+    });
+    return entity ? QuizAttemptMapper.toDomain(entity) : null;
+  }
+
   async create(attempt: QuizAttempt): Promise<QuizAttempt> {
     const entity = this.repository.create({
       quizId: attempt.quizId.toString(),
       userId: attempt.userId.toString(),
       status: attempt.status,
+      startedAt: attempt.startedAt,
+      expiresAt: attempt.expiresAt,
     });
     const saved = await this.repository.save(entity);
     return QuizAttemptMapper.toDomain(saved);

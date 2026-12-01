@@ -7,6 +7,8 @@ export const useLessonQuizzes = (lessonId?: number, enabled = true) => {
     queryKey: ['lesson-quizzes', lessonId],
     queryFn: () => quizService.getLessonQuizzes(lessonId!),
     enabled: enabled && !!lessonId,
+    // Refresh while a timed attempt is active so expiry and auto-submission are reflected.
+    refetchInterval: (query) => query.state.data?.some((quiz) => quiz.inProgress?.expiresAt) ? 5000 : false,
   });
 };
 

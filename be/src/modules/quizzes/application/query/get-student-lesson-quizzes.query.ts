@@ -26,11 +26,12 @@ export interface StudentLessonQuizItem {
   description: string | null;
   timeLimit: number | null;
   passingScore: number;
-  maxAttempts: number;
+  maxAttempts: number | null;
   showAnswerAfterSubmit: boolean;
   shuffleQuestions: boolean;
   shuffleOptions: boolean;
   attemptsUsed: number;
+  inProgress: { expiresAt: string | null; serverNow: string; answeredCount: number } | null;
   latestAttempt: {
     score: number;
     correctCount: number;
