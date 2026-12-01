@@ -109,7 +109,7 @@ export const CourseContent = ({
                     }`}>
                       {locked ? (
                         <Lock className="size-3.5" />
-                      ) : lesson.isPreview ? (
+                      ) : lesson.isPreview && lesson.type !== "quiz" ? (
                         <Play className="size-3.5 text-piemind-pink" />
                       ) : (
                         <span className="text-xs font-bold">{lIdx + 1}</span>
@@ -131,7 +131,7 @@ export const CourseContent = ({
                             {formatDuration(lesson.duration)}
                           </span>
                         )}
-                        {lesson.isPreview && (
+                        {lesson.isPreview && lesson.type !== "quiz" && (
                           <span className="text-[10px] font-bold text-piemind-pink bg-piemind-pink/10 px-1.5 py-0.5 rounded-full border border-piemind-pink/25">
                             Xem thử
                           </span>

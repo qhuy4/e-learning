@@ -60,8 +60,8 @@ export class UpdateLessonHandler implements ICommandHandler<UpdateLessonCommand>
       }
     }
 
-    const slug = command.data.title
-      ? SlugUtil.generate(command.data.title)
+    const slug = command.data.title && command.data.title !== lesson.title
+      ? `${SlugUtil.generate(command.data.title)}-${randomUUID().slice(0, 8)}`
       : undefined;
 
     // Ảnh xem trước (poster): giữ ảnh cũ để xóa sau khi lưu thành công

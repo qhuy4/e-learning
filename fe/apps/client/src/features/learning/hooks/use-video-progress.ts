@@ -16,6 +16,8 @@ export const useVideoProgress = ({
 }: UseVideoProgressOptions) => {
   const lastSentRef = useRef(0);
   const latestRef = useRef<{
+    courseId: number;
+    lessonId: number;
     watchSeconds: number;
     percent: number;
     duration: number;
@@ -25,7 +27,7 @@ export const useVideoProgress = ({
 
   const flushProgress = useCallback(() => {
     const data = latestRef.current;
-    if (!data) return;
+    if (!data || data.courseId !== courseId || data.lessonId !== lessonId) return;
 
     sendProgress({
       courseId,
@@ -37,7 +39,13 @@ export const useVideoProgress = ({
 
   const handleProgressUpdate = useCallback(
     (info: { currentTime: number; duration: number; percent: number; watchSeconds: number }) => {
+      if (!enabled || !courseId || !lessonId) return;
+      if (latestRef.current?.courseId !== courseId || latestRef.current?.lessonId !== lessonId) {
+        lastSentRef.current = 0;
+      }
       latestRef.current = {
+        courseId,
+        lessonId,
         watchSeconds: info.watchSeconds,
         percent: info.percent,
         duration: info.duration,
@@ -54,12 +62,12 @@ export const useVideoProgress = ({
         });
       }
     },
-    [courseId, lessonId, sendProgress],
+    [courseId, lessonId, enabled, sendProgress],
   );
 
   const handleVideoEnd = useCallback(() => {
     const data = latestRef.current;
-    if (!data) return;
+    if (!enabled || !data || data.courseId !== courseId || data.lessonId !== lessonId) return;
 
     sendProgress({
       courseId,
@@ -68,7 +76,7 @@ export const useVideoProgress = ({
       watchSeconds: Math.floor(data.duration),
       progressPercent: 100,
     });
-  }, [courseId, lessonId, sendProgress]);
+  }, [courseId, lessonId, enabled, sendProgress]);
 
   useEffect(() => {
     if (!enabled) return;
