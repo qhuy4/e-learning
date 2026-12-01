@@ -19,6 +19,7 @@ import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
 import { RolesGuard } from '@/common/guards/roles.guard';
 import { Roles } from '@/common/decorators/roles.decorator';
 import { Role } from '@/common/enum/role.enum';
+import { CourseOwnershipGuard, RequireCourseOwnership } from '@/common/guards/course-ownership.guard';
 
 import { GetInstructorCoursesQuery } from '@/modules/courses/application/query/get-instructor-courses.query';
 import { GetCourseByIdQuery } from '@/modules/courses/application/query/get-course-by-id.query';
@@ -62,6 +63,8 @@ export class InstructorCoursesController {
   }
 
   @Get(':id')
+  @UseGuards(CourseOwnershipGuard)
+  @RequireCourseOwnership('course')
   async findOne(
     @CurrentUser('id') instructorId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -95,6 +98,8 @@ export class InstructorCoursesController {
   }
 
   @Patch(':id')
+  @UseGuards(CourseOwnershipGuard)
+  @RequireCourseOwnership('course')
   @UseInterceptors(FileInterceptor('thumbnail'))
   async update(
     @CurrentUser('id') instructorId: number,
@@ -133,6 +138,8 @@ export class InstructorCoursesController {
   }
 
   @Delete(':id')
+  @UseGuards(CourseOwnershipGuard)
+  @RequireCourseOwnership('course')
   async remove(
     @CurrentUser('id') instructorId: number,
     @Param('id', ParseIntPipe) id: number,
@@ -141,6 +148,8 @@ export class InstructorCoursesController {
   }
 
   @Post(':id/cancel-review')
+  @UseGuards(CourseOwnershipGuard)
+  @RequireCourseOwnership('course')
   async cancelReview(
     @CurrentUser('id') instructorId: number,
     @Param('id', ParseIntPipe) id: number,

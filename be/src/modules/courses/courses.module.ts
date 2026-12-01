@@ -1,4 +1,5 @@
 import { forwardRef, Module } from '@nestjs/common';
+import { CourseOwnershipGuard } from '@/common/guards/course-ownership.guard';
 import { CqrsModule } from '@nestjs/cqrs';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
@@ -89,6 +90,7 @@ import { QuizOptionOrmEntity } from '@/modules/quizzes/infrastructure/entity/qui
   ],
 
   providers: [
+    CourseOwnershipGuard,
     CourseRepository,
     AdminCourseRepository,
 

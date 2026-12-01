@@ -1,4 +1,5 @@
 import { forwardRef, Module } from '@nestjs/common';
+import { CourseOwnershipGuard } from '@/common/guards/course-ownership.guard';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CqrsModule } from '@nestjs/cqrs';
 
@@ -68,6 +69,7 @@ const QueryHandlers = [
   ],
 
   providers: [
+    CourseOwnershipGuard,
     LessonRepository,
 
     {
