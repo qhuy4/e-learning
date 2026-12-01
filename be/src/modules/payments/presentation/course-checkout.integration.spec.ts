@@ -1,0 +1,105 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { CommandBus, CqrsModule } from '@nestjs/cqrs';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { ConfigService } from '@nestjs/config';
+import { createHmac } from 'crypto';
+import request = require('supertest');
+import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
+import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
+import { CourseStatus } from '@/modules/courses/domain/enum/course-status.enum';
+import { StudentOrdersController } from '@/modules/orders/presentation/student-orders.controller';
+import { CreateOrderHandler } from '@/modules/orders/application/command-handler/create-order.handler';
+import { ORDER_REPOSITORY } from '@/modules/orders/domain/repository/order.repository';
+import { ENROLLMENT_REPOSITORY } from '@/modules/enrollments/domain/repository/enrollment.repository';
+import { CouponRedemptionService } from '@/modules/coupons/application/coupon-redemption.service';
+import { PaymentsController } from './payments.controller';
+import { PaymentWebhookController } from './payment-webhook.controller';
+import { ProcessPaymentHandler } from '../application/command-handler/process-payment.handler';
+import { ProcessPaymentCallbackHandler } from '../application/command-handler/process-payment-callback.handler';
+import { PAYMENT_REPOSITORY } from '../domain/repository/payment.repository';
+import { Payment } from '../domain/entity/payment.entity';
+import { VnpayService } from '../infrastructure/gateway/vnpay/vnpay.service';
+import { StripeService } from '../infrastructure/gateway/stripe/stripe.service';
+
+describe('course checkout security on HTTP routes', () => {
+  let app: INestApplication;
+  let currentOrder: Record<string, any>;
+  let currentPayment: Payment;
+  const enrollment = { existsActiveByUserAndCourse: jest.fn().mockResolvedValue(false), create: jest.fn() };
+  const orders = {
+    create: jest.fn(async (order, items) => {
+      currentOrder = { id: 5, userId: order.userId, total: order.total, subtotal: order.subtotal,
+        status: order.status, currency: order.currency, items };
+      return currentOrder;
+    }),
+    findById: jest.fn(async () => currentOrder),
+    updateStatus: jest.fn(async (_id, status) => { currentOrder.status = status; return currentOrder; }),
+  };
+  const payments = {
+    create: jest.fn(async (payment: Payment) => { payment.id = 11; currentPayment = payment; return payment; }),
+    update: jest.fn(async (payment: Payment) => { currentPayment = payment; return payment; }),
+    findByOrderId: jest.fn(async () => currentPayment),
+  };
+  const secret = 'integration-test-only-secret';
+  const config = { get: (key: string, fallback?: string) => ({
+    VNP_TMN_CODE: 'TEST1234', VNP_HASH_SECRET: secret,
+    VNP_RETURN_URL: 'http://localhost/test-callback', VNP_URL: 'https://example.invalid',
+  } as Record<string, string>)[key] ?? fallback };
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      imports: [CqrsModule],
+      controllers: [StudentOrdersController, PaymentsController, PaymentWebhookController],
+      providers: [CreateOrderHandler, ProcessPaymentHandler, ProcessPaymentCallbackHandler, VnpayService,
+        { provide: ORDER_REPOSITORY, useValue: orders },
+        { provide: ENROLLMENT_REPOSITORY, useValue: enrollment },
+        { provide: PAYMENT_REPOSITORY, useValue: payments },
+        { provide: getRepositoryToken(CourseOrmEntity), useValue: { find: jest.fn().mockResolvedValue([
+          { id: '12', instructorId: '9', price: '250000', status: CourseStatus.PUBLISHED },
+        ]) } },
+        { provide: CouponRedemptionService, useValue: {} },
+        { provide: ConfigService, useValue: config },
+        { provide: StripeService, useValue: {} },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue({ canActivate: (context) => {
+        const req = context.switchToHttp().getRequest();
+        req.user = { id: Number(req.headers['x-test-user'] ?? 7), role: 3 };
+        return true;
+      } })
+      .compile();
+    app = module.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    await app.init();
+    expect(app.get(CommandBus)).toBeDefined();
+  });
+  afterAll(async () => { await app.close(); });
+
+  it('ignores forged prices, denies another user, and confirms only a signed matching callback', async () => {
+    const order = await request(app.getHttpServer()).post('/orders')
+      .send({ items: [{ courseId: 12, instructorId: 100, unitPrice: 0, finalPrice: 0 }] }).expect(201);
+    expect(order.body.total).toBe(250000);
+    expect(orders.create).toHaveBeenCalledWith(expect.anything(), [
+      { courseId: 12, instructorId: 9, unitPrice: 250000, finalPrice: 250000 },
+    ]);
+    expect(enrollment.create).not.toHaveBeenCalled();
+
+    await request(app.getHttpServer()).post('/payments').set('x-test-user', '8')
+      .send({ orderId: 5, gateway: 'VNPAY', amount: 1, currency: 'VND' }).expect(403);
+    const payment = await request(app.getHttpServer()).post('/payments')
+      .send({ orderId: 5, gateway: 'VNPAY', amount: 1, currency: 'VND' }).expect(201);
+    expect(payment.body.amount).toBe(250000);
+
+    const params: Record<string, string> = { vnp_TmnCode: 'TEST1234', vnp_TxnRef: '5',
+      vnp_Amount: '25000000', vnp_ResponseCode: '00', vnp_TransactionStatus: '00', vnp_TransactionNo: '42' };
+    const raw = Object.keys(params).sort().map((key) => `${key}=${encodeURIComponent(params[key])}`).join('&');
+    const query = { ...params, vnp_SecureHash: createHmac('sha512', secret).update(raw).digest('hex') };
+    await request(app.getHttpServer()).get('/payments/webhook/vnpay').query({ ...query, vnp_Amount: '100' }).expect(400);
+    expect(orders.updateStatus).not.toHaveBeenCalled();
+    await request(app.getHttpServer()).get('/payments/webhook/vnpay').query(query).expect(302);
+    expect(currentOrder.status).toBe(3);
+    expect(enrollment.create).toHaveBeenCalledTimes(1);
+  });
+});

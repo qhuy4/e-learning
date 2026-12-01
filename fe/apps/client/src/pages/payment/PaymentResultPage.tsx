@@ -1,4 +1,6 @@
 import { useSearchParams, Link } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/shared/lib/axios";
 import {
   CheckCircle2,
   AlertTriangle,
@@ -31,16 +33,23 @@ export const PaymentResultPage = () => {
   const vnpResponseCode = searchParams.get("vnp_ResponseCode");
   const vnpTxnRef = searchParams.get("vnp_TxnRef");
   const vnpAmount = searchParams.get("vnp_Amount");
-  const vnpTransactionStatus = searchParams.get("vnp_TransactionStatus");
   const isBooking = searchParams.get("type") === "booking";
   const bookingId = searchParams.get("bookingId");
 
-  const isSuccess = isBooking
-    ? status === "success"
-    : status === "success" || status === "3" || vnpResponseCode === "00" || vnpTransactionStatus === "00";
-
   const displayOrderId = orderId || vnpTxnRef;
   const displayAmount = vnpAmount ? Number(vnpAmount) / 100 : null;
+  const orderQuery = useQuery({
+    queryKey: ["payment-order-status", displayOrderId],
+    enabled: !isBooking && !!displayOrderId,
+    queryFn: async () => {
+      const { data } = await api.get(`/orders/my/${displayOrderId}`);
+      return data.data as { status: number; total: number };
+    },
+    refetchInterval: (query) => Number(query.state.data?.status) === 1 ? 3000 : false,
+  });
+  const isSuccess = isBooking ? status === "success" : Number(orderQuery.data?.status) === 3;
+  const isPending = !isBooking && !isSuccess && status !== "failed" && (orderQuery.isLoading || Number(orderQuery.data?.status) === 1 || !displayOrderId);
+  const isUnverified = !isBooking && !isSuccess && !isPending && status !== "failed";
 
   // Khóa học đang thanh toán (CheckoutPage ghi lại khi tạo đơn — chỉ dùng cho hiển thị)
   let lastCheckout: LastCheckout | null = null;
@@ -85,13 +94,17 @@ export const PaymentResultPage = () => {
 
           {/* Tiêu đề + thông báo */}
           <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
-            {isSuccess ? "Thanh toán thành công!" : "Thanh toán thất bại"}
+            {isSuccess ? "Thanh toán thành công!" : isPending ? "Đang xác nhận thanh toán" : isUnverified ? "Chưa xác minh được thanh toán" : "Thanh toán chưa hoàn tất"}
           </h1>
           <p className="mx-auto mt-2.5 max-w-sm text-sm leading-relaxed text-muted-foreground sm:text-base">
             {isSuccess
               ? isBooking
                 ? "Buổi học 1:1 đã được xác nhận. Phòng học trực tuyến sẽ có trong Lịch hẹn của bạn."
-                : "Khóa học đã được thêm vào tài khoản của bạn. Bắt đầu học nào!"
+                : "Thanh toán đã được ghi nhận. Bạn có thể kiểm tra khóa học trong tài khoản."
+              : isPending
+                ? "Hệ thống đang kiểm tra trạng thái đơn hàng. Vui lòng đợi hoặc kiểm tra lại trong khóa học của tôi."
+              : isUnverified
+                ? "Không thể xác minh trạng thái đơn hàng. Vui lòng đăng nhập và kiểm tra lại đơn hàng của bạn."
               : isBooking
                 ? "Giao dịch chưa hoàn tất nên khung giờ chưa được xác nhận. Bạn có thể chọn lại một lịch học khác."
                 : "Giao dịch chưa hoàn tất. Bạn có thể thử lại hoặc chọn phương thức thanh toán khác."}

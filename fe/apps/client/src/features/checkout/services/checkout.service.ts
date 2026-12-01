@@ -73,9 +73,6 @@ export const checkoutService = {
     couponId?: number;
     items: {
       courseId: number;
-      instructorId: number;
-      unitPrice: number;
-      finalPrice: number;
     }[];
   }) => {
     const { data: res } = await api.post("/orders", payload);
@@ -85,25 +82,23 @@ export const checkoutService = {
   createPayment: async (payload: {
     orderId: number;
     gateway: string;
-    amount: number;
-    currency: string;
     description?: string;
   }) => {
     const { data: res } = await api.post("/payments", payload);
     return res.data;
   },
 
-  enrollFreeCourse: async (courseId: number, instructorId: number) => {
+  enrollFreeCourse: async (courseId: number, _instructorId: number) => {
     const { data: res } = await api.post("/orders", {
       items: [
         {
           courseId,
-          instructorId,
-          unitPrice: 0,
-          finalPrice: 0,
         },
       ],
     });
+    if (Number(res.data.total) !== 0) {
+      throw new Error('Khóa học không còn miễn phí. Vui lòng kiểm tra lại giá.');
+    }
     return res.data;
   },
 };

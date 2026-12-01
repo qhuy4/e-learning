@@ -3,6 +3,17 @@ import { EntityManager } from 'typeorm';
 import { BookingOrmEntity } from '@/modules/bookings/infrastructure/entity/booking.orm-entity';
 
 describe('BookingCheckoutService revenue', () => {
+  it('does not look up or update a booking when the callback signature is invalid', async () => {
+    const payments = { findOne: jest.fn() };
+    const service = new BookingCheckoutService(
+      {} as never, {} as never, {} as never,
+      { verifyCallback: jest.fn().mockResolvedValue({ verified: false }) } as never,
+      {} as never, {} as never, {} as never, payments as never,
+    );
+    await expect(service.processVnpayCallback({})).resolves.toEqual({ bookingId: undefined, success: false });
+    expect(payments.findOne).not.toHaveBeenCalled();
+  });
+
   it('records a booking split with an idempotent insert', async () => {
     const query = jest.fn().mockResolvedValue([]);
     const service = new BookingCheckoutService(

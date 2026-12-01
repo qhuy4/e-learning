@@ -1,5 +1,5 @@
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
-import { Inject, Logger } from '@nestjs/common';
+import { BadRequestException, Inject, Logger } from '@nestjs/common';
 
 import { ProcessPaymentCallbackCommand } from '@/modules/payments/application/command/process-payment-callback.command';
 import {
@@ -33,7 +33,7 @@ export class ProcessPaymentCallbackHandler
   ) {}
 
   async execute(command: ProcessPaymentCallbackCommand) {
-    const { transactionId, orderId, status, rawResponse } = command.data;
+    const { transactionId, orderId, gateway, amount, status, rawResponse } = command.data;
 
     const payment = await this.paymentRepository.findByOrderId(orderId);
 
@@ -44,11 +44,25 @@ export class ProcessPaymentCallbackHandler
       return null;
     }
 
-    if (payment.status === PaymentStatus.COMPLETED) {
+    const order = await this.orderRepository.findById(orderId);
+    if (!order || payment.gateway !== gateway || !Number.isFinite(amount) || amount <= 0 ||
+        Number(payment.amount) !== amount || Number(order.total) !== amount ||
+        payment.currency !== order.currency) {
+      throw new BadRequestException('Thông tin thanh toán không khớp với đơn hàng.');
+    }
+    if (payment.status === PaymentStatus.COMPLETED &&
+        (order.status === OrderStatus.PENDING || order.status === OrderStatus.PAID)) {
       this.logger.warn(
-        `Payment ${payment.id} already completed, ignoring callback`,
+        `Payment ${payment.id} already completed; reconciling order if needed`,
       );
+      // Retry a previously interrupted order/enrollment update without charging again.
+      if (status === 'success') await this.handlePaymentSuccess(orderId);
       return payment;
+    }
+
+    if (order.status !== OrderStatus.PENDING ||
+        ![PaymentStatus.PENDING, PaymentStatus.PROCESSING].includes(payment.status)) {
+      throw new BadRequestException('Trạng thái thanh toán không hợp lệ.');
     }
 
     if (status === 'success') {

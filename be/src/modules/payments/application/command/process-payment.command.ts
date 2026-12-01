@@ -4,9 +4,8 @@ export class ProcessPaymentCommand {
   constructor(
     public readonly data: {
       orderId: number;
+      userId: number;
       gateway: PaymentGateway;
-      amount: number;
-      currency: string;
       description?: string;
     },
   ) {}

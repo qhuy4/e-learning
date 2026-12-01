@@ -179,6 +179,9 @@ export class BookingCheckoutService {
 
   async processVnpayCallback(query: Record<string, string>) {
     const verification = await this.vnpay.verifyCallback({ query });
+    if (verification.verified === false) {
+      return { bookingId: undefined, success: false };
+    }
     const payment = await this.payments.findOne({
       where: { id: verification.orderId },
       relations: { booking: true },

@@ -65,18 +65,24 @@ export class CreateOrderHandler implements ICommandHandler<CreateOrderCommand> {
       );
     }
 
-    let orderItems = items.map((i) => ({
-      courseId: i.courseId,
-      instructorId: i.instructorId,
-      unitPrice: Number(i.unitPrice),
-      finalPrice: Number(i.finalPrice),
-    }));
+    const coursesById = new Map(courses.map((course) => [Number(course.id), course]));
+    let orderItems = items.map((item) => {
+      const course = coursesById.get(Number(item.courseId));
+      if (!course) throw new BadRequestException('Không tìm thấy khóa học.');
+      const price = Number(course.price);
+      const instructorId = Number(course.instructorId);
+      if (!Number.isFinite(price) || price < 0 || !Number.isSafeInteger(instructorId) || instructorId <= 0) {
+        throw new BadRequestException('Thông tin giá khóa học không hợp lệ.');
+      }
+      return { courseId: Number(course.id), instructorId, unitPrice: price, finalPrice: price };
+    });
 
     // Khi có mã giảm giá: server tự kiểm tra điều kiện và tự tính lại số tiền
     // giảm trên subtotal thực tế (không tin finalPrice gửi từ client).
     let coupon: Coupon | null = null;
     if (couponId) {
-      const subtotal = orderItems.reduce((sum, i) => sum + i.unitPrice, 0);
+      // Coupon được áp dụng cho khóa đầu tiên; không tính giảm dựa trên giá của khóa khác.
+      const subtotal = orderItems[0].unitPrice;
       const validation = await this.couponRedemption.validate({
         userId,
         couponId,
@@ -99,7 +105,7 @@ export class CreateOrderHandler implements ICommandHandler<CreateOrderCommand> {
       );
     }
 
-    const subtotal = items.reduce((sum, i) => sum + Number(i.unitPrice), 0);
+    const subtotal = orderItems.reduce((sum, i) => sum + i.unitPrice, 0);
     const total = orderItems.reduce((sum, i) => sum + i.finalPrice, 0);
     const discountAmount = subtotal - total;
 

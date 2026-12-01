@@ -31,6 +31,8 @@ export interface VerifyCallbackInput {
 }
 
 export interface VerifyCallbackOutput {
+  /** Whether the gateway signature and merchant identity were authenticated. */
+  verified?: boolean;
   transactionId: string;
   orderId: number;
   amount: number;

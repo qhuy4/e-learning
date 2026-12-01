@@ -46,14 +46,14 @@ export class StripeService implements PaymentGatewayService {
             product_data: {
               name: input.description ?? `Order #${input.orderId}`,
             },
-            unit_amount: Math.round(input.amount * 100),
+            unit_amount: Math.round(input.amount * (input.currency.toUpperCase() === 'VND' ? 1 : 100)),
           },
           quantity: 1,
         },
       ],
       mode: 'payment',
-      success_url: `${this.configService.get<string>('CLIENT_URL', 'http://localhost:5173')}/payment/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${this.configService.get<string>('CLIENT_URL', 'http://localhost:5173')}/payment/cancel?session_id={CHECKOUT_SESSION_ID}`,
+      success_url: `${this.configService.get<string>('CLIENT_URL', 'http://localhost:5173')}/payment/result?orderId=${input.orderId}`,
+      cancel_url: `${this.configService.get<string>('CLIENT_URL', 'http://localhost:5173')}/payment/result?orderId=${input.orderId}&status=failed`,
       metadata: {
         orderId: input.orderId.toString(),
       },
@@ -76,7 +76,7 @@ export class StripeService implements PaymentGatewayService {
 
     const refund = await client.refunds.create({
       payment_intent: paymentIntentId,
-      amount: Math.round(input.amount * 100),
+      amount: Math.round(input.amount * (session.currency?.toUpperCase() === 'VND' ? 1 : 100)),
       reason: 'requested_by_customer',
     });
 
@@ -125,7 +125,7 @@ export class StripeService implements PaymentGatewayService {
       return Promise.resolve({
         transactionId: session.id,
         orderId: Number(session.metadata?.orderId ?? 0),
-        amount: (session.amount_total ?? 0) / 100,
+        amount: (session.amount_total ?? 0) / (session.currency?.toUpperCase() === 'VND' ? 1 : 100),
         status: 'success',
         rawResponse: event,
       });

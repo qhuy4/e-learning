@@ -24,7 +24,7 @@ export class PaymentRepository implements IPaymentRepository {
   }
 
   async findByOrderId(orderId: number): Promise<Payment | null> {
-    const entity = await this.repository.findOne({ where: { orderId } });
+    const entity = await this.repository.findOne({ where: { orderId }, order: { id: 'DESC' } });
     if (!entity) return null;
     return PaymentMapper.toDomain(entity);
   }

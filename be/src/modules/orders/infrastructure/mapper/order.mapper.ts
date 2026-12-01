@@ -1,5 +1,6 @@
 import { OrderOrmEntity } from '@/modules/orders/infrastructure/entity/order.orm-entity';
 import { Order } from '@/modules/orders/domain/entity/order.entity';
+import { OrderStatus } from '@/modules/orders/domain/enum/order-status.enum';
 import { OrderItem } from '@/modules/orders/domain/entity/order-item.entity';
 
 export class OrderMapper {
@@ -27,7 +28,7 @@ export class OrderMapper {
       discountAmount: Number(entity.discountAmount),
       total: Number(entity.total),
       currency: entity.currency,
-      status: entity.status as any,
+      status: Number(entity.status) as OrderStatus,
       paidAt: entity.paidAt,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,

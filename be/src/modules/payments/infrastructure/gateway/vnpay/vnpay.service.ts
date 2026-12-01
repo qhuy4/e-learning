@@ -65,7 +65,7 @@ export class VnpayService implements PaymentGatewayService {
 
     const paymentUrl = `${this.payUrl}?${signData}&vnp_SecureHash=${signed}`;
 
-    this.logger.log(`VNPAY URL for order ${input.orderId}: ${paymentUrl}`);
+    this.logger.log(`VNPAY URL created for order ${input.orderId}`);
 
     return Promise.resolve({
       paymentUrl,
@@ -109,9 +109,12 @@ export class VnpayService implements PaymentGatewayService {
     const hmac = crypto.createHmac('sha512', this.hashSecret);
     const checkSum = hmac.update(Buffer.from(signData, 'utf-8')).digest('hex');
 
-    if (secureHash !== checkSum) {
+    const hashValid = typeof secureHash === 'string' && /^[a-f\d]{128}$/i.test(secureHash) &&
+      crypto.timingSafeEqual(Buffer.from(secureHash, 'hex'), Buffer.from(checkSum, 'hex'));
+    if (!this.hashSecret || !this.tmnCode || query.vnp_TmnCode !== this.tmnCode || !hashValid) {
       this.logger.warn('VNPay callback checksum mismatch');
       return Promise.resolve({
+        verified: false,
         transactionId: query.vnp_TransactionNo ?? '',
         orderId: Number(query.vnp_TxnRef),
         amount: Number(query.vnp_Amount) / 100,
@@ -124,10 +127,11 @@ export class VnpayService implements PaymentGatewayService {
     const isSuccess = responseCode === '00';
 
     return Promise.resolve({
+      verified: true,
       transactionId: query.vnp_TransactionNo ?? '',
       orderId: Number(query.vnp_TxnRef),
       amount: Number(query.vnp_Amount) / 100,
-      status: isSuccess ? 'success' : 'failed',
+      status: isSuccess && (!query.vnp_TransactionStatus || query.vnp_TransactionStatus === '00') ? 'success' : 'failed',
       rawResponse: query,
     });
   }

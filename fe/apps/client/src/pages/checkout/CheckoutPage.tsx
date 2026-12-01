@@ -71,20 +71,19 @@ export const CheckoutPage = () => {
         items: [
           {
             courseId: Number(course.id),
-            instructorId: Number(course.instructorId),
-            unitPrice: price,
-            finalPrice: isFree ? 0 : finalPrice,
           },
         ],
       });
 
-      if (finalPrice === 0) return { orderId: Number(order.id) };
+      const orderTotal = Number(order.total);
+      if (!Number.isFinite(orderTotal) || orderTotal < 0) {
+        throw new Error('Không xác định được số tiền của đơn hàng.');
+      }
+      if (orderTotal === 0) return { orderId: Number(order.id) };
 
       const payment = await checkoutService.createPayment({
         orderId: Number(order.id),
         gateway,
-        amount: finalPrice,
-        currency: "VND",
         description: `Thanh toan khoa hoc: ${course.title}`,
       });
 
