@@ -4,7 +4,7 @@ import babel from "@rolldown/plugin-babel";
 import { readFileSync } from "node:fs";
 
 import tailwindcss from "@tailwindcss/vite";
-import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const appVersion = (
     JSON.parse(
@@ -37,7 +37,7 @@ export default defineConfig({
     ],
     resolve: {
         alias: {
-            "@": path.resolve(__dirname, "./src"),
+            "@": fileURLToPath(new URL("./src", import.meta.url)),
         },
     },
 });
