@@ -2,10 +2,8 @@ import {
     columnFilteringFeature,
     columnVisibilityFeature,
     createFilteredRowModel,
-    createPaginatedRowModel,
     createSortedRowModel,
     filterFn_includesString,
-    rowPaginationFeature,
     rowSelectionFeature,
     rowSortingFeature,
     sortFn_alphanumeric,
@@ -13,16 +11,22 @@ import {
     tableFeatures,
 } from "@tanstack/react-table"
 
+export interface DataTableMeta {
+    sortBy?: string
+    sortOrder?: "asc" | "desc"
+    onSortChange?: (sortBy: string, sortOrder: "asc" | "desc") => void
+    [key: string]: unknown
+}
+
 export const features = tableFeatures({
     columnFilteringFeature,
     columnVisibilityFeature,
-    rowPaginationFeature,
     rowSelectionFeature,
     rowSortingFeature,
     filteredRowModel: createFilteredRowModel(),
-    paginatedRowModel: createPaginatedRowModel(),
     sortedRowModel: createSortedRowModel(),
     filterFns: { includesString: filterFn_includesString },
     sortFns: { alphanumeric: sortFn_alphanumeric, text: sortFn_text },
+    tableMeta: {} as DataTableMeta,
 })
 export type DataTableFeatures = typeof features

@@ -1,34 +1,31 @@
 import {
-    LayoutDashboard,
-    Users,
-    Settings,
-    GraduationCap,
+    Bell,
     BookOpen,
+    Calendar,
+    ClipboardCheck,
+    ClipboardList,
+    CreditCard,
     DollarSign,
-    Star,
+    FileCheck,
+    FileText,
+    Flag,
+    FolderTree,
+    GraduationCap,
+    HandCoins,
+    Headphones,
+    LayoutDashboard,
+    LayoutList,
     LogOut,
+    MessageCircle,
+    ShoppingCart,
+    Star,
+    Tag,
+    Trophy,
     UserCheck,
     UserRound,
-    ShoppingCart,
-    ClipboardList,
-    Tag,
-    FolderTree,
-    MessageCircle,
-    Flag,
-    Trophy,
-    FileCheck,
-    Bell,
-    Crown,
-    Heart,
-    CreditCard,
-    HandCoins,
-    Calendar,
-    FileText,
-    ClipboardCheck,
-    LayoutList,
-    Headphones,
+    Users,
 } from "lucide-react"
-import type { NavGroup, NavItem } from "@/shared/types/navigation"
+import type {NavGroup, NavItem} from "@/shared/types/navigation"
 
 type Navigation = {
     main: NavGroup[]
@@ -50,7 +47,7 @@ export const navigation: Navigation = {
             label: "Quản lý",
             items: [
                 {
-                    title: "Users",
+                    title: "Tất cả tài khoản",
                     url: "/users",
                     icon: Users,
                 },
@@ -61,7 +58,7 @@ export const navigation: Navigation = {
                 },
                 {
                     title: "Duyệt Giảng Viên",
-                    url: "/instructors/approvals",
+                    url: "/instructors/applications",
                     icon: UserCheck,
                 },
                 {
@@ -144,11 +141,6 @@ export const navigation: Navigation = {
                     url: "/instructor-certificates",
                     icon: FileCheck,
                 },
-                {
-                    title: "Thông báo",
-                    url: "/notifications",
-                    icon: Bell,
-                },
             ],
         },
         {
@@ -175,24 +167,9 @@ export const navigation: Navigation = {
                     icon: CreditCard,
                 },
                 {
-                    title: "Yêu cầu rút tiền",
+                    title: "Duyệt rút tiền",
                     url: "/payout-requests",
                     icon: HandCoins,
-                },
-            ],
-        },
-        {
-            label: "Khác",
-            items: [
-                {
-                    title: "Gói Premium",
-                    url: "/premium-subscriptions",
-                    icon: Crown,
-                },
-                {
-                    title: "Danh sách yêu thích",
-                    url: "/wishlists",
-                    icon: Heart,
                 },
             ],
         },
@@ -200,9 +177,9 @@ export const navigation: Navigation = {
 
     secondary: [
         {
-            title: "Cài đặt",
-            url: "/settings",
-            icon: Settings,
+            title: "Thông báo",
+            url: "/notifications",
+            icon: Bell,
         },
         {
             title: "Đăng xuất",

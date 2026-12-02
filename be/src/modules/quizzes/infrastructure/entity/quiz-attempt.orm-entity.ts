@@ -29,6 +29,15 @@ export class QuizAttemptOrmEntity {
   @Column({ name: 'started_at', type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
   startedAt: Date;
 
+  @Column({ name: 'draft_answers', type: 'jsonb', default: () => "'[]'::jsonb" })
+  draftAnswers: Array<{ questionId: string; selectedOptionId?: string; answerText?: string }>;
+
+  @Column({ name: 'expires_at', type: 'timestamptz', nullable: true })
+  expiresAt: Date | null;
+
+  @Column({ name: 'deadline_snapshot_set', type: 'boolean', default: false })
+  deadlineSnapshotSet: boolean;
+
   @Column({ name: 'submitted_at', type: 'timestamp', nullable: true })
   submittedAt: Date | null;
 

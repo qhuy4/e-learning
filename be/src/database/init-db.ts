@@ -1,23 +1,19 @@
 import { DataSource } from 'typeorm';
 import { Logger } from '@nestjs/common';
+import { renameLegacyInstructorTables } from './rename-legacy-instructor-tables';
 
 export async function initDatabaseTables(dataSource: DataSource) {
   const logger = new Logger('InitDatabase');
   try {
-    // 1. Tạo bảng instructor_invites nếu chưa có
+    await renameLegacyInstructorTables(dataSource);
+
+    // Wishlist đã bị gỡ khỏi sản phẩm; xóa bảng con trước để không vướng khóa ngoại.
     await dataSource.query(`
-      CREATE TABLE IF NOT EXISTS instructor_invites (
-        id BIGSERIAL PRIMARY KEY,
-        email VARCHAR(255) NOT NULL,
-        token VARCHAR(255) NOT NULL UNIQUE,
-        expires_at TIMESTAMP NOT NULL,
-        is_used BOOLEAN DEFAULT FALSE,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE INDEX IF NOT EXISTS idx_instructor_invites_email ON instructor_invites(email);
+      DROP TABLE IF EXISTS wishlist_items;
+      DROP TABLE IF EXISTS wishlists;
     `);
 
-    // 2. Tạo bảng instructor_profiles nếu chưa có
+    // 1. Tạo bảng instructor_profiles nếu chưa có
     await dataSource.query(`
       CREATE TABLE IF NOT EXISTS instructor_profiles (
         id BIGSERIAL PRIMARY KEY,
@@ -39,38 +35,13 @@ export async function initDatabaseTables(dataSource: DataSource) {
       CREATE INDEX IF NOT EXISTS idx_instructor_profiles_user_id ON instructor_profiles(user_id);
       CREATE UNIQUE INDEX IF NOT EXISTS uq_instructor_profiles_user_id ON instructor_profiles(user_id);
       ALTER TABLE instructor_profiles ADD COLUMN IF NOT EXISTS review_reason TEXT;
+      ALTER TABLE instructor_profiles ADD COLUMN IF NOT EXISTS hourly_rate NUMERIC(12, 2) NOT NULL DEFAULT 0;
+      ALTER TABLE instructor_profiles DROP CONSTRAINT IF EXISTS chk_instructor_profiles_hourly_rate;
+      ALTER TABLE instructor_profiles ADD CONSTRAINT chk_instructor_profiles_hourly_rate
+        CHECK (hourly_rate >= 0 AND hourly_rate <= 1000000);
     `);
 
-    // 3. Tạo bảng instructor_kyc nếu chưa có
-    await dataSource.query(`
-      CREATE TABLE IF NOT EXISTS instructor_kyc (
-        id BIGSERIAL PRIMARY KEY,
-        user_id BIGINT NOT NULL,
-        kyc_status SMALLINT NOT NULL DEFAULT 1,
-        identity_number VARCHAR(50) NOT NULL,
-        identity_front VARCHAR(500) NOT NULL,
-        identity_back VARCHAR(500) NOT NULL,
-        selfie_with_id VARCHAR(500) NOT NULL,
-        ocr_verified BOOLEAN DEFAULT FALSE,
-        face_verified BOOLEAN DEFAULT FALSE,
-        ocr_data JSON,
-        face_data JSON,
-        reject_reason TEXT,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE INDEX IF NOT EXISTS idx_instructor_kyc_user_id ON instructor_kyc(user_id);
-      CREATE TABLE IF NOT EXISTS instructor_kyc_history (
-        id BIGSERIAL PRIMARY KEY,
-        user_id BIGINT NOT NULL,
-        kyc_snapshot JSONB NOT NULL,
-        certificates_snapshot JSONB NOT NULL,
-        archived_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
-      );
-      CREATE INDEX IF NOT EXISTS idx_instructor_kyc_history_user_id ON instructor_kyc_history(user_id);
-    `);
-
-    // 4. Tạo bảng instructor_certificates nếu chưa có
+    // 3. Tạo bảng instructor_certificates nếu chưa có
     await dataSource.query(`
       CREATE TABLE IF NOT EXISTS instructor_certificates (
         id BIGSERIAL PRIMARY KEY,
@@ -84,6 +55,223 @@ export async function initDatabaseTables(dataSource: DataSource) {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
       CREATE INDEX IF NOT EXISTS idx_instructor_certificates_user_id ON instructor_certificates(user_id);
+      ALTER TABLE instructor_certificates ADD COLUMN IF NOT EXISTS file_key VARCHAR(500);
+      ALTER TABLE instructor_certificates ADD COLUMN IF NOT EXISTS file_name VARCHAR(255);
+      ALTER TABLE instructor_certificates ADD COLUMN IF NOT EXISTS mime_type VARCHAR(100);
+      ALTER TABLE instructor_certificates ADD COLUMN IF NOT EXISTS file_size BIGINT;
+      ALTER TABLE instructor_certificates ADD COLUMN IF NOT EXISTS tags JSONB;
+      ALTER TABLE instructor_certificates ADD COLUMN IF NOT EXISTS reviewed_by BIGINT;
+      ALTER TABLE instructor_certificates ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMP;
+      ALTER TABLE instructor_certificates ADD COLUMN IF NOT EXISTS reject_reason TEXT;
+      ALTER TABLE instructor_certificates ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+      ALTER TABLE instructor_certificates ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;
+      -- created_at/updated_at của bảng này đã tồn tại từ trước (không còn
+      -- chạy lại CREATE) nên DEFAULT trong CREATE không áp dụng → thêm tường
+      -- minh + backfill row cũ (NULL → extractor sinh observed_at = epoch).
+      ALTER TABLE instructor_certificates ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
+      ALTER TABLE instructor_certificates ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP;
+      UPDATE instructor_certificates
+      SET created_at = COALESCE(issued_at::timestamp, reviewed_at, NOW())
+      WHERE created_at IS NULL;
+      CREATE INDEX IF NOT EXISTS idx_instructor_certificates_tags ON instructor_certificates USING GIN (tags);
+    `);
+
+    // 4.1 Instructor application workflow
+    await dataSource.query(`
+      CREATE TABLE IF NOT EXISTS instructor_applications (
+        id BIGSERIAL PRIMARY KEY,
+        email VARCHAR(255) NOT NULL,
+        full_name VARCHAR(255),
+        headline VARCHAR(200),
+        bio TEXT,
+        website_url TEXT,
+        social_links JSON,
+        status VARCHAR(32) NOT NULL DEFAULT 'PENDING_SUBMISSION',
+        review_reason TEXT,
+        reviewed_by BIGINT,
+        reviewed_at TIMESTAMPTZ,
+        user_id BIGINT,
+        submitted_at TIMESTAMPTZ,
+        activated_at TIMESTAMPTZ,
+        requires_password BOOLEAN NOT NULL DEFAULT FALSE,
+        version INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT chk_instructor_application_status CHECK (
+          status IN ('PENDING_SUBMISSION', 'PENDING_INFORMATION', 'PENDING_REVIEW', 'APPROVED', 'REJECTED')
+        )
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS uq_instructor_applications_email_lower
+        ON instructor_applications (LOWER(email));
+      CREATE INDEX IF NOT EXISTS idx_instructor_applications_status ON instructor_applications(status);
+      CREATE INDEX IF NOT EXISTS idx_instructor_applications_user_id ON instructor_applications(user_id);
+      ALTER TABLE instructor_applications
+        ALTER COLUMN status SET DEFAULT 'PENDING_SUBMISSION';
+      ALTER TABLE instructor_applications
+        DROP CONSTRAINT IF EXISTS chk_instructor_application_status;
+      UPDATE instructor_applications
+        SET status = 'PENDING_SUBMISSION'
+        WHERE status = 'PENDING_INFORMATION' AND submitted_at IS NULL;
+      ALTER TABLE instructor_applications
+        ADD CONSTRAINT chk_instructor_application_status CHECK (
+          status IN ('PENDING_SUBMISSION', 'PENDING_INFORMATION', 'PENDING_REVIEW', 'APPROVED', 'REJECTED')
+        );
+
+      CREATE TABLE IF NOT EXISTS instructor_application_tokens (
+        id BIGSERIAL PRIMARY KEY,
+        application_id BIGINT NOT NULL REFERENCES instructor_applications(id) ON DELETE CASCADE,
+        user_id BIGINT,
+        purpose VARCHAR(20) NOT NULL,
+        token_hash VARCHAR(64) NOT NULL UNIQUE,
+        expires_at TIMESTAMPTZ NOT NULL,
+        used_at TIMESTAMPTZ,
+        revoked_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT chk_instructor_application_token_purpose CHECK (purpose IN ('APPLICATION', 'ACTIVATION'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_instructor_application_tokens_application_id ON instructor_application_tokens(application_id);
+      CREATE INDEX IF NOT EXISTS idx_instructor_application_tokens_purpose ON instructor_application_tokens(purpose);
+
+      CREATE TABLE IF NOT EXISTS instructor_application_certificates (
+        id BIGSERIAL PRIMARY KEY,
+        application_id BIGINT NOT NULL REFERENCES instructor_applications(id) ON DELETE CASCADE,
+        certificate_name VARCHAR(255) NOT NULL,
+        issuer VARCHAR(255),
+        issued_at DATE,
+        expires_at DATE,
+        file_key VARCHAR(500),
+        legacy_file_path VARCHAR(500),
+        file_name VARCHAR(255),
+        mime_type VARCHAR(100),
+        file_size BIGINT,
+        status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+        tags JSONB,
+        reviewed_by BIGINT,
+        reviewed_at TIMESTAMPTZ,
+        reject_reason TEXT,
+        ocr_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+        ocr_raw_text TEXT,
+        ocr_extracted_data JSONB,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT chk_instructor_application_certificate_status CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_instructor_application_certificates_application_id
+        ON instructor_application_certificates(application_id);
+      CREATE INDEX IF NOT EXISTS idx_instructor_application_certificates_tags
+        ON instructor_application_certificates USING GIN (tags);
+      ALTER TABLE instructor_application_certificates ADD COLUMN IF NOT EXISTS ocr_status VARCHAR(20) NOT NULL DEFAULT 'pending';
+      ALTER TABLE instructor_application_certificates ADD COLUMN IF NOT EXISTS ocr_raw_text TEXT;
+      ALTER TABLE instructor_application_certificates ADD COLUMN IF NOT EXISTS ocr_extracted_data JSONB;
+
+      CREATE TABLE IF NOT EXISTS email_outbox (
+        id BIGSERIAL PRIMARY KEY,
+        to_email VARCHAR(255) NOT NULL,
+        template VARCHAR(50) NOT NULL,
+        payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+        status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+        attempts INT NOT NULL DEFAULT 0,
+        next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        locked_at TIMESTAMPTZ,
+        last_error TEXT,
+        sent_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT chk_email_outbox_status CHECK (status IN ('PENDING', 'PROCESSING', 'SENT', 'FAILED'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_email_outbox_status_next_attempt
+        ON email_outbox(status, next_attempt_at);
+      ALTER TABLE instructor_applications
+        ADD COLUMN IF NOT EXISTS requires_password BOOLEAN NOT NULL DEFAULT FALSE;
+
+      DO $$
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint
+          WHERE conname = 'instructor_applications_user_id_fkey'
+            AND conrelid = 'public.instructor_applications'::regclass
+        ) THEN
+          ALTER TABLE instructor_applications
+            ADD CONSTRAINT instructor_applications_user_id_fkey
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
+        END IF;
+      END $$;
+
+      DROP TABLE IF EXISTS instructor_invites;
+    `);
+
+    // Backfill existing instructor profiles into the application workflow once.
+    await dataSource.query(`
+      INSERT INTO instructor_applications (
+        email, full_name, headline, bio, website_url, social_links,
+        status, review_reason, user_id, submitted_at, activated_at,
+        version, created_at, updated_at
+      )
+      SELECT
+        LOWER(u.email),
+        u.name,
+        p.headline,
+        p.bio,
+        p.website_url,
+        p.social_links,
+        CASE p.approval_status
+          WHEN 2 THEN 'APPROVED'
+          WHEN 3 THEN 'REJECTED'
+          ELSE 'PENDING_REVIEW'
+        END,
+          p.review_reason,
+          p.user_id,
+          COALESCE(p.created_at, NOW()),
+          CASE WHEN p.approval_status = 2 THEN p.approved_at ELSE NULL END,
+          1,
+          COALESCE(p.created_at, NOW()),
+          COALESCE(p.updated_at, p.created_at, NOW())
+        FROM instructor_profiles p
+      INNER JOIN users u ON u.id = p.user_id
+      WHERE NOT EXISTS (
+        SELECT 1 FROM instructor_applications ma
+        WHERE LOWER(ma.email) = LOWER(u.email)
+      );
+    `);
+
+    await dataSource.query(`
+      INSERT INTO instructor_application_certificates (
+        application_id, certificate_name, issuer, issued_at, expires_at,
+        file_key, legacy_file_path, file_name, mime_type, file_size,
+        status, tags, reviewed_by, reviewed_at, reject_reason,
+        created_at, updated_at
+      )
+      SELECT
+        ma.id,
+        c.certificate_name,
+        c.issuer,
+        c.issued_at,
+        c.expires_at,
+        NULL,
+        c.file_path,
+        c.file_name,
+        c.mime_type,
+        c.file_size,
+        CASE c.certificate_status
+          WHEN 2 THEN 'APPROVED'
+          WHEN 3 THEN 'REJECTED'
+          ELSE 'PENDING'
+        END,
+        c.tags,
+        c.reviewed_by,
+          c.reviewed_at,
+          c.reject_reason,
+          COALESCE(c.created_at, NOW()),
+          COALESCE(c.updated_at, c.created_at, NOW())
+        FROM instructor_certificates c
+      INNER JOIN instructor_applications ma ON ma.user_id = c.user_id
+      WHERE c.deleted_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM instructor_application_certificates mac
+          WHERE mac.application_id = ma.id
+            AND mac.legacy_file_path IS NOT DISTINCT FROM c.file_path
+            AND mac.certificate_name = c.certificate_name
+        );
     `);
 
     // 5. Tạo bảng bookings nếu chưa có
@@ -103,6 +291,26 @@ export async function initDatabaseTables(dataSource: DataSource) {
       CREATE INDEX IF NOT EXISTS idx_bookings_student_id ON bookings(student_id);
       CREATE INDEX IF NOT EXISTS idx_bookings_instructor_id ON bookings(instructor_id);
       CREATE INDEX IF NOT EXISTS idx_bookings_booking_date ON bookings(booking_date);
+      ALTER TABLE bookings ADD COLUMN IF NOT EXISTS hourly_rate NUMERIC(12, 2) NOT NULL DEFAULT 0;
+      ALTER TABLE bookings ADD COLUMN IF NOT EXISTS total_amount NUMERIC(12, 2) NOT NULL DEFAULT 0;
+      ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment_status SMALLINT NOT NULL DEFAULT 1;
+      ALTER TABLE bookings ADD COLUMN IF NOT EXISTS payment_reference VARCHAR(64);
+    `);
+
+    await dataSource.query(`
+      CREATE TABLE IF NOT EXISTS booking_payments (
+        id BIGSERIAL PRIMARY KEY,
+        booking_id BIGINT NOT NULL UNIQUE REFERENCES bookings(id) ON DELETE CASCADE,
+        gateway VARCHAR(24) NOT NULL DEFAULT 'VNPAY',
+        status SMALLINT NOT NULL DEFAULT 1,
+        amount NUMERIC(12, 2) NOT NULL,
+        currency VARCHAR(8) NOT NULL DEFAULT 'VND',
+        transaction_id VARCHAR(100),
+        gateway_response JSONB,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_booking_payments_status ON booking_payments(status);
     `);
     // Migration: exam_questions.type (question type is an enum on the question itself)
     try {
@@ -121,8 +329,10 @@ export async function initDatabaseTables(dataSource: DataSource) {
       await dataSource.query(`
         DROP TABLE IF EXISTS exam_format_section_question_types CASCADE;
       `);
-      logger.log('Migration exam_questions: type column added, question_type_id removed.');
-    } catch (e) {
+      logger.log(
+        'Migration exam_questions: type column added, question_type_id removed.',
+      );
+    } catch {
       logger.log('Migration exam_questions: already applied or skipped.');
     }
 
@@ -140,8 +350,10 @@ export async function initDatabaseTables(dataSource: DataSource) {
       await dataSource.query(`
         ALTER TABLE exam_sections DROP COLUMN IF EXISTS question_type;
       `);
-      logger.log('Migration sections: question_count added, question_type removed.');
-    } catch (e) {
+      logger.log(
+        'Migration sections: question_count added, question_type removed.',
+      );
+    } catch {
       logger.log('Migration sections: already applied or skipped.');
     }
 
@@ -163,7 +375,7 @@ export async function initDatabaseTables(dataSource: DataSource) {
         ALTER TABLE exam_question_groups ADD COLUMN IF NOT EXISTS group_type varchar(50) NOT NULL DEFAULT 'CUSTOM';
       `);
       logger.log('Migration exam_question_groups: created with group_type.');
-    } catch (e) {
+    } catch {
       logger.log('Migration exam_question_groups: already applied or skipped.');
     }
 
@@ -184,7 +396,7 @@ export async function initDatabaseTables(dataSource: DataSource) {
         );
       `);
       logger.log('Migration exam_group_materials: created.');
-    } catch (e) {
+    } catch {
       logger.log('Migration exam_group_materials: already applied or skipped.');
     }
 
@@ -230,8 +442,10 @@ export async function initDatabaseTables(dataSource: DataSource) {
         END $$;
       `);
 
-      logger.log('Migration exam_questions: section_id required, group_id nullable.');
-    } catch (e) {
+      logger.log(
+        'Migration exam_questions: section_id required, group_id nullable.',
+      );
+    } catch {
       logger.log('Migration exam_questions: already applied or skipped.');
     }
 
@@ -239,15 +453,17 @@ export async function initDatabaseTables(dataSource: DataSource) {
     try {
       await dataSource.query(`DROP TABLE IF EXISTS exam_materials CASCADE`);
       logger.log('Migration drop exam_materials: dropped.');
-    } catch (e) {
+    } catch {
       logger.log('Migration drop exam_materials: already dropped or skipped.');
     }
 
     // Migration: exam_options — drop legacy option_key (không có trong entity; app định danh option bằng id/position)
     try {
-      await dataSource.query(`ALTER TABLE exam_options DROP COLUMN IF EXISTS option_key`);
+      await dataSource.query(
+        `ALTER TABLE exam_options DROP COLUMN IF EXISTS option_key`,
+      );
       logger.log('Migration exam_options: legacy option_key dropped.');
-    } catch (e) {
+    } catch {
       logger.log('Migration exam_options: already dropped or skipped.');
     }
 
@@ -287,8 +503,7 @@ export async function initDatabaseTables(dataSource: DataSource) {
       CREATE INDEX IF NOT EXISTS idx_refresh_sessions_token_hash ON refresh_sessions(token_hash);
     `);
 
-
-    // 8. lesson_materials - tài liệu đính kèm từng bài học (file lưu trên R2)
+    // 8. lesson_materials - tai lieu dinh kem tung bai hoc (file luu tren R2)
     await dataSource.query(`
       CREATE TABLE IF NOT EXISTS lesson_materials (
         id BIGSERIAL PRIMARY KEY,
@@ -306,7 +521,7 @@ export async function initDatabaseTables(dataSource: DataSource) {
       CREATE INDEX IF NOT EXISTS idx_lesson_materials_lesson_id ON lesson_materials (lesson_id);
     `);
 
-    // 9. lessons.thumbnail - ảnh xem trước khi phát video (file lưu trên R2)
+    // 9. lessons.thumbnail - anh xem truoc khi phat video (file luu tren R2)
     await dataSource.query(`
       ALTER TABLE lessons ADD COLUMN IF NOT EXISTS thumbnail VARCHAR(255);
     `);
@@ -663,6 +878,67 @@ export async function initDatabaseTables(dataSource: DataSource) {
       );
       CREATE INDEX IF NOT EXISTS idx_student_self_assessments_user_created
         ON student_self_assessments (user_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS student_listening_attempts (
+        id BIGSERIAL PRIMARY KEY,
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        answered_count INT NOT NULL,
+        total_items INT NOT NULL,
+        raw_score INT NOT NULL,
+        score_pct INT NOT NULL,
+        responses JSONB NOT NULL,
+        form_version VARCHAR(40) NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_student_listening_attempts_user_created
+        ON student_listening_attempts (user_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS student_speaking_attempts (
+        id BIGSERIAL PRIMARY KEY,
+        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        prompt_id VARCHAR(40) NOT NULL,
+        level VARCHAR(8) NOT NULL,
+        duration_seconds INT NOT NULL,
+        audio_key VARCHAR(500) NOT NULL,
+        audio_mime_type VARCHAR(100) NOT NULL,
+        audio_size INT NOT NULL,
+        transcript TEXT,
+        transcription_status VARCHAR(16) NOT NULL,
+        transcription_model VARCHAR(80),
+        transcription_error VARCHAR(255),
+        assessment_status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+        grammar_score INT,
+        vocabulary_score INT,
+        fluency_score INT,
+        overall_score INT,
+        assessment_feedback JSONB,
+        assessment_model VARCHAR(100),
+        assessment_error VARCHAR(255),
+        processing_attempts INT NOT NULL DEFAULT 0,
+        next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        locked_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      ALTER TABLE student_speaking_attempts
+        ADD COLUMN IF NOT EXISTS assessment_status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+        ADD COLUMN IF NOT EXISTS grammar_score INT,
+        ADD COLUMN IF NOT EXISTS vocabulary_score INT,
+        ADD COLUMN IF NOT EXISTS fluency_score INT,
+        ADD COLUMN IF NOT EXISTS overall_score INT,
+        ADD COLUMN IF NOT EXISTS assessment_feedback JSONB,
+        ADD COLUMN IF NOT EXISTS assessment_model VARCHAR(100),
+        ADD COLUMN IF NOT EXISTS assessment_error VARCHAR(255),
+        ADD COLUMN IF NOT EXISTS processing_attempts INT NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        ADD COLUMN IF NOT EXISTS locked_at TIMESTAMPTZ;
+      CREATE INDEX IF NOT EXISTS idx_student_speaking_attempts_user_created
+        ON student_speaking_attempts (user_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_student_speaking_attempts_queue
+        ON student_speaking_attempts (next_attempt_at, id)
+        WHERE transcription_status = 'PROCESSING'
+           OR (transcription_status = 'COMPLETED'
+               AND assessment_status IN ('PENDING', 'PROCESSING'));
     `);
     // END: Learner quiz
 
@@ -1211,6 +1487,6 @@ export async function initDatabaseTables(dataSource: DataSource) {
     `);
   } catch (error) {
     logger.error(`Lỗi khi khởi tạo bảng database: ${(error as Error).message}`);
+    throw error;
   }
 }
-

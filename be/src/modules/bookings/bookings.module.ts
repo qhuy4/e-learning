@@ -7,7 +7,10 @@ import { UserOrmEntity } from '@/modules/users/infrastructure/entity/user.orm.en
 import { BookingRepository } from './infrastructure/repository/booking.repository';
 import { AdminBookingsController } from './presentation/admin-bookings.controller';
 import { InstructorBookingsController } from './presentation/instructor-bookings.controller';
-import { StudentBookingsController } from './presentation/student-bookings.controller';
+import {
+  BookingPaymentCallbackController,
+  StudentBookingsController,
+} from './presentation/student-bookings.controller';
 import { CreateBookingHandler } from './application/command-handler/create-booking.handler';
 import { UpdateBookingStatusHandler } from './application/command-handler/update-booking-status.handler';
 import { DeleteBookingHandler } from './application/command-handler/delete-booking.handler';
@@ -19,12 +22,14 @@ import { GetInstructorWindowHandler } from '@/modules/bookings/application/query
 import { AvailabilityRepository } from '@/modules/bookings/infrastructure/repository/availability.repository';
 import { MeetingRoomRepositoryImpl } from '@/modules/meeting-room/infrastructure/repository/meeting-room.repository';
 import { AvailabilityController } from '@/modules/bookings/presentation/availability.controller';
-import {
-  TeacherAvailabilityRecurringOrmEntity,
-} from '@/modules/instructors/infrastructure/entity/teacher-availability-recurring.orm.entity';
-import {
-  TeacherAvailabilityExceptionOrmEntity,
-} from '@/modules/instructors/infrastructure/entity/teacher-availability-exception.orm.entity';
+import { InstructorAvailabilityRecurringOrmEntity } from '@/modules/instructors/infrastructure/entity/instructor-availability-recurring.orm.entity';
+import { InstructorAvailabilityExceptionOrmEntity } from '@/modules/instructors/infrastructure/entity/instructor-availability-exception.orm.entity';
+import { InstructorProfileTypeOrmEntity } from '@/modules/instructors/infrastructure/entity/instructor-profile.orm.entity';
+import { BookingPaymentOrmEntity } from './infrastructure/entity/booking-payment.orm-entity';
+import { BookingCheckoutService } from './application/booking-checkout.service';
+import { PaymentsModule } from '@/modules/payments/payments.module';
+import { CouponsModule } from '@/modules/coupons/coupons.module';
+import { AuthModule } from '@/modules/auth/auth.module';
 
 const QueryHandlers = [
   GetBookingsHandler,
@@ -45,21 +50,28 @@ const CommandHandlers = [
       BookingOrmEntity,
       MeetingRoomOrmEntity,
       UserOrmEntity,
-      TeacherAvailabilityRecurringOrmEntity,
-      TeacherAvailabilityExceptionOrmEntity,
+      InstructorAvailabilityRecurringOrmEntity,
+      InstructorAvailabilityExceptionOrmEntity,
+      InstructorProfileTypeOrmEntity,
+      BookingPaymentOrmEntity,
     ]),
     CqrsModule,
+    PaymentsModule,
+    CouponsModule,
+    AuthModule,
   ],
   controllers: [
     AdminBookingsController,
     InstructorBookingsController,
     StudentBookingsController,
+    BookingPaymentCallbackController,
     AvailabilityController,
   ],
   providers: [
     BookingRepository,
     AvailabilityRepository,
     MeetingRoomRepositoryImpl,
+    BookingCheckoutService,
     ...QueryHandlers,
     ...CommandHandlers,
   ],

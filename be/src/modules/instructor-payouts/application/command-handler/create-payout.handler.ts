@@ -24,7 +24,8 @@ export class CreatePayoutHandler implements ICommandHandler<CreatePayoutCommand>
   ) {}
 
   async execute(command: CreatePayoutCommand) {
-    const { instructorId, payoutAccountId, periodStart, periodEnd } = command.data;
+    const { instructorId, payoutAccountId, periodStart, periodEnd } =
+      command.data;
 
     // Find pending revenue splits for this instructor in the period
     const { data: splits } = await this.revenueSplitRepository.findAll({
@@ -38,8 +39,8 @@ export class CreatePayoutHandler implements ICommandHandler<CreatePayoutCommand>
     const periodStartAt = new Date(periodStart);
     const periodEndAt = new Date(periodEnd);
     periodEndAt.setHours(23, 59, 59, 999);
-    const periodSplits = splits.filter((split: any) => {
-      const created = new Date(split.createdAt);
+    const periodSplits = splits.filter((split) => {
+      const created = new Date(split.createdAt!);
       return created >= periodStartAt && created <= periodEndAt;
     });
 
@@ -47,9 +48,18 @@ export class CreatePayoutHandler implements ICommandHandler<CreatePayoutCommand>
       return { message: 'No pending revenue splits found for this period' };
     }
 
-    const totalGross = periodSplits.reduce((sum: number, s: any) => sum + s.grossAmount, 0);
-    const totalPlatformFee = periodSplits.reduce((sum: number, s: any) => sum + s.platformFeeAmount, 0);
-    const totalInstructorAmount = periodSplits.reduce((sum: number, s: any) => sum + s.instructorAmount, 0);
+    const totalGross = periodSplits.reduce(
+      (sum, s) => sum + s.grossAmount,
+      0,
+    );
+    const totalPlatformFee = periodSplits.reduce(
+      (sum, s) => sum + s.platformFeeAmount,
+      0,
+    );
+    const totalInstructorAmount = periodSplits.reduce(
+      (sum, s) => sum + s.instructorAmount,
+      0,
+    );
 
     const payout = await this.payoutRepository.create({
       instructorId,
@@ -66,7 +76,7 @@ export class CreatePayoutHandler implements ICommandHandler<CreatePayoutCommand>
 
     this.eventBus.publish(
       new PayoutCreatedEvent(
-        Number((payout as any).id),
+        Number(payout?.id),
         Number(instructorId),
         Number(totalInstructorAmount),
         'VND',
@@ -74,9 +84,7 @@ export class CreatePayoutHandler implements ICommandHandler<CreatePayoutCommand>
     );
 
     // Mark splits as included_in_payout
-    for (const split of periodSplits) {
-      // Update split status would need a repository method - for now just return
-    }
+    // Update split status would need a repository method - for now just return
 
     return payout;
   }

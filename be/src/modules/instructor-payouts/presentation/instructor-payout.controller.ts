@@ -15,6 +15,7 @@ import {
 } from '@nestjs/common';
 import { Inject } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
+import { CreatePayoutCommand } from '@/modules/instructor-payouts/application/command/create-payout.command';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AppException } from '@/common/exception/app.exception';
@@ -26,6 +27,7 @@ import {
   IPayoutAccountRepository,
   PAYOUT_ACCOUNT_REPOSITORY,
 } from '@/modules/instructor-payouts/domain/repository/payout-account.repository';
+import { PayoutAccountOrmEntity } from '@/modules/instructor-payouts/infrastructure/entity/payout-account.orm-entity';
 import {
   IInstructorPayoutRepository,
   INSTRUCTOR_PAYOUT_REPOSITORY,
@@ -36,7 +38,6 @@ import {
 } from '@/modules/instructor-payouts/domain/repository/revenue-split.repository';
 import { CreateInstructorPayoutAccountDto } from '@/modules/instructor-payouts/presentation/dto/create-instructor-payout-account.dto';
 import { UpdatePayoutAccountDto } from '@/modules/instructor-payouts/presentation/dto/update-payout-account.dto';
-import { CreatePayoutCommand } from '@/modules/instructor-payouts/application/command/create-payout.command';
 import { CasService } from '@/modules/instructor-payouts/infrastructure/cas/cas.service';
 import { CasConfig } from '@/modules/instructor-payouts/infrastructure/cas/cas.config';
 import { namesMatch } from '@/modules/instructor-payouts/infrastructure/cas/utils/name.util';
@@ -104,7 +105,7 @@ export class InstructorPayoutController {
   ) {
     const instructorProfileId = await this.resolveInstructorProfileId(userId);
     return this.payoutAccountRepo.create({
-      instructorProfileId,
+      instructorProfileId: instructorProfileId.toString(),
       accountType: dto.accountType,
       accountHolderName: dto.accountHolderName,
       accountNumber: dto.accountNumber ?? null,
@@ -128,7 +129,7 @@ export class InstructorPayoutController {
     const instructorProfileId = await this.resolveInstructorProfileId(userId);
     await this.validateAccountOwnership(id, instructorProfileId);
 
-    const updateData: Record<string, any> = {};
+    const updateData: Partial<PayoutAccountOrmEntity> = {};
     if (dto.accountType !== undefined) updateData.accountType = dto.accountType;
     if (dto.accountHolderName !== undefined) updateData.accountHolderName = dto.accountHolderName;
     if (dto.accountNumber !== undefined) updateData.accountNumber = dto.accountNumber;
@@ -266,20 +267,29 @@ export class InstructorPayoutController {
     const { data: splits } = await this.revenueSplitRepo.findAll({
       page: 1,
       limit: 10000,
-      instructorId: instructorProfileId,
+      instructorId: userId,
       payoutStatus: 'pending',
     });
 
     let periodSplits = splits;
-    const periodStart = body.periodStart || splits[0]?.createdAt?.split('T')[0] || new Date().toISOString().split('T')[0];
-    const periodEnd = body.periodEnd || splits[splits.length - 1]?.createdAt?.split('T')[0] || new Date().toISOString().split('T')[0];
+    // createdAt là Date (mapper) — giữ nguyên runtime gọi split như ban đầu.
+    const periodStart =
+      body.periodStart ||
+      (splits[0]?.createdAt as unknown as string | undefined)?.split('T')[0] ||
+      new Date().toISOString().split('T')[0];
+    const periodEnd =
+      body.periodEnd ||
+      (
+        splits[splits.length - 1]?.createdAt as unknown as string | undefined
+      )?.split('T')[0] ||
+      new Date().toISOString().split('T')[0];
 
     if (body.periodStart && body.periodEnd) {
       const start = new Date(body.periodStart);
       const end = new Date(body.periodEnd);
       end.setHours(23, 59, 59, 999);
-      periodSplits = splits.filter((split: any) => {
-        const created = new Date(split.createdAt);
+      periodSplits = splits.filter((split) => {
+        const created = new Date(split.createdAt!);
         return created >= start && created <= end;
       });
     }
@@ -289,7 +299,7 @@ export class InstructorPayoutController {
     }
 
     // Đi qua CreatePayoutCommand để phát PayoutCreatedEvent
-    // -> luồng thông báo (admin nhận "Yêu cầu rút tiền mới") được kích hoạt.
+    // -> admin nhận thông báo "Yêu cầu rút tiền mới".
     return this.commandBus.execute(
       new CreatePayoutCommand({
         instructorId: instructorProfileId,

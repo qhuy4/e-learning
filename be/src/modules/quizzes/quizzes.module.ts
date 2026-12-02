@@ -8,9 +8,13 @@ import { QuizQuestionOrmEntity } from './infrastructure/entity/quiz-question.orm
 import { QuizOptionOrmEntity } from './infrastructure/entity/quiz-option.orm-entity';
 import { QuizAttemptOrmEntity } from './infrastructure/entity/quiz-attempt.orm-entity';
 import { QuizAnswerOrmEntity } from './infrastructure/entity/quiz-answer.orm-entity';
+import { LessonOrmEntity } from '@/modules/lessons/infrastructure/entity/lesson.orm-entity';
+import { SectionOrmEntity } from '@/modules/sections/infrastructure/entity/section.orm-entity';
+import { EnrollmentsModule } from '@/modules/enrollments/enrollments.module';
+import { LessonsModule } from '@/modules/lessons/lessons.module';
 
 import { AdminQuizController } from './presentation/controllers/admin-quiz.controller';
-import { TeacherQuizController } from './presentation/controllers/teacher-quiz.controller';
+import { InstructorQuizController } from './presentation/controllers/instructor-quiz.controller';
 import { StudentQuizController } from './presentation/controllers/student-quiz.controller';
 
 import { CreateQuizHandler } from './application/command-handler/create-quiz.handler';
@@ -25,7 +29,11 @@ import { GetQuizByIdHandler } from './application/query-handler/get-quiz-by-id.h
 import { GetQuizListHandler } from './application/query-handler/get-quiz-list.handler';
 import { GetMyQuizzesHandler } from './application/query-handler/get-my-quizzes.handler';
 import { GetLessonQuizzesHandler } from './application/query-handler/get-lesson-quizzes.handler';
+import { GetStudentLessonQuizzesHandler } from './application/query-handler/get-student-lesson-quizzes.handler';
+import { GetQuizAttemptHistoryHandler } from './application/query-handler/get-quiz-attempt-history.handler';
+import { GetQuizAttemptReviewHandler } from './application/query-handler/get-quiz-attempt-review.handler';
 
+import { QuizAttemptLifecycleService } from './application/service/quiz-attempt-lifecycle.service';
 import { QuizRepository } from './infrastructure/repository/quiz.repository';
 import { QUIZ_REPOSITORY } from './domain/repository/quiz.repository';
 import { QuizAttemptRepository } from './infrastructure/repository/quiz-attempt.repository';
@@ -46,6 +54,8 @@ const ormEntities = [
   QuizOptionOrmEntity,
   QuizAttemptOrmEntity,
   QuizAnswerOrmEntity,
+  LessonOrmEntity,
+  SectionOrmEntity,
 ];
 
 const commandHandlers = [
@@ -63,6 +73,9 @@ const queryHandlers = [
   GetQuizListHandler,
   GetMyQuizzesHandler,
   GetLessonQuizzesHandler,
+  GetStudentLessonQuizzesHandler,
+  GetQuizAttemptHistoryHandler,
+  GetQuizAttemptReviewHandler,
 ];
 
 const repositories = [
@@ -75,8 +88,8 @@ const repositories = [
 ];
 
 @Module({
-  imports: [TypeOrmModule.forFeature(ormEntities), CqrsModule],
-  controllers: [AdminQuizController, TeacherQuizController, StudentQuizController],
-  providers: [...commandHandlers, ...queryHandlers, ...repositories],
+  imports: [TypeOrmModule.forFeature(ormEntities), CqrsModule, EnrollmentsModule, LessonsModule],
+  controllers: [AdminQuizController, InstructorQuizController, StudentQuizController],
+  providers: [QuizAttemptLifecycleService, ...commandHandlers, ...queryHandlers, ...repositories],
 })
 export class QuizzesModule {}

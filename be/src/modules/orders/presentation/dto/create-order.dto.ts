@@ -1,26 +1,22 @@
-import { IsArray, IsNumber, IsOptional, ValidateNested } from 'class-validator';
+import { ArrayNotEmpty, IsArray, IsInt, IsOptional, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 
 class CreateOrderItemDto {
-  @IsNumber()
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
   courseId: number;
-
-  @IsNumber()
-  instructorId: number;
-
-  @IsNumber()
-  unitPrice: number;
-
-  @IsNumber()
-  finalPrice: number;
 }
 
 export class CreateOrderDto {
-  @IsNumber()
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
   @IsOptional()
   couponId?: number;
 
   @IsArray()
+  @ArrayNotEmpty()
   @ValidateNested({ each: true })
   @Type(() => CreateOrderItemDto)
   items: CreateOrderItemDto[];

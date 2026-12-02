@@ -24,7 +24,7 @@ export class PaymentRepository implements IPaymentRepository {
   }
 
   async findByOrderId(orderId: number): Promise<Payment | null> {
-    const entity = await this.repository.findOne({ where: { orderId } });
+    const entity = await this.repository.findOne({ where: { orderId }, order: { id: 'DESC' } });
     if (!entity) return null;
     return PaymentMapper.toDomain(entity);
   }
@@ -41,7 +41,7 @@ export class PaymentRepository implements IPaymentRepository {
     }
 
     if (status) {
-      where.status = status as PaymentOrmEntity['status'];
+      where.status = status;
     }
 
     if (gateway) {
@@ -56,7 +56,7 @@ export class PaymentRepository implements IPaymentRepository {
     });
 
     return {
-      payments: entities.map(PaymentMapper.toDomain),
+      payments: entities.map((entity) => PaymentMapper.toDomain(entity)),
       total,
     };
   }

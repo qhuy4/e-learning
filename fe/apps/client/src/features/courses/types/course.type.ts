@@ -9,6 +9,7 @@ export interface Course {
   slug: string;
 
   description: string | null;
+  benefits?: string[];
   thumbnail: string | null;
 
   level: CourseLevel;
@@ -43,6 +44,7 @@ export interface CourseDetail extends Course {
   instructor: {
     id: number;
     name: string | null;
+    avatar: string | null;
     headline: string | null;
     bio: string | null;
     websiteUrl: string | null;
@@ -62,6 +64,7 @@ export interface CourseSection {
   title: string;
   slug: string;
   description: string | null;
+  benefits?: string[];
   position: number;
   lessons: CourseLesson[];
 }

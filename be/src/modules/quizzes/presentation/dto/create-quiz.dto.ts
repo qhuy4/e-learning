@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsBoolean, IsInt, IsArray, ValidateNested } from 'class-validator';
+import { IsString, IsOptional, IsBoolean, IsInt, Min, IsArray, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { QuizQuestionType } from '../../domain/enums/quiz-question-type.enum';
 
@@ -53,7 +53,8 @@ export class CreateQuizDto {
   passingScore?: number;
   @IsOptional()
   @IsInt()
-  maxAttempts?: number;
+  @Min(1)
+  maxAttempts?: number | null;
   @IsOptional()
   @IsBoolean()
   shuffleQuestions?: boolean;

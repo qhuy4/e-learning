@@ -15,7 +15,6 @@ import {
 
 import {
   Type,
-  Link as LinkIcon,
   LayoutList,
   Save,
   X,
@@ -28,7 +27,7 @@ import { VideoUploader } from "./video-uploader";
 import { ThumbnailUploader } from "./thumbnail-uploader";
 import { validateLesson } from "../schemas/lesson.schema";
 
-interface LessonFormData {
+export interface LessonFormData {
   title: string;
   slug?: string;
   type: "video";

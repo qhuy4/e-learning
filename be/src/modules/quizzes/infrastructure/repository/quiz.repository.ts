@@ -21,12 +21,12 @@ export class QuizRepository implements IQuizRepository {
   
   async findAll(): Promise<Quiz[]> {
     const entities = await this.repository.find();
-    return entities.map(QuizMapper.toDomain);
+    return entities.map((entity) => QuizMapper.toDomain(entity));
   }
 
   async findByCreator(userId: number): Promise<Quiz[]> {
     const entities = await this.repository.find({ where: { createdBy: userId.toString() } });
-    return entities.map(QuizMapper.toDomain);
+    return entities.map((entity) => QuizMapper.toDomain(entity));
   }
 
   async create(quiz: Quiz): Promise<Quiz> {
@@ -36,7 +36,8 @@ export class QuizRepository implements IQuizRepository {
       isPremium: quiz.isPremium,
       timeLimit: quiz.timeLimit,
       passingScore: quiz.passingScore,
-      maxAttempts: quiz.maxAttempts,
+      maxAttempts: quiz.maxAttempts ?? 1,
+      attemptLimitEnabled: quiz.maxAttempts !== null,
       shuffleQuestions: quiz.shuffleQuestions,
       shuffleOptions: quiz.shuffleOptions,
       showAnswerAfterSubmit: quiz.showAnswerAfterSubmit,
@@ -54,7 +55,8 @@ export class QuizRepository implements IQuizRepository {
       isPremium: quiz.isPremium,
       timeLimit: quiz.timeLimit,
       passingScore: quiz.passingScore,
-      maxAttempts: quiz.maxAttempts,
+      maxAttempts: quiz.maxAttempts ?? 1,
+      attemptLimitEnabled: quiz.maxAttempts !== null,
       shuffleQuestions: quiz.shuffleQuestions,
       shuffleOptions: quiz.shuffleOptions,
       showAnswerAfterSubmit: quiz.showAnswerAfterSubmit,

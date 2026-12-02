@@ -1,5 +1,5 @@
 import { CommandHandler, EventBus, ICommandHandler } from '@nestjs/cqrs';
-import { Inject, Logger } from '@nestjs/common';
+import { BadRequestException, Inject, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -9,8 +9,6 @@ import {
   IPaymentRepository,
 } from '@/modules/payments/domain/repository/payment.repository';
 import { PaymentStatus } from '@/modules/payments/domain/enum/payment-status.enum';
-import { PaymentSucceededEvent } from '@/modules/payments/application/event/payment-succeeded.event';
-import { PaymentFailedEvent } from '@/modules/payments/application/event/payment-failed.event';
 
 import { ORDER_REPOSITORY, IOrderRepository } from '@/modules/orders/domain/repository/order.repository';
 import { OrderStatus } from '@/modules/orders/domain/enum/order-status.enum';
@@ -18,6 +16,8 @@ import { OrderStatus } from '@/modules/orders/domain/enum/order-status.enum';
 import { ENROLLMENT_REPOSITORY, IEnrollmentRepository } from '@/modules/enrollments/domain/repository/enrollment.repository';
 import { Enrollment } from '@/modules/enrollments/domain/entity/enrollment.entity';
 import { EnrollmentStatus } from '@/modules/enrollments/domain/enum/enrollment-status.enum';
+import { PaymentSucceededEvent } from '@/modules/payments/application/event/payment-succeeded.event';
+import { PaymentFailedEvent } from '@/modules/payments/application/event/payment-failed.event';
 import { EnrollmentCreatedEvent } from '@/modules/enrollments/application/event/enrollment-created.event';
 import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
 
@@ -43,7 +43,7 @@ export class ProcessPaymentCallbackHandler
   ) {}
 
   async execute(command: ProcessPaymentCallbackCommand) {
-    const { transactionId, orderId, status, rawResponse } = command.data;
+    const { transactionId, orderId, gateway, amount, status, rawResponse } = command.data;
 
     const payment = await this.paymentRepository.findByOrderId(orderId);
 
@@ -54,11 +54,25 @@ export class ProcessPaymentCallbackHandler
       return null;
     }
 
-    if (payment.status === PaymentStatus.COMPLETED) {
+    const order = await this.orderRepository.findById(orderId);
+    if (!order || payment.gateway !== gateway || !Number.isFinite(amount) || amount <= 0 ||
+        Number(payment.amount) !== amount || Number(order.total) !== amount ||
+        payment.currency !== order.currency) {
+      throw new BadRequestException('Thông tin thanh toán không khớp với đơn hàng.');
+    }
+    if (payment.status === PaymentStatus.COMPLETED &&
+        (order.status === OrderStatus.PENDING || order.status === OrderStatus.PAID)) {
       this.logger.warn(
-        `Payment ${payment.id} already completed, ignoring callback`,
+        `Payment ${payment.id} already completed; reconciling order if needed`,
       );
+      // Retry a previously interrupted order/enrollment update without charging again.
+      if (status === 'success') await this.handlePaymentSuccess(orderId);
       return payment;
+    }
+
+    if (order.status !== OrderStatus.PENDING ||
+        ![PaymentStatus.PENDING, PaymentStatus.PROCESSING].includes(payment.status)) {
+      throw new BadRequestException('Trạng thái thanh toán không hợp lệ.');
     }
 
     if (status === 'success') {
@@ -73,21 +87,17 @@ export class ProcessPaymentCallbackHandler
       `Payment ${updated.id} updated to ${updated.status} via callback`,
     );
 
-    const order = await this.orderRepository.findById(orderId);
-
     if (status === 'success') {
       await this.handlePaymentSuccess(orderId);
-      if (order) {
-        this.eventBus.publish(
-          new PaymentSucceededEvent(
-            Number(order.userId),
-            orderId,
-            Number(order.total ?? 0),
-            order.currency ?? 'VND',
-          ),
-        );
-      }
-    } else if (order) {
+      this.eventBus.publish(
+        new PaymentSucceededEvent(
+          Number(order.userId),
+          orderId,
+          Number(order.total ?? 0),
+          order.currency ?? 'VND',
+        ),
+      );
+    } else {
       this.eventBus.publish(
         new PaymentFailedEvent(
           Number(order.userId),

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useLocation } from "react-router";
-import { ChevronLeft, Save, SendHorizonal, Copy } from "lucide-react";
+import { ChevronLeft, Eye, Save, SendHorizonal } from "lucide-react";
 import { toast } from "sonner";
 
 import type { Course } from "@/features/courses/types/course.types";
@@ -8,6 +8,7 @@ import { CourseInfoStep } from "@/features/courses/components/create-course/cour
 import { CourseContentStep } from "@/features/courses/components/create-course/course-content-step";
 import {
   useCreateCourse,
+  useCreatePreviewToken,
   useGetCourseDetail,
   useUpdateCourse,
 } from "@/features/courses/hook/use-courses";
@@ -23,19 +24,22 @@ function isEditable(status: number) {
   return status === 1 || status === 4;
 }
 
+const CLIENT_URL =
+  import.meta.env.VITE_CLIENT_URL ?? "http://localhost:5173";
+
 export default function CreateCoursePage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { courseId } = useParams<{ courseId: string }>();
-  const cloneData = (location.state as any)?.cloneData;
   const isEditMode = Boolean(courseId);
-  const isCloneMode = Boolean(cloneData) && !courseId;
 
   const { mutate: createCourse, isPending: isCreating } = useCreateCourse();
   const { mutate: updateCourse, isPending: isUpdating } = useUpdateCourse();
+  const { mutate: createPreviewToken, isPending: isCreatingPreview } =
+    useCreatePreviewToken();
   const { data: courseResponse, refetch } = useGetCourseDetail(isEditMode ? courseId : undefined);
 
-  const isBusy = isCreating || isUpdating;
+  const isBusy = isCreating || isUpdating || isCreatingPreview;
 
   useEffect(() => {
     if (location.state?.refresh && courseId) {
@@ -48,40 +52,37 @@ export default function CreateCoursePage() {
     description: "",
     price: 0,
     level: 1,
+    cefrLevelStart: "A1",
+    cefrLevelEnd: "A2",
+    skillCodes: [],
     thumbnail: undefined,
     sections: [],
   });
 
   useEffect(() => {
-    if (isCloneMode && cloneData) {
-      setCourseData({
-        title: cloneData.title,
-        description: cloneData.description,
-        price: cloneData.price,
-        level: cloneData.level,
-        thumbnail: cloneData.thumbnail,
-        categories: cloneData.categories,
-        sections: cloneData.sections ?? [],
-      });
-    } else if (courseResponse?.data) {
+    if (courseResponse?.data) {
       setCourseData(courseResponse.data);
     }
-  }, [courseResponse, isCloneMode, cloneData]);
+  }, [courseResponse]);
 
   const updateCourseData = (newData: Partial<Course>) =>
     setCourseData((prev) => ({ ...prev, ...newData }));
 
   const currentStatus = courseData.status ?? 1;
   const statusCfg = COURSE_STATUS_CONFIG[currentStatus];
-  const canEdit = isCloneMode || !isEditMode || isEditable(currentStatus);
+  const canEdit = !isEditMode || isEditable(currentStatus);
 
-  const createFormData = (data: Course): FormData => {
+  const createFormData = (data: Course, status?: number): FormData => {
     const formData = new FormData();
     formData.append("title", data.title);
     if (data.description) formData.append("description", data.description);
     if (data.level) formData.append("level", String(data.level));
+    if (data.cefrLevelStart) formData.append("cefrLevelStart", data.cefrLevelStart);
+    if (data.cefrLevelEnd) formData.append("cefrLevelEnd", data.cefrLevelEnd);
+    formData.append("skillCodes", JSON.stringify(data.skillCodes ?? []));
+    formData.append("benefits", JSON.stringify((data.benefits ?? []).map(item => item.trim()).filter(Boolean)));
     if (data.price !== undefined) formData.append("price", String(data.price));
-    if (data.status) formData.append("status", String(data.status));
+    if (status) formData.append("status", String(status));
     if (data.thumbnail instanceof File) {
       formData.append("thumbnail", data.thumbnail);
     }
@@ -131,7 +132,7 @@ export default function CreateCoursePage() {
     }
 
     const tid = toast.loading("Đang gửi yêu cầu duyệt...");
-    const formData = createFormData({ ...courseData, status: 2 });
+    const formData = createFormData(courseData, 2);
     updateCourse({ id: courseId!, data: formData }, {
       onSuccess: () => {
         toast.success("Đã gửi yêu cầu duyệt thành công!", { id: tid });
@@ -143,8 +144,82 @@ export default function CreateCoursePage() {
     });
   };
 
+  const openPreview = (
+    id: string,
+    tid: string | number,
+    tab: Window | null,
+  ) => {
+    createPreviewToken(id, {
+      onSuccess: (res) => {
+        toast.success("Đang mở bản xem trước...", {
+          id: tid,
+          duration: 2500,
+        });
+        const url = `${CLIENT_URL}/courses/preview/${res.token}`;
+        if (tab) {
+          tab.location.href = url;
+        } else {
+          window.open(url, "_blank", "noopener,noreferrer");
+        }
+      },
+      onError: (err) => {
+        tab?.close();
+        toast.error(getErrorMessage(err), { id: tid });
+      },
+    });
+  };
+
+  const handlePreview = () => {
+    if (!isEditMode && !courseData.title.trim()) {
+      toast.error("Vui lòng nhập tên khóa học!");
+      return;
+    }
+
+    const tid = toast.loading(
+      isEditMode && !canEdit
+        ? "Đang mở bản xem trước..."
+        : "Đang lưu để xem trước...",
+    );
+    const tab = window.open("about:blank", "_blank");
+    if (tab) {
+      tab.document.title = "Đang mở bản xem trước...";
+      tab.document.body.textContent = "Đang mở bản xem trước...";
+    }
+
+    if (!isEditMode) {
+      createCourse(createFormData(courseData), {
+        onSuccess: (res) => {
+          const id = String(res.data.id);
+          navigate(`/courses/${id}/edit`, { replace: true });
+          openPreview(id, tid, tab);
+        },
+        onError: (err) => {
+          tab?.close();
+          toast.error(getErrorMessage(err), { id: tid });
+        },
+      });
+      return;
+    }
+
+    if (canEdit) {
+      updateCourse(
+        { id: courseId!, data: createFormData(courseData) },
+        {
+          onSuccess: () => openPreview(courseId!, tid, tab),
+          onError: (err) => {
+            tab?.close();
+            toast.error(getErrorMessage(err), { id: tid });
+          },
+        },
+      );
+      return;
+    }
+
+    openPreview(courseId!, tid, tab);
+  };
+
   const renderActions = () => {
-    if (!isEditMode || isCloneMode) {
+    if (!isEditMode) {
       return (
         <Button variant="outline" onClick={handleCreateDraft} disabled={isBusy} className="px-5">
           <Save className="w-4 h-4 mr-2" />
@@ -190,14 +265,8 @@ export default function CreateCoursePage() {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-xl font-semibold tracking-tight">
-              {isCloneMode ? "Nhân bản khóa học" : isEditMode ? "Chỉnh sửa khóa học" : "Tạo khóa học mới"}
+              {isEditMode ? "Chỉnh sửa khóa học" : "Tạo khóa học mới"}
             </h1>
-            {isCloneMode && (
-              <Badge variant="outline" className="text-xs gap-1.5 text-emerald-600 border-emerald-300 dark:border-emerald-700">
-                <Copy className="w-3.5 h-3.5" />
-                Nhân bản
-              </Badge>
-            )}
             {isEditMode && statusCfg && (
               <Badge
                 variant={statusCfg.variant}
@@ -212,21 +281,28 @@ export default function CreateCoursePage() {
             )}
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
-            {isCloneMode
-              ? "Chỉnh sửa thông tin từ khóa học gốc và nhấn Tạo để tạo bản sao."
-              : !isEditMode
-                ? "Điền thông tin để tạo khóa học mới. Sau khi tạo bạn có thể thêm bài học."
-                : canEdit
-                  ? "Cập nhật thông tin và nội dung khóa học của bạn."
-                  : currentStatus === 2
-                    ? "Khóa học đang chờ admin duyệt. Bạn không thể chỉnh sửa trong lúc này."
-                    : currentStatus === 5
-                      ? "Khóa học đã được xuất bản. Liên hệ admin nếu cần chỉnh sửa."
-                      : ""}
+            {!isEditMode
+              ? "Điền thông tin để tạo khóa học mới. Sau khi tạo bạn có thể thêm bài học."
+              : canEdit
+                ? "Cập nhật thông tin và nội dung khóa học của bạn."
+                : currentStatus === 2
+                  ? "Khóa học đang chờ admin duyệt. Bạn không thể chỉnh sửa trong lúc này."
+                  : currentStatus === 5
+                    ? "Khóa học đã được xuất bản. Liên hệ admin nếu cần chỉnh sửa."
+                    : ""}
           </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+          <Button
+            variant="outline"
+            onClick={handlePreview}
+            disabled={isBusy}
+            className="px-4"
+          >
+            <Eye className="w-4 h-4 mr-2" />
+            Xem trước
+          </Button>
           {renderActions()}
         </div>
       </div>
@@ -244,7 +320,7 @@ export default function CreateCoursePage() {
 
           <TabsTrigger
             value="chapters"
-            disabled={!courseId && !isCloneMode}
+            disabled={!courseId}
             className="rounded-sm px-8 py-2 data-[state=active]:bg-background data-[state=active]:shadow-sm data-[state=active]:text-emerald-600 dark:data-[state=active]:text-emerald-400 text-sm font-medium transition-all disabled:opacity-40"
           >
             Chương trình học

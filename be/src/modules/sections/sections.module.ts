@@ -1,4 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common'; // 👈 Thêm forwardRef
+import { CourseOwnershipGuard } from '@/common/guards/course-ownership.guard';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CqrsModule } from '@nestjs/cqrs';
 
@@ -32,6 +33,7 @@ import { CoursesModule } from '@/modules/courses/courses.module';
   ],
   controllers: [SectionController, InstructorSectionController],
   providers: [
+    CourseOwnershipGuard,
     SectionRepository,
     {
       provide: SECTION_REPOSITORY,

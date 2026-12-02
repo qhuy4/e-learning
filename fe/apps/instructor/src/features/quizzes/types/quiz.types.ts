@@ -30,7 +30,7 @@ export interface Quiz {
   isPremium?: boolean;
   timeLimit?: number;
   passingScore?: number;
-  maxAttempts?: number;
+  maxAttempts?: number | null;
   shuffleQuestions?: boolean;
   shuffleOptions?: boolean;
   showAnswerAfterSubmit?: boolean;

@@ -12,11 +12,13 @@ import {
   UseInterceptors,
   UploadedFile,
   Inject,
-  BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
+import { RolesGuard } from '@/common/guards/roles.guard';
+import { Roles } from '@/common/decorators/roles.decorator';
+import { Role } from '@/common/enum/role.enum';
 import { GetAchievementsQuery } from '@/modules/achievements/application/query/get-achievements.query';
 import { GetAchievementByIdQuery } from '@/modules/achievements/application/query/get-achievement-by-id.query';
 import { CreateAchievementCommand } from '@/modules/achievements/application/command/create-achievement.command';
@@ -25,10 +27,14 @@ import { DeleteAchievementCommand } from '@/modules/achievements/application/com
 import { CreateAchievementDto } from '@/modules/achievements/presentation/dto/create-achievement.dto';
 import { UpdateAchievementDto } from '@/modules/achievements/presentation/dto/update-achievement.dto';
 import { UserAchievementRepository } from '@/modules/achievements/infrastructure/repository/user-achievement.repository';
-import { FILE_STORAGE, FileStorage } from '@/common/storage/domain/interface/file-storage.interface';
+import {
+  FILE_STORAGE,
+  FileStorage,
+} from '@/common/storage/domain/interface/file-storage.interface';
 
 @Controller('admin/achievements')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.ADMIN)
 export class AdminAchievementsController {
   constructor(
     private readonly commandBus: CommandBus,

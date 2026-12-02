@@ -8,7 +8,6 @@ import { CqrsModule } from '@nestjs/cqrs';
 import { ScheduleModule } from '@nestjs/schedule';
 import { UserModule } from '@/modules/users/user.module';
 import { CoursesModule } from '@/modules/courses/courses.module';
-import { TeacherModule } from '@/modules/teacher/teacher.module';
 import { QuizzesModule } from './modules/quizzes/quizzes.module';
 import { DictationsModule } from './modules/dictations/dictations.module';
 import { AuthModule } from '@/modules/auth/auth.module';
@@ -18,6 +17,8 @@ import { StorageModule } from '@/common/storage/storage.module';
 import { InstructorModule } from '@/modules/instructors/instructor.module';
 import { LocationModule } from '@/modules/locations/location.module';
 import { LessonProgressModule } from './modules/lesson-progress/lesson-progress.module';
+import { LessonNotesModule } from './modules/lesson-notes/lesson-notes.module';
+import { LessonCommentsModule } from './modules/lesson-comments/lesson-comments.module';
 import { ReviewsModule } from '@/modules/reviews/reviews.module';
 import { OrdersModule } from '@/modules/orders/orders.module';
 import { EnrollmentsModule } from '@/modules/enrollments/enrollments.module';
@@ -29,8 +30,6 @@ import { InstructorPayoutsModule } from '@/modules/instructor-payouts/instructor
 import { CourseQuestionsModule } from '@/modules/course-questions/course-questions.module';
 import { ReviewReportsModule } from '@/modules/review-reports/review-reports.module';
 import { NotificationsModule } from '@/modules/notifications/notifications.module';
-import { PremiumSubscriptionsModule } from '@/modules/premium-subscriptions/premium-subscriptions.module';
-import { WishlistsModule } from '@/modules/wishlists/wishlists.module';
 import { AdminDashboardModule } from '@/modules/analytics/admin-dashboard.module';
 import { AchievementsModule } from '@/modules/achievements/achievements.module';
 import { ExamsModule } from '@/modules/exams/exams.module';
@@ -38,6 +37,9 @@ import { ExamsImportModule } from '@/modules/exams/import/exams-import.module';
 import { BookingsModule } from '@/modules/bookings/bookings.module';
 import { MeetingRoomModule } from '@/modules/meeting-room/meeting-room.module';
 import { FlashcardsModule } from '@/modules/flashcards/flashcards.module';
+import { SkillProfilingModule } from '@/modules/skill-profiling/skill-profiling.module';
+import { StudentAssessmentModule } from '@/modules/student-assessment/student-assessment.module';
+import { InstructorApplicationsModule } from '@/modules/instructor-applications/instructor-applications.module';
 
 @Module({
   imports: [
@@ -63,8 +65,6 @@ import { FlashcardsModule } from '@/modules/flashcards/flashcards.module';
     CourseQuestionsModule,
     ReviewReportsModule,
     NotificationsModule,
-    PremiumSubscriptionsModule,
-    WishlistsModule,
     AdminDashboardModule,
     AchievementsModule,
     BookingsModule,
@@ -72,11 +72,12 @@ import { FlashcardsModule } from '@/modules/flashcards/flashcards.module';
     AuthModule,
     InstructorModule,
     CoursesModule,
-    TeacherModule,
     SectionsModule,
     LessonsModule,
     StorageModule,
     LessonProgressModule,
+    LessonNotesModule,
+    LessonCommentsModule,
     PaymentsModule,
     HomeModule,
     QuizzesModule,
@@ -85,6 +86,9 @@ import { FlashcardsModule } from '@/modules/flashcards/flashcards.module';
     ExamsImportModule,
     MeetingRoomModule,
     FlashcardsModule,
+    SkillProfilingModule,
+    StudentAssessmentModule,
+    InstructorApplicationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

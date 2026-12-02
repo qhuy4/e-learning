@@ -121,20 +121,22 @@ END $$;
 
 DO $$
 BEGIN
-  -- Kiểm tra sự tồn tại của bảng instructor_applications an toàn bằng to_regclass()
-  IF to_regclass('public.instructor_applications') IS NOT NULL THEN
-    IF NOT EXISTS (
-      SELECT 1 FROM pg_constraint
-      WHERE conname = 'instructor_applications_user_id_fkey'
-        AND conrelid = to_regclass('public.instructor_applications')
-    ) THEN
-      ALTER TABLE public.instructor_applications
-        ADD CONSTRAINT instructor_applications_user_id_fkey
-        FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE SET NULL;
-    END IF;
+  -- Dùng to_regclass thay ::regclass: bảng instructor_applications có thể CHƯA
+  -- tồn tại (init-db tạo nó SAU bước rename) → ::regclass ném 42P01 và làm
+  -- sập bootstrap trên DB chưa có bảng (lỗi "relation does not exist").
+  IF to_regclass('public.instructor_applications') IS NOT NULL
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_constraint
+       WHERE conname = 'instructor_applications_user_id_fkey'
+         AND conrelid = to_regclass('public.instructor_applications')
+     ) THEN
+    ALTER TABLE public.instructor_applications
+      ADD CONSTRAINT instructor_applications_user_id_fkey
+      FOREIGN KEY (user_id) REFERENCES public.users(id) ON DELETE SET NULL;
   END IF;
 END $$;
 
+-- email_outbox cũng chưa tồn tại trên DB chưa boot lần đầu → chỉ UPDATE khi có bảng.
 DO $$
 BEGIN
   IF to_regclass('public.email_outbox') IS NOT NULL THEN

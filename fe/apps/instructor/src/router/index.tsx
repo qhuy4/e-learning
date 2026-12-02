@@ -27,10 +27,18 @@ import CourseRevenuePage from "@/pages/analytics/course-revenue-page"
 import CourseReviewsPage from "@/pages/analytics/course-reviews-page"
 import PaymentsPage from "@/pages/payments/payments-page"
 import CasCallbackPage from "@/pages/payments/cas-callback-page"
-import TeacherRegisterPage from "@/pages/teacher/teacher-register-page"
+import InstructorApplyPage from "@/pages/instructor/instructor-apply-page"
+import InstructorActivatePage from "@/pages/instructor/instructor-activate-page"
 import QuestionsPage from "@/pages/qa/questions-page"
 import QuestionDetailPage from "@/pages/qa/question-detail-page"
+import LessonCommentsPage from "@/pages/lesson-comments/lesson-comments-page"
+import LessonCommentDetailPage from "@/pages/lesson-comments/lesson-comment-detail-page"
 import LoginPage from "@/pages/authen/login-page"
+import TeachingProfilePage from "@/pages/teaching-profile/teaching-profile-page"
+import SessionPricingPage from "@/pages/session-pricing/session-pricing-page"
+import SkillProfilePage from "@/pages/skill-profile/skill-profile-page"
+import EvidencePage from "@/pages/evidence/evidence-page"
+import RecommendationsPage from "@/pages/recommendations/recommendations-page"
 import {CreateLessonPage} from "@/features/lessons/pages/create-lesson-page"
 import CreateQuizPage from "@/features/quizzes/pages/create-quiz-page"
 import {MeetingRoom} from "@/pages/meeting-rooms/meeting.tsx";
@@ -41,6 +49,8 @@ function MeetingRoomWrapper() {
 }
 
 export const router = createBrowserRouter([
+    { path: "/apply", element: <InstructorApplyPage /> },
+    { path: "/activate", element: <InstructorActivatePage /> },
     {
         element: <ProtectedRoute/>,
         children: [
@@ -72,7 +82,6 @@ export const router = createBrowserRouter([
                     { path: "revenue", element: <RevenuePage /> },
                     { path: "payments", element: <PaymentsPage /> },
                     { path: "payments/cas-callback", element: <CasCallbackPage /> },
-                    { path: "teacher/register", element: <TeacherRegisterPage /> },
                     { path: "availability", element: <AvailabilityPage /> },
                     { path: "certificates", element: <CertificatesPage /> },
                     { path: "certificates/create", element: <CertificateCreatePage /> },
@@ -80,8 +89,15 @@ export const router = createBrowserRouter([
                     { path: "achievements", element: <AchievementsPage /> },
                     { path: "qa", element: <QuestionsPage /> },
                     { path: "qa/:id", element: <QuestionDetailPage /> },
+                    { path: "lesson-comments", element: <LessonCommentsPage /> },
+                    { path: "lesson-comments/:id", element: <LessonCommentDetailPage /> },
                     { path: "profile", element: <ProfilePage /> },
                     { path: "notifications", element: <NotificationsPage /> },
+                    { path: "teaching-profile", element: <TeachingProfilePage /> },
+                    { path: "session-pricing", element: <SessionPricingPage /> },
+                    { path: "skill-profile", element: <SkillProfilePage /> },
+                    { path: "evidence", element: <EvidencePage /> },
+                    { path: "recommendations", element: <RecommendationsPage /> },
                     { path: "lessons/create", element: <CreateLessonPage /> },
                     { path: "lessons/:id/edit", element: <CreateLessonPage /> },
                     { path: "quizzes/create", element: <CreateQuizPage /> },

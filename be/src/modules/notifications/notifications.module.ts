@@ -14,7 +14,6 @@ import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.
 import { ReviewOrmEntity } from '@/modules/reviews/infrastructure/entity/review.orm-entity';
 import { BookingOrmEntity } from '@/modules/bookings/infrastructure/entity/booking.orm-entity';
 import { InstructorProfileTypeOrmEntity } from '@/modules/instructors/infrastructure/entity/instructor-profile.orm.entity';
-import { PremiumSubscriptionOrmEntity } from '@/modules/premium-subscriptions/infrastructure/entity/premium-subscription.orm-entity';
 
 import { NotificationsGateway } from '@/modules/notifications/presentation/notifications.gateway';
 import { NotificationsController } from '@/modules/notifications/presentation/notifications.controller';
@@ -56,10 +55,10 @@ import {
 } from '@/modules/notifications/application/event-handler/qa-events.handlers';
 
 import {
-  TeacherApplicationSubmittedNotificationHandler,
-  TeacherReviewedNotificationHandler,
-  TeacherReviewedMailHandler,
-} from '@/modules/notifications/application/event-handler/teacher-events.handlers';
+  InstructorApplicationSubmittedNotificationHandler,
+  InstructorApplicationReviewedNotificationHandler,
+} from '@/modules/notifications/application/event-handler/instructor-application-events.handlers';
+
 
 import {
   PayoutCreatedNotificationHandler,
@@ -115,9 +114,8 @@ const EventHandlers = [
   QuestionCreatedNotificationHandler,
   QuestionAnsweredNotificationHandler,
 
-  TeacherApplicationSubmittedNotificationHandler,
-  TeacherReviewedNotificationHandler,
-  TeacherReviewedMailHandler,
+  InstructorApplicationSubmittedNotificationHandler,
+  InstructorApplicationReviewedNotificationHandler,
 
   PayoutCreatedNotificationHandler,
   PayoutStatusChangedNotificationHandler,
@@ -147,7 +145,6 @@ const EventHandlers = [
       ReviewOrmEntity,
       BookingOrmEntity,
       InstructorProfileTypeOrmEntity,
-      PremiumSubscriptionOrmEntity,
     ]),
     CqrsModule,
     JwtModule.registerAsync({

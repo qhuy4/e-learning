@@ -1,9 +1,10 @@
 import { createColumnHelper } from "@tanstack/react-table";
+import type { DataTableFeatures } from "@/components/common/data-table/data-table-features";
 import { Badge } from "@fe/components/ui/badge";
 import { NOTIFICATION_TYPE_LABELS, NotificationType } from "@fe/lib/notifications";
 import type { Notification } from "../types/notification";
 
-const column = createColumnHelper<Notification>();
+const column = createColumnHelper<DataTableFeatures, Notification>();
 
 /** Nhãn loại thông báo dùng chung cho cả 3 app. */
 const typeLabels: Record<string, string> = NOTIFICATION_TYPE_LABELS;
@@ -66,7 +67,6 @@ export const notificationColumns = [
       const v = info.getValue();
       return v ? null : <span className="inline-block h-2 w-2 rounded-full bg-blue-500" />;
     },
-    size: 30,
   }),
   column.accessor("type", {
     header: "Loại",

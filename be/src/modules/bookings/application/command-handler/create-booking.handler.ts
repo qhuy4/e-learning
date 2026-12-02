@@ -5,6 +5,9 @@ import { ErrorCode } from '@/common/enum/error-code.enum';
 import { CreateBookingCommand } from '@/modules/bookings/application/command/create-booking.command';
 import { BookingRepository } from '@/modules/bookings/infrastructure/repository/booking.repository';
 import { AvailabilityRepository } from '@/modules/bookings/infrastructure/repository/availability.repository';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { InstructorProfileTypeOrmEntity } from '@/modules/instructors/infrastructure/entity/instructor-profile.orm.entity';
 import { BookingCreatedEvent } from '@/modules/bookings/application/event/booking-events';
 
 function toMin(t: string): number {
@@ -26,6 +29,8 @@ export class CreateBookingHandler implements ICommandHandler<CreateBookingComman
   constructor(
     private readonly bookingRepository: BookingRepository,
     private readonly availabilityRepository: AvailabilityRepository,
+    @InjectRepository(InstructorProfileTypeOrmEntity)
+    private readonly instructorProfiles: Repository<InstructorProfileTypeOrmEntity>,
     private readonly eventBus: EventBus,
   ) {}
 
@@ -57,14 +62,20 @@ export class CreateBookingHandler implements ICommandHandler<CreateBookingComman
       startMin < toMin(window.start) ||
       endMin > toMin(window.end)
     ) {
-      throw new AppException(ErrorCode.AVAILABILITY_CONFLICT, HttpStatus.CONFLICT);
+      throw new AppException(
+        ErrorCode.AVAILABILITY_CONFLICT,
+        HttpStatus.CONFLICT,
+      );
     }
 
     const blocked = window.busy.some((b) =>
       overlaps(startMin, endMin, toMin(b.start), toMin(b.end)),
     );
     if (blocked) {
-      throw new AppException(ErrorCode.AVAILABILITY_CONFLICT, HttpStatus.CONFLICT);
+      throw new AppException(
+        ErrorCode.AVAILABILITY_CONFLICT,
+        HttpStatus.CONFLICT,
+      );
     }
 
     const overlap = await this.bookingRepository.findOverlap(
@@ -74,8 +85,23 @@ export class CreateBookingHandler implements ICommandHandler<CreateBookingComman
       command.endTime,
     );
     if (overlap) {
-      throw new AppException(ErrorCode.BOOKING_TIME_CONFLICT, HttpStatus.CONFLICT);
+      throw new AppException(
+        ErrorCode.BOOKING_TIME_CONFLICT,
+        HttpStatus.CONFLICT,
+      );
     }
+
+    const instructorProfile = await this.instructorProfiles.findOne({
+      where: { userId: command.instructorId },
+    });
+    const hourlyRate = Number(instructorProfile?.hourlyRate ?? 0);
+    if (!Number.isFinite(hourlyRate) || hourlyRate < 0) {
+      throw new AppException(
+        ErrorCode.VALIDATION_ERROR,
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    const totalAmount = Math.round((hourlyRate * (endMin - startMin)) / 60);
 
     const booking = await this.bookingRepository.create({
       student_id: command.studentId,
@@ -85,6 +111,9 @@ export class CreateBookingHandler implements ICommandHandler<CreateBookingComman
       end_time: command.endTime,
       notes: command.notes ?? null,
       status: 1,
+      hourly_rate: hourlyRate,
+      total_amount: totalAmount,
+      payment_status: 1,
     });
 
     if (booking?.id) {

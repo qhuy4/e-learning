@@ -1,5 +1,5 @@
 import { CommandHandler, EventBus, ICommandHandler } from '@nestjs/cqrs';
-import { ForbiddenException, HttpStatus } from '@nestjs/common';
+import { ConflictException, ForbiddenException, HttpStatus } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { InstructorProfileTypeOrmEntity } from '@/modules/instructors/infrastructure/entity/instructor-profile.orm.entity';
@@ -13,11 +13,13 @@ import { ReviewCourseCommand } from '@/modules/courses/application/command/revie
 import { CourseApprovedEvent } from '@/modules/courses/application/event/course-approved.event';
 import { CourseRejectedEvent } from '@/modules/courses/application/event/course-rejected.event';
 import { AdminCourseRepository } from '@/modules/courses/infrastructure/repository/admin-course.repository';
+import { CourseRepository } from '@/modules/courses/infrastructure/repository/course.repository';
 
 @CommandHandler(ReviewCourseCommand)
 export class ReviewCourseHandler implements ICommandHandler<ReviewCourseCommand> {
   constructor(
     private readonly adminCourseRepository: AdminCourseRepository,
+    private readonly courseRepository: CourseRepository,
     @InjectRepository(InstructorProfileTypeOrmEntity)
     private readonly profileRepo: Repository<InstructorProfileTypeOrmEntity>,
     @InjectRepository(UserOrmEntity)
@@ -38,15 +40,25 @@ export class ReviewCourseHandler implements ICommandHandler<ReviewCourseCommand>
         throw new ForbiddenException('Hồ sơ giảng viên chưa được duyệt để xuất bản khóa học.');
       }
     }
-    const reviewerId = command.data.reviewerId
-      ? Number(command.data.reviewerId)
-      : 0;
-
+    if (status === CourseStatus.PUBLISHED) {
+      if (![CourseStatus.PENDING_REVIEW, CourseStatus.APPROVED].includes(course.status)) {
+        throw new ConflictException(
+          'Chỉ có thể xuất bản khóa học đang chờ duyệt hoặc đã duyệt.',
+        );
+      }
+      const domainCourse = await this.courseRepository.findById(Number(id));
+      if (domainCourse) {
+        domainCourse.publishedAt = new Date();
+        await this.courseRepository.update(domainCourse);
+        await this.courseRepository.archiveAncestorChain(domainCourse.parentId ?? null);
+      }
+    }
     const result = await this.adminCourseRepository.review(id, status, rejectReason);
 
-    const instructorId = Number(course.instructorId);
     const courseId = Number(course.id);
     const courseTitle = course.title;
+    const instructorId = Number(course.instructorId);
+    const reviewerId = command.data.reviewerId ? Number(command.data.reviewerId) : 0;
 
     if (status === CourseStatus.APPROVED || status === CourseStatus.PUBLISHED) {
       this.eventBus.publish(

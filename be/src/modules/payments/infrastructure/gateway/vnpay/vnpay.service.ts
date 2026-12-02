@@ -31,7 +31,14 @@ export class VnpayService implements PaymentGatewayService {
     this.returnUrl = this.configService.get<string>('VNP_RETURN_URL', '');
   }
 
-  async createPaymentUrl(input: CreatePaymentInput): Promise<CreatePaymentOutput> {
+  createPaymentUrl(input: CreatePaymentInput): Promise<CreatePaymentOutput> {
+    const returnUrl = input.returnUrl ?? this.returnUrl;
+    if (!this.tmnCode || !this.hashSecret || !returnUrl) {
+      throw new Error(
+        'VNPAY is not configured: set VNP_TMN_CODE, VNP_HASH_SECRET and VNP_RETURN_URL in environment',
+      );
+    }
+
     const now = new Date();
     const createDate = this.formatDate(now);
     const expireDate = this.formatDate(new Date(now.getTime() + 15 * 60 * 1000));
@@ -43,10 +50,10 @@ export class VnpayService implements PaymentGatewayService {
       vnp_Locale: 'vn',
       vnp_CurrCode: input.currency,
       vnp_TxnRef: input.orderId.toString(),
-      vnp_OrderInfo: `Thanh toan don hang ${input.orderId}`,
+      vnp_OrderInfo: input.description ?? `Thanh toan don hang ${input.orderId}`,
       vnp_OrderType: 'other',
-      vnp_Amount: (input.amount * 100).toString(),
-      vnp_ReturnUrl: this.returnUrl,
+      vnp_Amount: Math.round(input.amount * 100).toString(),
+      vnp_ReturnUrl: returnUrl,
       vnp_IpAddr: '127.0.0.1',
       vnp_CreateDate: createDate,
       vnp_ExpireDate: expireDate,
@@ -58,21 +65,21 @@ export class VnpayService implements PaymentGatewayService {
 
     const paymentUrl = `${this.payUrl}?${signData}&vnp_SecureHash=${signed}`;
 
-    this.logger.log(`VNPAY URL for order ${input.orderId}: ${paymentUrl}`);
+    this.logger.log(`VNPAY URL created for order ${input.orderId}`);
 
-    return {
+    return Promise.resolve({
       paymentUrl,
       transactionId: `VNP_${input.orderId}_${Date.now()}`,
-    };
+    });
   }
 
-  async refundPayment(input: RefundPaymentInput): Promise<RefundPaymentOutput> {
+  refundPayment(input: RefundPaymentInput): Promise<RefundPaymentOutput> {
     const params: Record<string, string> = {
       vnp_Version: '2.1.0',
       vnp_Command: 'refund',
       vnp_TmnCode: this.tmnCode,
       vnp_TransactionNo: input.transactionId,
-      vnp_Amount: (input.amount * 100).toString(),
+      vnp_Amount: Math.round(input.amount * 100).toString(),
       vnp_OrderInfo: input.reason ?? 'Hoan tien',
       vnp_TransactionType: '02',
       vnp_CreateDate: this.formatDate(new Date()),
@@ -83,14 +90,14 @@ export class VnpayService implements PaymentGatewayService {
     const hmac = crypto.createHmac('sha512', this.hashSecret);
     const signed = hmac.update(Buffer.from(signData, 'utf-8')).digest('hex');
 
-    return {
+    return Promise.resolve({
       success: true,
       refundTransactionId: `VNP_REF_${input.transactionId}_${Date.now()}`,
       rawResponse: { ...params, vnp_SecureHash: signed },
-    };
+    });
   }
 
-  async verifyCallback(input: VerifyCallbackInput): Promise<VerifyCallbackOutput> {
+  verifyCallback(input: VerifyCallbackInput): Promise<VerifyCallbackOutput> {
     const { query } = input;
 
     const secureHash = query.vnp_SecureHash;
@@ -102,27 +109,31 @@ export class VnpayService implements PaymentGatewayService {
     const hmac = crypto.createHmac('sha512', this.hashSecret);
     const checkSum = hmac.update(Buffer.from(signData, 'utf-8')).digest('hex');
 
-    if (secureHash !== checkSum) {
+    const hashValid = typeof secureHash === 'string' && /^[a-f\d]{128}$/i.test(secureHash) &&
+      crypto.timingSafeEqual(Buffer.from(secureHash, 'hex'), Buffer.from(checkSum, 'hex'));
+    if (!this.hashSecret || !this.tmnCode || query.vnp_TmnCode !== this.tmnCode || !hashValid) {
       this.logger.warn('VNPay callback checksum mismatch');
-      return {
+      return Promise.resolve({
+        verified: false,
         transactionId: query.vnp_TransactionNo ?? '',
         orderId: Number(query.vnp_TxnRef),
         amount: Number(query.vnp_Amount) / 100,
         status: 'failed',
         rawResponse: query,
-      };
+      });
     }
 
     const responseCode = query.vnp_ResponseCode;
     const isSuccess = responseCode === '00';
 
-    return {
+    return Promise.resolve({
+      verified: true,
       transactionId: query.vnp_TransactionNo ?? '',
       orderId: Number(query.vnp_TxnRef),
       amount: Number(query.vnp_Amount) / 100,
-      status: isSuccess ? 'success' : 'failed',
+      status: isSuccess && (!query.vnp_TransactionStatus || query.vnp_TransactionStatus === '00') ? 'success' : 'failed',
       rawResponse: query,
-    };
+    });
   }
 
   private getSortedQueryString(params: Record<string, string>): string {

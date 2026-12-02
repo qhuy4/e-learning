@@ -91,7 +91,8 @@ export class ReviewReportRepository implements IReviewReportRepository {
       reason: params.reason,
       status: params.status ?? 0,
     });
-    return this.repository.save(entity);
+    const saved = await this.repository.save(entity);
+    return ReviewReportMapper.toDomain(saved);
   }
 
   async findByReviewAndReporter(reviewId: number, reportedBy: number) {
