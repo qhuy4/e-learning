@@ -223,6 +223,7 @@ export class NotificationRepository {
   // ---------- WRITE ----------
 
   async create(input: CreateNotificationInput): Promise<NotificationOrmEntity> {
+    const now = new Date();
     const entity = this.repository.create({
       id: randomUUID(),
       type: input.type,
@@ -238,6 +239,10 @@ export class NotificationRepository {
         input.entityId === undefined || input.entityId === null
           ? null
           : String(input.entityId),
+      // Set tường minh để không phụ thuộc DEFAULT của DB
+      // (created_at rất quan trọng: sort list + chống reminder lặp).
+      createdAt: now,
+      updatedAt: now,
     });
     return this.repository.save(entity);
   }
@@ -246,6 +251,7 @@ export class NotificationRepository {
     inputs: CreateNotificationInput[],
   ): Promise<NotificationOrmEntity[]> {
     if (!inputs.length) return [];
+    const now = new Date();
     const entities = inputs.map((input) =>
       this.repository.create({
         id: randomUUID(),
@@ -262,12 +268,44 @@ export class NotificationRepository {
           input.entityId === undefined || input.entityId === null
             ? null
             : String(input.entityId),
+        createdAt: now,
+        updatedAt: now,
       }),
     );
     return this.repository.save(entities);
   }
 
   // ---------- HELPERS ----------
+
+  /**
+   * Kiểm tra đã tồn tại notification cùng loại cho 1 entity chưa
+   * (dùng để chống gửi reminder lặp lại bởi cron).
+   */
+  async existsForEntity(
+    type: string,
+    entityType: string,
+    entityId: number | string,
+    userId?: number,
+    withinDays?: number,
+  ): Promise<boolean> {
+    const qb = this.repository
+      .createQueryBuilder('n')
+      .where('n.type = :type', { type })
+      .andWhere('n.entity_type = :entityType', { entityType })
+      .andWhere('n.entity_id = :entityId', { entityId: String(entityId) });
+
+    if (userId) {
+      qb.andWhere('n.notifiable_id = :userId', { userId: String(userId) });
+    }
+
+    if (withinDays) {
+      qb.andWhere('n.created_at >= :from', {
+        from: new Date(Date.now() - withinDays * 24 * 60 * 60 * 1000),
+      });
+    }
+
+    return (await qb.getCount()) > 0;
+  }
 
   private toDto(
     e: NotificationOrmEntity,

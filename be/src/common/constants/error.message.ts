@@ -78,6 +78,9 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
     'Không có doanh thu nào trong khoảng thời gian này',
 
   [ErrorCode.REVIEW_REPORT_NOT_FOUND]: 'Không tìm thấy báo cáo đánh giá',
+  [ErrorCode.REVIEW_REPORT_ALREADY_EXISTS]:
+    'Bạn đã báo cáo đánh giá này rồi',
+  [ErrorCode.REVIEW_REPORT_INVALID_REASON]: 'Lý do báo cáo không hợp lệ',
   [ErrorCode.REVIEW_REPORT_RESOLVE_FAILED]: 'Không thể xử lý báo cáo',
   [ErrorCode.REVIEW_REPORT_DISMISS_FAILED]: 'Không thể từ chối báo cáo',
   [ErrorCode.REVIEW_REPORT_DELETE_FAILED]: 'Không thể xóa báo cáo',

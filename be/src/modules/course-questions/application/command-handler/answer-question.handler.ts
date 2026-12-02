@@ -49,6 +49,7 @@ export class AnswerQuestionHandler implements ICommandHandler<AnswerQuestionComm
             Number(userId),
             result.user?.name ?? 'Giảng viên',
             content.substring(0, 80),
+            question.courseId ? Number(question.courseId) : null,
           ),
         );
       }

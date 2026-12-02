@@ -198,28 +198,29 @@ export default function CreateQuizPage() {
       })),
     };
 
+    const tid = toast.loading(isEditing ? "Đang cập nhật Quiz..." : "Đang tạo Quiz...");
+
     try {
       if (isEditing) {
-        const tid = toast.loading("Đang cập nhật Quiz...");
         await updateQuiz({ id: Number(id), payload });
         toast.success("Đã cập nhật Quiz!", { id: tid });
         toCourse();
       } else {
-        const tid = toast.loading("Đang tạo Quiz...");
         const createdQuiz = await createQuiz(payload);
         const createdQuizData = (createdQuiz as any)?.data ?? createdQuiz;
         const newQuizId = createdQuizData?.id;
-        
+
         if (lessonId && newQuizId) {
           toast.loading("Đang gắn Quiz vào bài học...", { id: tid });
           await attachToLesson({ quizId: newQuizId, lessonId });
         }
-        
+
         toast.success("Đã tạo Quiz thành công!", { id: tid });
         toCourse();
       }
     } catch (err) {
-      toast.error(getErrorMessage(err));
+      // Phải đóng toast.loading bằng chính id, nếu không vòng quay không tắt.
+      toast.error(getErrorMessage(err), { id: tid });
     }
   };
 

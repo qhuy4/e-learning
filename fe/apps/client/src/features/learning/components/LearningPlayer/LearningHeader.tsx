@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ArrowLeft, Bell, Star } from 'lucide-react';
+import { ArrowLeft, Star } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@fe/components/ui/avatar';
 import { useNavigate } from 'react-router';
 import { ReviewFormModal, useReviewEligibility } from '../../../reviews';
+import { NotificationsBell } from '@/features/notifications/components/NotificationsBell';
 
 interface LearningHeaderProps {
   courseId?: string | number;
@@ -72,10 +73,7 @@ export const LearningHeader = ({
           </div>
         </div>
 
-        <button className="relative text-slate-500 hover:text-slate-900 transition-colors">
-          <Bell className="w-5 h-5" />
-          <span className="absolute top-0 right-0 w-2 h-2 bg-rose-500 rounded-full border border-white" />
-        </button>
+        <NotificationsBell />
 
         <Avatar className="w-8 h-8 cursor-pointer">
           <AvatarImage src="https://i.pravatar.cc/150?u=user" />

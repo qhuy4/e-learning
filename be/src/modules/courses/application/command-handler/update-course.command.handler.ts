@@ -1,5 +1,5 @@
 import { ForbiddenException, HttpStatus, Inject, Logger } from '@nestjs/common';
-import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { CommandHandler, EventBus, ICommandHandler } from '@nestjs/cqrs';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import slugify from 'slugify';
@@ -25,6 +25,7 @@ import { InstructorProfileTypeOrmEntity } from '@/modules/instructors/infrastruc
 import { ApprovalStatus } from '@/modules/instructors/domain/enum/instructor-profile.status';
 import { UserOrmEntity } from '@/modules/users/infrastructure/entity/user.orm.entity';
 import { UserRole } from '@/modules/users/domain/enum/user.role';
+import { CourseSubmittedForReviewEvent } from '@/modules/courses/application/event/course-submitted-for-review.event';
 
 const PENDING_REVIEW_STATUS = 2;
 
@@ -54,6 +55,7 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
     private readonly profileRepo: Repository<InstructorProfileTypeOrmEntity>,
     @InjectRepository(UserOrmEntity)
     private readonly userRepo: Repository<UserOrmEntity>,
+    private readonly eventBus: EventBus,
   ) {}
 
   async execute(command: UpdateCourseCommand) {
@@ -67,6 +69,11 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
     const owner = newStatus !== undefined
       ? await this.userRepo.findOne({ where: { id: Number(course.instructorId) } })
       : null;
+
+    const previousStatus = Number(course.status);
+    const submittedForReview =
+      newStatus === PENDING_REVIEW_STATUS &&
+      previousStatus !== PENDING_REVIEW_STATUS;
 
     if (owner?.role !== UserRole.ADMIN && newStatus !== undefined && ![1, PENDING_REVIEW_STATUS].includes(newStatus)) {
       throw new ForbiddenException('Giảng viên chỉ có thể lưu bản nháp hoặc gửi khóa học xét duyệt.');
@@ -178,6 +185,22 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
           .catch((err) =>
             this.logger.warn(`Failed to delete old thumbnail: ${err.message}`),
           );
+      }
+
+      if (submittedForReview) {
+        try {
+          this.eventBus.publish(
+            new CourseSubmittedForReviewEvent(
+              Number(command.id),
+              updatedCourse.title,
+              Number(updatedCourse.instructorId),
+            ),
+          );
+        } catch (err) {
+          this.logger.error(
+            `Failed to publish CourseSubmittedForReviewEvent: ${(err as Error).message}`,
+          );
+        }
       }
 
       return AdminCourseDtoMapper.toDetailDto(updatedCourse, this.storage, this.categoryCourseRepo, this.categoryRepo);

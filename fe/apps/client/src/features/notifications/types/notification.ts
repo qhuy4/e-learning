@@ -32,31 +32,9 @@ export interface PaginatedNotificationResponse {
   };
 }
 
-export const typeLabels: Record<string, string> = {
-  "course.approved": "Khoá học được duyệt",
-  "course.rejected": "Khoá học bị từ chối",
-  "payment.succeeded": "Thanh toán thành công",
-  "payment.failed": "Thanh toán thất bại",
-  "order.refunded": "Hoàn tiền",
-  "enrollment.created": "Đăng ký khoá học",
-  "enrollment.completed": "Hoàn thành khoá học",
-  "review.created": "Đánh giá mới",
-  "review.reported": "Báo cáo đánh giá",
-  "review_report.resolved": "Báo cáo đã xử lý",
-  "review_report.dismissed": "Báo cáo bị bỏ qua",
-  "booking.created": "Đặt lịch mới",
-  "booking.confirmed": "Đặt lịch đã xác nhận",
-  "booking.cancelled": "Đặt lịch đã huỷ",
-  "booking.completed": "Buổi học hoàn thành",
-  "question.created": "Câu hỏi mới",
-  "question.answered": "Câu hỏi đã trả lời",
-  "answer.accepted": "Trả lời được chấp nhận",
-  "teacher.application_submitted": "Hồ sơ giảng viên mới",
-  "teacher.approved": "Giảng viên được duyệt",
-  "teacher.rejected": "Giảng viên bị từ chối",
-  "payout.created": "Yêu cầu rút tiền",
-  "payout.status_changed": "Trạng thái rút tiền",
-  "user.blocked": "Tài khoản bị khoá",
-  "user.unblocked": "Tài khoản đã mở khoá",
-  "achievement.awarded": "Phần thưởng mới",
-};
+import { NOTIFICATION_TYPE_LABELS } from "@fe/lib/notifications";
+
+export { NOTIFICATION_TYPE_LABELS };
+
+/** Nhãn tiếng Việt dùng chung (khai báo ở @fe/lib/notifications). */
+export const typeLabels: Record<string, string> = NOTIFICATION_TYPE_LABELS;

@@ -2,9 +2,9 @@ import { Separator } from "@fe/components/ui/separator";
 import { SidebarTrigger } from "@fe/components/ui/sidebar";
 import { useTheme } from "@/components/theme-provider.tsx";
 import { Button } from "@fe/components/ui/button.tsx";
-import { Moon, Sun, Bell } from "lucide-react";
-import { useLocation, useNavigate } from "react-router";
-import { useUnreadCount, useNotificationRealtime } from "@/features/notifications/hooks/use-notifications";
+import { Moon, Sun } from "lucide-react";
+import { useLocation } from "react-router";
+import { NotificationsBell } from "@/features/notifications/components/NotificationsBell";
 
 const PAGE_TITLES: Record<string, string> = {
   "/": "Dashboard",
@@ -39,10 +39,6 @@ const PAGE_TITLES: Record<string, string> = {
 export function SiteHeader() {
   const { theme, setTheme } = useTheme();
   const location = useLocation();
-  const navigate = useNavigate();
-  const { data: unreadData } = useUnreadCount();
-  const unreadCount = unreadData?.count ?? 0;
-  useNotificationRealtime();
 
   const getPageTitle = () => {
     // Check exact match first
@@ -95,19 +91,7 @@ export function SiteHeader() {
         {/* Right: actions */}
         <div className="flex items-center gap-2">
           {/* Notification */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="relative h-9 w-9 rounded-full text-muted-foreground hover:text-foreground"
-            onClick={() => navigate("/notifications")}
-          >
-            <Bell className="h-4.5 w-4.5" />
-            {unreadCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-medium text-white border-2 border-background">
-                {unreadCount > 9 ? "9+" : unreadCount}
-              </span>
-            )}
-          </Button>
+          <NotificationsBell />
 
           {/* Theme toggle */}
           <Button

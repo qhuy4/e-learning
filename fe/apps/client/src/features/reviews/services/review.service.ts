@@ -63,4 +63,13 @@ export const reviewService = {
     const { data: res } = await api.delete(`/reviews/${reviewId}`);
     return res?.data ?? res;
   },
+
+  /** Báo cáo một đánh giá vi phạm -> vào hàng chờ xử lý của admin. */
+  reportReview: async (
+    reviewId: string | number,
+    reason: string,
+  ): Promise<{ id: number; reviewId: number; status: number }> => {
+    const { data: res } = await api.post(`/reviews/${reviewId}/report`, { reason });
+    return res?.data ?? res;
+  },
 };

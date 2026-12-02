@@ -3,7 +3,6 @@ import { AppSidebar } from "@/layout/app-sidebar.tsx";
 import { SiteHeader } from "@/components/site-header.tsx";
 import { Outlet } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Toaster } from "@fe/components/ui/sonner";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -34,7 +33,6 @@ function App() {
           </main>
         </SidebarInset>
       </SidebarProvider>
-      <Toaster position="top-right" richColors />
     </QueryClientProvider>
   );
 }

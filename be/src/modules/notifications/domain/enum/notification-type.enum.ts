@@ -3,11 +3,14 @@ export const NotificationType = {
   COURSE_APPROVED: 'course.approved',
   COURSE_REJECTED: 'course.rejected',
   COURSE_PENDING_REVIEW: 'course.pending_review',
+  COURSE_REVIEW_CANCELLED: 'course.review_cancelled',
 
   // Payment / order
   PAYMENT_SUCCEEDED: 'payment.succeeded',
   PAYMENT_FAILED: 'payment.failed',
+  PAYMENT_CANCELLED: 'payment.cancelled',
   ORDER_REFUNDED: 'order.refunded',
+  ORDER_CANCELLED: 'order.cancelled',
 
   // Enrollment
   ENROLLMENT_CREATED: 'enrollment.created',
@@ -45,6 +48,10 @@ export const NotificationType = {
 
   // Achievement
   ACHIEVEMENT_AWARDED: 'achievement.awarded',
+
+  // Nhắc lịch tự động (cron)
+  BOOKING_REMINDER: 'booking.reminder',
+  SUBSCRIPTION_EXPIRING: 'subscription.expiring',
 } as const;
 
 export type NotificationTypeValue =

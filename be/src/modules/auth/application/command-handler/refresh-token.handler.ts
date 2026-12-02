@@ -55,7 +55,7 @@ export class RefreshTokenHandler implements ICommandHandler<RefreshTokenCommand>
         refreshToken: newRefreshToken,
       };
     } catch (error) {
-      console.log('VERIFY REFRESH ERROR:', error);
+      console.warn('[auth] refresh thất bại:', (error as Error)?.message);
 
       if (
         error instanceof Error &&

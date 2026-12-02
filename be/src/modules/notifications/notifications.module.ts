@@ -11,6 +11,10 @@ import { NotificationMailService } from '@/modules/notifications/application/mai
 
 import { UserOrmEntity } from '@/modules/users/infrastructure/entity/user.orm.entity';
 import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
+import { ReviewOrmEntity } from '@/modules/reviews/infrastructure/entity/review.orm-entity';
+import { BookingOrmEntity } from '@/modules/bookings/infrastructure/entity/booking.orm-entity';
+import { InstructorProfileTypeOrmEntity } from '@/modules/instructors/infrastructure/entity/instructor-profile.orm.entity';
+import { PremiumSubscriptionOrmEntity } from '@/modules/premium-subscriptions/infrastructure/entity/premium-subscription.orm-entity';
 
 import { NotificationsGateway } from '@/modules/notifications/presentation/notifications.gateway';
 import { NotificationsController } from '@/modules/notifications/presentation/notifications.controller';
@@ -71,6 +75,20 @@ import {
 
 import { AchievementAwardedNotificationHandler } from '@/modules/notifications/application/event-handler/achievement-events.handlers';
 
+import {
+  CourseSubmittedForReviewNotificationHandler,
+  CourseReviewCancelledNotificationHandler,
+} from '@/modules/notifications/application/event-handler/course-review-request.handlers';
+
+import {
+  PaymentCancelledNotificationHandler,
+  OrderStatusChangedNotificationHandler,
+} from '@/modules/notifications/application/event-handler/order-events.handlers';
+
+import { ReviewReportCreatedNotificationHandler } from '@/modules/notifications/application/event-handler/review-report-events.handlers';
+
+import { NotificationRemindersTask } from '@/modules/notifications/application/task/notification-reminders.task';
+
 const EventHandlers = [
   CourseApprovedNotificationHandler,
   CourseRejectedNotificationHandler,
@@ -110,11 +128,27 @@ const EventHandlers = [
   UserUnblockedMailHandler,
 
   AchievementAwardedNotificationHandler,
+
+  CourseSubmittedForReviewNotificationHandler,
+  CourseReviewCancelledNotificationHandler,
+
+  PaymentCancelledNotificationHandler,
+  OrderStatusChangedNotificationHandler,
+
+  ReviewReportCreatedNotificationHandler,
 ];
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([NotificationOrmEntity, UserOrmEntity, CourseOrmEntity]),
+    TypeOrmModule.forFeature([
+      NotificationOrmEntity,
+      UserOrmEntity,
+      CourseOrmEntity,
+      ReviewOrmEntity,
+      BookingOrmEntity,
+      InstructorProfileTypeOrmEntity,
+      PremiumSubscriptionOrmEntity,
+    ]),
     CqrsModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
@@ -133,6 +167,7 @@ const EventHandlers = [
     NotificationService,
     NotificationMailService,
     NotificationsGateway,
+    NotificationRemindersTask,
     ...EventHandlers,
   ],
   exports: [NotificationService, NotificationRepository],

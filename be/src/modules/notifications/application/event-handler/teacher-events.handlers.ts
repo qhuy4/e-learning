@@ -36,7 +36,9 @@ export class TeacherReviewedNotificationHandler {
         type: NotificationType.TEACHER_APPROVED,
         title: 'Hồ sơ giảng viên đã được duyệt',
         body: 'Chúc mừng! Bạn có thể bắt đầu tạo khoá học và nhận lớp.',
-        actionUrl: `/courses`,
+        // Đã được duyệt => user mang role giảng viên. '/profile' tồn tại ở CẢ instructor app
+        // (hồ sơ giảng viên) lẫn client app => deep link không thể ra 404.
+        actionUrl: `/profile`,
         entityType: 'instructor_profile',
         entityId: e.profileId,
         data: { profileId: e.profileId },
@@ -46,8 +48,11 @@ export class TeacherReviewedNotificationHandler {
         userId: e.userId,
         type: NotificationType.TEACHER_REJECTED,
         title: 'Hồ sơ giảng viên chưa được duyệt',
-        body: e.reason ? `Lý do: ${e.reason}` : 'Vui lòng bổ sung và gửi lại hồ sơ.',
-        actionUrl: `/profile`,
+        body: e.reason
+          ? `Lý do: ${e.reason}`
+          : 'Vui lòng bổ sung và gửi lại hồ sơ.',
+        // Bị từ chối => user vẫn là học viên, xem lại hồ sơ ở client app.
+        actionUrl: `/instructor/profile`,
         entityType: 'instructor_profile',
         entityId: e.profileId,
         data: { profileId: e.profileId, reason: e.reason },
@@ -66,13 +71,22 @@ export class TeacherReviewedMailHandler {
   async handle(e: TeacherReviewedEvent): Promise<void> {
     const u = await this.userRepo.findOne({ where: { id: e.userId } });
     if (!u?.email) return;
-    const base = process.env.FRONTEND_INSTRUCTOR_URL ?? 'http://localhost:5175';
+    const trim = (url: string) => url.replace(/\/$/, '');
+    const instructorUrl = trim(
+      process.env.FRONTEND_INSTRUCTOR_URL ?? 'http://localhost:5175',
+    );
+    const clientUrl = trim(
+      process.env.FRONTEND_CLIENT_URL ?? 'http://localhost:5173',
+    );
     await this.mail.sendTeacherReviewed({
       recipientEmail: u.email,
       recipientName: u.name,
       approved: e.approved,
       reason: e.reason,
-      profileUrl: `${base.replace(/\/$/, '')}/profile`,
+      // Duyệt => vào instructor app. Từ chối => vẫn ở client app (trang hồ sơ KYC).
+      profileUrl: e.approved
+        ? `${instructorUrl}/profile`
+        : `${clientUrl}/instructor/profile`,
     });
   }
 }

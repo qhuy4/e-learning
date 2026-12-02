@@ -17,6 +17,7 @@ export class QuestionAnsweredEvent {
     public readonly answererId: number,
     public readonly answererName: string,
     public readonly preview: string,
+    public readonly courseId: number | null = null,
   ) {}
 }
 

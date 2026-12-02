@@ -69,16 +69,18 @@ export class UpdateLessonProgressHandler implements ICommandHandler<UpdateLesson
     );
 
     if (result.isCompleted) {
-      this.eventBus
-        .publish(
+      try {
+        this.eventBus.publish(
           new LearningEvent(command.userId, AchievementCriteria.LESSONS_COMPLETED, {
             courseId: command.courseId,
             lessonId: command.lessonId,
           }),
-        )
-        .catch((err) =>
-          this.logger.error(`Failed to publish learning event: ${(err as Error).message}`),
         );
+      } catch (err) {
+        this.logger.error(
+          `Failed to publish learning event: ${(err as Error).message}`,
+        );
+      }
     }
 
     return result;
@@ -126,20 +128,20 @@ export class UpdateLessonProgressHandler implements ICommandHandler<UpdateLesson
       const course = await this.courseRepo.findOne({
         where: { id: String(courseId) },
       });
-      this.eventBus
-        .publish(
+      try {
+        this.eventBus.publish(
           new EnrollmentCompletedEvent(
             userId,
             courseId,
             course?.title ?? null,
             course?.instructorId ? Number(course.instructorId) : null,
           ),
-        )
-        .catch((err) =>
-          this.logger.error(
-            `Failed to publish EnrollmentCompletedEvent: ${(err as Error).message}`,
-          ),
         );
+      } catch (err) {
+        this.logger.error(
+          `Failed to publish EnrollmentCompletedEvent: ${(err as Error).message}`,
+        );
+      }
     }
   }
 }

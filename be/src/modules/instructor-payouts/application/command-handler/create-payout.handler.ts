@@ -34,10 +34,13 @@ export class CreatePayoutHandler implements ICommandHandler<CreatePayoutCommand>
       payoutStatus: 'pending',
     });
 
-    // Filter splits within period
+    // Filter splits within period (inclusive cả ngày periodEnd)
+    const periodStartAt = new Date(periodStart);
+    const periodEndAt = new Date(periodEnd);
+    periodEndAt.setHours(23, 59, 59, 999);
     const periodSplits = splits.filter((split: any) => {
       const created = new Date(split.createdAt);
-      return created >= new Date(periodStart) && created <= new Date(periodEnd);
+      return created >= periodStartAt && created <= periodEndAt;
     });
 
     if (periodSplits.length === 0) {

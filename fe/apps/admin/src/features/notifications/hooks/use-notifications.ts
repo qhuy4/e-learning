@@ -1,17 +1,29 @@
 import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { notificationService } from "@/features/notifications/services/notification.service";
+import {
+  notificationService,
+  type NotificationScope,
+} from "@/features/notifications/services/notification.service";
 import { useNotificationSocket } from "@fe/lib/notifications";
 import { useAuth } from "@/features/auth/hook/useAuth";
 
 export const notificationKeys = {
   all: ["notifications"] as const,
   lists: () => [...notificationKeys.all, "list"] as const,
-  list: (page: number, limit: number, type?: string, isRead?: boolean, keyword?: string) =>
-    [...notificationKeys.lists(), { page, limit, type, isRead, keyword }] as const,
+  list: (
+    scope: NotificationScope,
+    page: number,
+    limit: number,
+    type?: string,
+    isRead?: boolean,
+    keyword?: string,
+  ) =>
+    [...notificationKeys.lists(), scope, { page, limit, type, isRead, keyword }] as const,
   details: () => [...notificationKeys.all, "detail"] as const,
   detail: (id: string) => [...notificationKeys.details(), id] as const,
-  unreadCount: () => [...notificationKeys.all, "unreadCount"] as const,
+  unreadCounts: () => [...notificationKeys.all, "unreadCount"] as const,
+  unreadCount: (scope: NotificationScope = "mine") =>
+    [...notificationKeys.unreadCounts(), scope] as const,
 };
 
 export function useNotifications(
@@ -20,59 +32,61 @@ export function useNotifications(
   type?: string,
   isRead?: boolean,
   keyword?: string,
+  scope: NotificationScope = "mine",
 ) {
   return useQuery({
-    queryKey: notificationKeys.list(page, limit, type, isRead, keyword),
-    queryFn: () => notificationService.list({ page, limit, type, isRead, keyword }),
+    queryKey: notificationKeys.list(scope, page, limit, type, isRead, keyword),
+    queryFn: () =>
+      notificationService.list({ page, limit, type, isRead, keyword, scope }),
   });
 }
 
-export function useNotification(id: string) {
+export function useNotification(id: string, scope: NotificationScope = "mine") {
   return useQuery({
     queryKey: notificationKeys.detail(id),
-    queryFn: () => notificationService.getById(id),
+    queryFn: () => notificationService.getById(id, scope),
     enabled: !!id,
   });
 }
 
-export function useUnreadCount() {
+export function useUnreadCount(scope: NotificationScope = "mine") {
   return useQuery({
-    queryKey: notificationKeys.unreadCount(),
-    queryFn: () => notificationService.unreadCount(),
+    queryKey: notificationKeys.unreadCount(scope),
+    queryFn: () => notificationService.unreadCount(scope),
     refetchInterval: 30000,
   });
 }
 
-export function useMarkAsRead() {
+export function useMarkAsRead(scope: NotificationScope = "mine") {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => notificationService.markAsRead(id),
+    mutationFn: (id: string) => notificationService.markAsRead(id, scope),
     onSuccess: (_data, id) => {
       void queryClient.invalidateQueries({ queryKey: notificationKeys.lists() });
       void queryClient.invalidateQueries({ queryKey: notificationKeys.detail(id) });
-      void queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount() });
+      void queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCounts() });
     },
   });
 }
 
-export function useMarkAllAsRead() {
+export function useMarkAllAsRead(scope: NotificationScope = "mine") {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => notificationService.markAllAsRead(),
+    mutationFn: () => notificationService.markAllAsRead(scope),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: notificationKeys.lists() });
-      void queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount() });
+      void queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCounts() });
     },
   });
 }
 
-export function useDeleteNotification() {
+export function useDeleteNotification(scope: NotificationScope = "mine") {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => notificationService.remove(id),
+    mutationFn: (id: string) => notificationService.remove(id, scope),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: notificationKeys.lists() });
-      void queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount() });
+      void queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCounts() });
     },
   });
 }
@@ -84,7 +98,7 @@ export function useNotificationRealtime() {
 
   const onNotification = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: notificationKeys.lists() });
-    void queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCount() });
+    void queryClient.invalidateQueries({ queryKey: notificationKeys.unreadCounts() });
   }, [queryClient]);
 
   return useNotificationSocket({ token, baseUrl, onNotification });

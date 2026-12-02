@@ -4,6 +4,12 @@ import { IsNull, MoreThan, Not, Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 import { RefreshSession } from '@/modules/auth/infrastructure/refresh-session.entity';
 
+/**
+ * Cửa sổ chịu đựng race condition khi 2 request cùng dùng 1 refresh token cũ
+ * trong cùng một lần reload/hook song song.
+ */
+const REFRESH_REUSE_GRACE_MS = 10_000;
+
 
 @Injectable()
 export class RefreshSessionRepository {
@@ -108,16 +114,26 @@ export class RefreshSessionRepository {
       }
 
       if (session.revokedAt !== null) {
-        await manager.update(
-          RefreshSession,
-          {
-            tokenFamily: session.tokenFamily,
-            revokedAt: IsNull(),
-          },
-          {
-            revokedAt: new Date(),
-          },
-        );
+        // Token này đã bị rotate trước đó.
+        // - Nếu vừa rotate cách đây rất ngắn => nhiều request cùng refresh 1 lúc
+        //   (race trong SPA), chỉ từ chối request hiện tại, KHÔNG thu hồi cả
+        //   family, nếu không người dùng đang dùng bình thường bị văng logout.
+        // - Nếu đã rotate từ lâu => coi như token bị dùng lại (nghi bị đánh cắp)
+        //   và thu hồi toàn bộ family.
+        const rotatedAgoMs = Date.now() - new Date(session.revokedAt).getTime();
+
+        if (rotatedAgoMs >= REFRESH_REUSE_GRACE_MS) {
+          await manager.update(
+            RefreshSession,
+            {
+              tokenFamily: session.tokenFamily,
+              revokedAt: IsNull(),
+            },
+            {
+              revokedAt: new Date(),
+            },
+          );
+        }
 
         throw new Error('REFRESH_TOKEN_REUSE');
       }

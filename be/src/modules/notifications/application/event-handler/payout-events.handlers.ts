@@ -1,4 +1,8 @@
 import { EventsHandler, IEventHandler } from '@nestjs/cqrs';
+import { Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { InstructorProfileTypeOrmEntity } from '@/modules/instructors/infrastructure/entity/instructor-profile.orm.entity';
 import { NotificationService } from '../notification.service';
 import { NotificationType } from '../../domain/enum/notification-type.enum';
 import {
@@ -24,10 +28,30 @@ export class PayoutCreatedNotificationHandler {
 
 @EventsHandler(PayoutStatusChangedEvent)
 export class PayoutStatusChangedNotificationHandler {
-  constructor(private readonly notifications: NotificationService) {}
+  private readonly logger = new Logger(PayoutStatusChangedNotificationHandler.name);
+
+  constructor(
+    private readonly notifications: NotificationService,
+    @InjectRepository(InstructorProfileTypeOrmEntity)
+    private readonly profileRepo: Repository<InstructorProfileTypeOrmEntity>,
+  ) {}
+
   async handle(e: PayoutStatusChangedEvent): Promise<void> {
+    // instructor_payouts.instructor_id là instructor_profiles.id (không phải users.id)
+    // -> phải resolve ra user_id mới đúng người nhận thông báo.
+    const profile = await this.profileRepo.findOne({
+      where: { id: Number(e.instructorId) },
+      select: { id: true, userId: true },
+    });
+    if (!profile) {
+      this.logger.warn(
+        `PayoutStatusChangedEvent: không tìm thấy instructor_profiles.id=${e.instructorId}, bỏ qua thông báo cho payout ${e.payoutId}`,
+      );
+      return;
+    }
+
     await this.notifications.notify({
-      userId: e.instructorId,
+      userId: Number(profile.userId),
       type: NotificationType.PAYOUT_STATUS_CHANGED,
       title: 'Yêu cầu rút tiền đã được cập nhật',
       body: e.note

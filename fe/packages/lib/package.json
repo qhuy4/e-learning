@@ -2,5 +2,8 @@
   "name": "@fe/lib",
   "version": "1.0.0",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "socket.io-client": "^4.8.4"
+  }
 }

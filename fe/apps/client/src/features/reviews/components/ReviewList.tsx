@@ -1,7 +1,8 @@
 import React, { useState } from "react";
-import { Star, Trash2, X, User, TriangleAlert } from "lucide-react";
+import { Star, Trash2, X, User, TriangleAlert, Flag } from "lucide-react";
+import { toast } from "sonner";
 import type { ReviewItem } from "../types/review.type";
-import { useDeleteReview } from "../hooks/use-reviews";
+import { useDeleteReview, useReportReview } from "../hooks/use-reviews";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -26,7 +27,10 @@ export const ReviewList: React.FC<ReviewListProps> = ({
 }) => {
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [deletingReviewId, setDeletingReviewId] = useState<string | null>(null);
+  const [reportingReviewId, setReportingReviewId] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState("");
   const deleteMutation = useDeleteReview(courseId);
+  const reportMutation = useReportReview();
 
   if (!reviews || reviews.length === 0) {
     return (
@@ -44,6 +48,23 @@ export const ReviewList: React.FC<ReviewListProps> = ({
       await deleteMutation.mutateAsync(deletingReviewId);
     } finally {
       setDeletingReviewId(null);
+    }
+  };
+
+  const submitReport = async () => {
+    if (!reportingReviewId) return;
+    const reason = reportReason.trim();
+    if (reason.length < 5) {
+      toast.error("Bạn nhập lý do báo cáo dài hơn (tối thiểu 5 ký tự).");
+      return;
+    }
+    try {
+      await reportMutation.mutateAsync({ reviewId: reportingReviewId, reason });
+      toast.success("Đã gửi báo cáo. Quản trị viên sẽ xem xét sớm.");
+      setReportingReviewId(null);
+      setReportReason("");
+    } catch {
+      toast.error("Không gửi được báo cáo, vui lòng thử lại.");
     }
   };
 
@@ -101,16 +122,28 @@ export const ReviewList: React.FC<ReviewListProps> = ({
                 </div>
               </div>
 
-              {isOwner && (
-                <button
-                  onClick={() => setDeletingReviewId(review.id)}
-                  disabled={deleteMutation.isPending}
-                  className="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
-                  title="Xóa đánh giá"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              )}
+              <div className="flex items-center gap-1">
+                {isOwner ? (
+                  <button
+                    onClick={() => setDeletingReviewId(review.id)}
+                    disabled={deleteMutation.isPending}
+                    className="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
+                    title="Xóa đánh giá"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                ) : (
+                  currentUserId && (
+                    <button
+                      onClick={() => setReportingReviewId(review.id)}
+                      className="text-slate-400 hover:text-amber-600 p-1.5 rounded-lg hover:bg-amber-50 transition-colors cursor-pointer"
+                      title="Báo cáo đánh giá vi phạm"
+                    >
+                      <Flag className="w-4 h-4" />
+                    </button>
+                  )
+                )}
+              </div>
             </div>
 
             {/* Comment Content */}
@@ -174,6 +207,67 @@ export const ReviewList: React.FC<ReviewListProps> = ({
               className="bg-rose-600 hover:bg-rose-700 text-white font-semibold cursor-pointer border-0"
             >
               {deleteMutation.isPending ? "Đang xóa..." : "Xóa đánh giá"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
+
+      {/* Report Review Dialog */}
+      <AlertDialog
+        open={!!reportingReviewId}
+        onOpenChange={(open) => {
+          if (!open) {
+            setReportingReviewId(null);
+            setReportReason("");
+          }
+        }}
+      >
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <div className="flex items-start gap-3">
+              <div className="shrink-0 p-2.5 rounded-full bg-amber-100 text-amber-600">
+                <Flag className="h-5 w-5" />
+              </div>
+              <div>
+                <AlertDialogTitle className="text-base font-bold text-slate-900">
+                  Báo cáo đánh giá
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-sm text-slate-600 mt-1">
+                  Mô tả ngắn gọn lý do bạn cho rằng đánh giá này vi phạm (spam, ngôn từ
+                  phản cảm, tiết lộ thông tin cá nhân...). Quản trị viên sẽ xem xét.
+                </AlertDialogDescription>
+              </div>
+            </div>
+            <textarea
+              value={reportReason}
+              onChange={(e) => setReportReason(e.target.value.slice(0, 500))}
+              placeholder="Ví dụ: Đánh giá spam, lặp lại nhiều lần và có từ ngữ xúc phạm."
+              rows={4}
+              className="mt-4 w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-transparent text-sm text-slate-800 placeholder:text-slate-400 bg-white transition-all"
+            />
+          </AlertDialogHeader>
+
+          <AlertDialogFooter className="mt-6 flex justify-end gap-3">
+            <AlertDialogClose
+              render={
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setReportingReviewId(null);
+                    setReportReason("");
+                  }}
+                  className="cursor-pointer"
+                >
+                  Hủy
+                </Button>
+              }
+            />
+            <Button
+              onClick={submitReport}
+              disabled={reportMutation.isPending}
+              className="bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer border-0"
+            >
+              {reportMutation.isPending ? "Đang gửi..." : "Gửi báo cáo"}
             </Button>
           </AlertDialogFooter>
         </AlertDialogPopup>

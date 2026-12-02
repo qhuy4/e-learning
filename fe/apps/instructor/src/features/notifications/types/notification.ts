@@ -32,20 +32,7 @@ export interface PaginatedNotificationResponse {
   };
 }
 
-export const typeLabels: Record<string, string> = {
-  "course.approved": "Khoá học được duyệt",
-  "course.rejected": "Khoá học bị từ chối",
-  "course.pending_review": "Khoá học chờ duyệt",
-  "review.created": "Đánh giá mới",
-  "booking.created": "Đặt lịch mới",
-  "booking.confirmed": "Đặt lịch đã xác nhận",
-  "booking.cancelled": "Đặt lịch đã huỷ",
-  "booking.completed": "Buổi học hoàn thành",
-  "question.created": "Câu hỏi mới",
-  "answer.accepted": "Trả lời được chấp nhận",
-  "teacher.approved": "Hồ sơ giảng viên được duyệt",
-  "teacher.rejected": "Hồ sơ giảng viên bị từ chối",
-  "payout.created": "Yêu cầu rút tiền",
-  "payout.status_changed": "Trạng thái rút tiền",
-  "enrollment.completed": "Học viên hoàn thành khoá học",
-};
+import { NOTIFICATION_TYPE_LABELS } from "@fe/lib/notifications";
+
+/** Nhãn tiếng Việt dùng chung (khai báo ở @fe/lib/notifications). */
+export const typeLabels: Record<string, string> = NOTIFICATION_TYPE_LABELS;

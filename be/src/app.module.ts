@@ -5,6 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { databaseConfig } from '@/database/database';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { CqrsModule } from '@nestjs/cqrs';
+import { ScheduleModule } from '@nestjs/schedule';
 import { UserModule } from '@/modules/users/user.module';
 import { CoursesModule } from '@/modules/courses/courses.module';
 import { TeacherModule } from '@/modules/teacher/teacher.module';
@@ -51,6 +52,7 @@ import { FlashcardsModule } from '@/modules/flashcards/flashcards.module';
       },
     }),
     CqrsModule.forRoot(),
+    ScheduleModule.forRoot(),
     LocationModule,
     ReviewsModule,
     OrdersModule,
