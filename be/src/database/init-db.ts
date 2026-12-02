@@ -1112,6 +1112,15 @@ export async function initDatabaseTables(dataSource: DataSource) {
         level = EXCLUDED.level,
         category = EXCLUDED.category;
 
+      -- Seed trên chèn id tường minh (1..4) nên sequence không tự tăng theo.
+      -- Đồng bộ lại để lần tạo bài nghe mới không bị
+      -- "duplicate key value violates unique constraint dictations_pkey".
+      SELECT setval(
+        pg_get_serial_sequence('dictations', 'id'),
+        COALESCE((SELECT MAX(id) FROM dictations), 0) + 1,
+        false
+      );
+
       -- Seed Sentences for Dictation 1 (Coffee Shop)
       INSERT INTO dictation_sentences (dictation_id, position, sentence, hint, translation)
       SELECT v.dictation_id, v.position, v.sentence, v.hint, v.translation
@@ -1189,6 +1198,16 @@ export async function initDatabaseTables(dataSource: DataSource) {
         ON notifications (notifiable_id, is_read);
       CREATE INDEX IF NOT EXISTS idx_notifications_type
         ON notifications (type);
+    `);
+
+    // Sửa lại: môi trường dev từng tạo bảng bằng TypeORM synchronize nên
+    //created_at / updated_at không có DEFAULT (xem migrate/006_notifications_timestamps.sql).
+    await dataSource.query(`
+      UPDATE notifications SET created_at = NOW() WHERE created_at IS NULL;
+      UPDATE notifications SET updated_at = NOW() WHERE updated_at IS NULL;
+      ALTER TABLE notifications ALTER COLUMN created_at SET DEFAULT NOW();
+      ALTER TABLE notifications ALTER COLUMN updated_at SET DEFAULT NOW();
+      ALTER TABLE notifications ALTER COLUMN created_at SET NOT NULL;
     `);
   } catch (error) {
     logger.error(`Lỗi khi khởi tạo bảng database: ${(error as Error).message}`);

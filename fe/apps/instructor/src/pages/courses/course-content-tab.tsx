@@ -22,15 +22,8 @@ import { Input } from "@fe/components/ui/input";
 import { Badge } from "@fe/components/ui/badge";
 import { Card, CardContent } from "@fe/components/ui/card";
 import { Skeleton } from "@fe/components/ui/skeleton";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@fe/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LessonQuizList } from "./lesson-quiz-list";
-import { LessonDictationList } from "./lesson-dictation-list";
 
 function canEditCourse(status?: number): boolean {
   return status !== 2 && status !== 6;
@@ -355,30 +348,17 @@ function SectionItem({
                         )}
                         {editable && (
                           <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  title="Thêm Bài Tập"
-                                  className="h-7 w-7 text-muted-foreground hover:text-primary"
-                                >
-                                  <FileQuestion className="h-3.5 w-3.5" />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem 
-                                  onClick={() => navigate(`/quizzes/create?lessonId=${lesson.id}&courseId=${courseId}`)}
-                                >
-                                  Tạo Quiz (Trắc nghiệm)
-                                </DropdownMenuItem>
-                                <DropdownMenuItem 
-                                  onClick={() => navigate(`/dictations/create?lessonId=${lesson.id}&courseId=${courseId}`)}
-                                >
-                                  Tạo Nghe chép chính tả
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              title="Tạo Quiz (Trắc nghiệm)"
+                              className="h-7 w-7 text-muted-foreground hover:text-primary"
+                              onClick={() =>
+                                navigate(`/quizzes/create?lessonId=${lesson.id}&courseId=${courseId}`)
+                              }
+                            >
+                              <FileQuestion className="h-3.5 w-3.5" />
+                            </Button>
                             <Button
                               variant="ghost"
                               size="icon"
@@ -403,7 +383,6 @@ function SectionItem({
                       {expandedLessons[lesson.id] && (
                         <>
                           <LessonQuizList lessonId={lesson.id as number} courseId={courseId!} editable={editable} />
-                          <LessonDictationList lessonId={lesson.id as number} courseId={courseId!} editable={editable} />
                         </>
                       )}
                     </div>

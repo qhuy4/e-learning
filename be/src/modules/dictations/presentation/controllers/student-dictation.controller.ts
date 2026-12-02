@@ -39,7 +39,10 @@ export class StudentDictationController {
       FROM dictations d
       LEFT JOIN dictation_sentences s ON s.dictation_id = d.id
       LEFT JOIN dictation_progress p ON p.dictation_id = d.id AND p.user_id = $1
-      WHERE 1=1
+      -- Kho luyện nghe dùng chung: chỉ hiển thị bài do quản trị tạo
+      -- (hoặc bài seed không có created_by). Bài giảng viên tự tạo không lên đây.
+      WHERE (d.created_by IS NULL
+             OR EXISTS (SELECT 1 FROM users u WHERE u.id = d.created_by AND u.role = 1))
     `;
 
     if (category && category !== 'ALL') {
@@ -78,7 +81,9 @@ export class StudentDictationController {
               d.tts_rate AS "ttsRate",
               d.play_limit AS "playLimit"
        FROM dictations d
-       WHERE d.id = $1`,
+       WHERE d.id = $1
+         AND (d.created_by IS NULL
+              OR EXISTS (SELECT 1 FROM users u WHERE u.id = d.created_by AND u.role = 1))`,
       [dictId],
     );
 

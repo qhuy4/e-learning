@@ -36,6 +36,7 @@ export const adminDictationService = {
       ttsVoice: payload.ttsVoice ?? null,
       ttsRate: payload.ttsRate ?? null,
       level: payload.level,
+      category: payload.category,
       sentences: payload.sentences,
     }));
     if (audioFile) {
@@ -54,6 +55,7 @@ export const adminDictationService = {
       ttsVoice: payload.ttsVoice ?? null,
       ttsRate: payload.ttsRate ?? null,
       level: payload.level,
+      category: payload.category,
       sentences: payload.sentences,
     }));
     if (audioFile) {

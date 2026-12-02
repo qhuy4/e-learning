@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 import { Plus, Edit, Trash2, Headphones, Play, Search, Volume2, HelpCircle } from "lucide-react";
 import { toast } from "sonner";
 import { useGetAdminDictations, useDeleteAdminDictation } from "../hooks/use-admin-dictations";
-import { DictationLevel } from "../types/dictation.types";
+import { DictationLevel, DICTATION_CATEGORY_LABELS } from "../types/dictation.types";
 import { Button } from "@fe/components/ui/button";
 import { Badge } from "@fe/components/ui/badge";
 import { Input } from "@fe/components/ui/input";
@@ -40,6 +40,7 @@ export default function AdminDictationsPage() {
 
   const [keyword, setKeyword] = useState("");
   const [levelFilter, setLevelFilter] = useState<string>("ALL");
+  const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | string | null>(null);
   const [previewAudio, setPreviewAudio] = useState<string | null>(null);
 
@@ -51,7 +52,10 @@ export default function AdminDictationsPage() {
       item.title?.toLowerCase().includes(keyword.toLowerCase()) ||
       item.description?.toLowerCase().includes(keyword.toLowerCase());
     const matchLevel = levelFilter === "ALL" || item.level === levelFilter;
-    return matchKeyword && matchLevel;
+    const matchCategory =
+      categoryFilter === "ALL" ||
+      (item.category ?? "SHORT_CONVERSATIONS") === categoryFilter;
+    return matchKeyword && matchLevel && matchCategory;
   });
 
   const handleDelete = async () => {
@@ -145,6 +149,19 @@ export default function AdminDictationsPage() {
             className="pl-9"
           />
         </div>
+        <Select value={categoryFilter} onValueChange={(val: any) => setCategoryFilter(val || "ALL")}>
+          <SelectTrigger className="w-full sm:w-[200px]">
+            <SelectValue placeholder="Lọc theo chủ đề" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">Tất cả chủ đề</SelectItem>
+            {Object.entries(DICTATION_CATEGORY_LABELS).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Select value={levelFilter} onValueChange={(val: any) => setLevelFilter(val || "ALL")}>
           <SelectTrigger className="w-full sm:w-[220px]">
             <SelectValue placeholder="Lọc theo trình độ" />
@@ -205,6 +222,7 @@ export default function AdminDictationsPage() {
                   <TableHead className="w-[50px]">#</TableHead>
                   <TableHead>Tiêu đề bài nghe</TableHead>
                   <TableHead className="w-[180px]">Trình độ</TableHead>
+                  <TableHead className="w-[170px]">Chủ đề</TableHead>
                   <TableHead className="w-[120px] text-center">Số câu</TableHead>
                   <TableHead className="w-[120px] text-center">Audio</TableHead>
                   <TableHead className="w-[120px] text-right">Thao tác</TableHead>
@@ -233,6 +251,12 @@ export default function AdminDictationsPage() {
                       <TableCell>
                         <Badge className={`${levelCfg.color} font-normal border-0`}>
                           {levelCfg.label}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="font-normal">
+                          {DICTATION_CATEGORY_LABELS[item.category ?? "SHORT_CONVERSATIONS"] ??
+                            item.category}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-center font-medium">

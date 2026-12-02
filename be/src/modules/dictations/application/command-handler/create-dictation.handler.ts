@@ -11,6 +11,7 @@ import {
   ALLOWED_AUDIO_TYPES,
   DEFAULT_TTS_RATE,
   MAX_AUDIO_SIZE,
+  normalizeCategory,
   normalizeTtsRate,
   normalizeTtsVoice,
   parseAudioSource,
@@ -82,6 +83,7 @@ export class CreateDictationHandler implements ICommandHandler<CreateDictationCo
       ttsVoice,
       ttsRate,
       level: dto.level || 'BEGINNER',
+      category: normalizeCategory(dto.category),
       playLimit: dto.playLimit ?? null,
       createdBy,
     });

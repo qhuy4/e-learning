@@ -1,5 +1,20 @@
 export type DictationAudioSource = 'UPLOAD' | 'TTS';
 
+/**
+ * Chủ đề của kho luyện nghe dùng chung. Khớp với nhãn hiển thị ở hub học viên
+ * (fe/apps/client/src/features/dictations/utils.ts).
+ */
+export const DICTATION_CATEGORIES = ['SHORT_CONVERSATIONS', 'TOEIC', 'IELTS'] as const;
+export const DEFAULT_DICTATION_CATEGORY = 'SHORT_CONVERSATIONS';
+
+export function normalizeCategory(value: unknown): string {
+  if (typeof value === 'string') {
+    const category = value.trim().toUpperCase();
+    if ((DICTATION_CATEGORIES as readonly string[]).includes(category)) return category;
+  }
+  return DEFAULT_DICTATION_CATEGORY;
+}
+
 export const ALLOWED_AUDIO_TYPES = [
   'audio/mpeg',
   'audio/mp3',

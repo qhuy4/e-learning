@@ -33,8 +33,6 @@ import QuestionDetailPage from "@/pages/qa/question-detail-page"
 import LoginPage from "@/pages/authen/login-page"
 import {CreateLessonPage} from "@/features/lessons/pages/create-lesson-page"
 import CreateQuizPage from "@/features/quizzes/pages/create-quiz-page"
-import CreateDictationPage from "@/features/dictations/pages/create-dictation-page"
-import DictationsListPage from "@/features/dictations/pages/dictations-list-page"
 import {MeetingRoom} from "@/pages/meeting-rooms/meeting.tsx";
 
 function MeetingRoomWrapper() {
@@ -88,8 +86,6 @@ export const router = createBrowserRouter([
                     { path: "lessons/:id/edit", element: <CreateLessonPage /> },
                     { path: "quizzes/create", element: <CreateQuizPage /> },
                     { path: "quizzes/:id/edit", element: <CreateQuizPage /> },
-                    { path: "dictations", element: <DictationsListPage /> },
-                    { path: "dictations/create", element: <CreateDictationPage /> },
                 ],
             },
             {

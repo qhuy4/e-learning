@@ -3,8 +3,8 @@ import { useSearchParams, useNavigate } from "react-router";
 import { Button } from "@fe/components/ui/button";
 import { ChevronLeft, Loader2, Save } from "lucide-react";
 import { useCreateAdminDictation, useUpdateAdminDictation, useGetAdminDictationById } from "../hooks/use-admin-dictations";
-import type { Dictation, DictationSentence, DictationAudioSource } from "../types/dictation.types";
-import { DictationLevel } from "../types/dictation.types";
+import type { Dictation, DictationSentence, DictationAudioSource, DictationCategory } from "../types/dictation.types";
+import { DictationCategory as DictationCategories, DictationLevel } from "../types/dictation.types";
 import { toast } from "sonner";
 import DictationSettings from "../components/dictation-settings";
 import DictationSentenceList from "../components/dictation-sentence-list";
@@ -27,6 +27,7 @@ export default function AdminCreateDictationPage() {
   const [ttsVoice, setTtsVoice] = useState<string | null>(null);
   const [ttsRate, setTtsRate] = useState(1);
   const [level, setLevel] = useState<DictationLevel>(DictationLevel.BEGINNER);
+  const [category, setCategory] = useState<DictationCategory>(DictationCategories.SHORT_CONVERSATIONS);
   const [sentences, setSentences] = useState<DictationSentence[]>([]);
 
   useEffect(() => {
@@ -41,6 +42,7 @@ export default function AdminCreateDictationPage() {
       setTtsVoice(d.ttsVoice ?? null);
       setTtsRate(d.ttsRate ?? 1);
       setLevel(d.level || DictationLevel.BEGINNER);
+      setCategory((d.category as DictationCategory) || DictationCategories.SHORT_CONVERSATIONS);
       if (d.sentences) setSentences(d.sentences);
     }
   }, [dictationResponse]);
@@ -73,25 +75,32 @@ export default function AdminCreateDictationPage() {
       ttsVoice: audioSource === "TTS" ? ttsVoice : null,
       ttsRate: audioSource === "TTS" ? ttsRate : null,
       level,
+      category,
       sentences: sentences.map((s, i) => ({ ...s, position: i + 1 })),
     };
 
     const audioFileObj = audioSource === "UPLOAD" && audioFile instanceof File ? audioFile : undefined;
 
+    const tid = toast.loading(
+      editId ? "Đang cập nhật Dictation..." : "Đang tạo Dictation...",
+    );
+
     try {
       if (editId) {
-        const tid = toast.loading("Đang cập nhật Dictation...");
         await updateDictation({ id: editId, data: payload, audioFile: audioFileObj });
         toast.success("Đã cập nhật bài nghe thành công!", { id: tid });
-        goBack();
       } else {
-        const tid = toast.loading("Đang tạo Dictation...");
         await createDictation({ data: payload, audioFile: audioFileObj });
         toast.success("Đã tạo bài nghe thành công!", { id: tid });
-        goBack();
       }
+      goBack();
     } catch (error: any) {
-      toast.error(error?.response?.data?.message || error?.message || "Có lỗi xảy ra");
+      // toast.loading có duration = Infinity: chỉ đóng được khi cập nhật lại
+      // bằng chính id của nó. Quên { id: tid } ở nhánh lỗi thì popup xoay mãi.
+      toast.error(
+        error?.response?.data?.message || error?.message || "Có lỗi xảy ra",
+        { id: tid },
+      );
     }
   };
 
@@ -149,6 +158,7 @@ export default function AdminCreateDictationPage() {
             ttsVoice={ttsVoice} setTtsVoice={setTtsVoice}
             ttsRate={ttsRate} setTtsRate={setTtsRate}
             level={level} setLevel={setLevel}
+            category={category} setCategory={setCategory}
           />
         </div>
         <div className="col-span-8">

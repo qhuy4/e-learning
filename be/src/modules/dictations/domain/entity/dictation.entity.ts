@@ -7,6 +7,7 @@ export class Dictation {
   ttsVoice: string | null;
   ttsRate: number | null;
   level: string;
+  category: string;
   playLimit: number | null;
   createdBy: string | null;
 

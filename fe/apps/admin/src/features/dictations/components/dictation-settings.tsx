@@ -6,7 +6,7 @@ import { Textarea } from "@fe/components/ui/textarea";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@fe/components/ui/select";
 import { Button } from "@fe/components/ui/button";
 import { Headphones, Play, Sparkles, UploadCloud } from "lucide-react";
-import { DictationLevel } from "../types/dictation.types";
+import { DictationCategory, DictationLevel, DICTATION_CATEGORY_LABELS } from "../types/dictation.types";
 import { AudioUploader } from "./audio-uploader";
 
 const TTS_RATES = [0.75, 0.9, 1, 1.1, 1.25];
@@ -16,7 +16,8 @@ export default function DictationSettings({
   title, setTitle, description, setDescription,
   audioFile, setAudioFile, audioUploading, audioProgress,
   audioSource, setAudioSource, ttsVoice, setTtsVoice, ttsRate, setTtsRate,
-  level, setLevel
+  level, setLevel,
+  category, setCategory
 }: any) {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const isTts = audioSource === "TTS";
@@ -169,6 +170,22 @@ export default function DictationSettings({
           </div>
         )}
 
+        <div className="space-y-2">
+          <Label>Chủ đề</Label>
+          <Select value={category} onValueChange={setCategory}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {Object.entries(DICTATION_CATEGORY_LABELS).map(([value, label]) => (
+                <SelectItem key={value} value={DictationCategory[value as keyof typeof DictationCategory]}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            Chủ đề quyết định bài nghe nằm ở nhóm nào trên trang luyện tập của học viên.
+          </p>
+        </div>
         <div className="space-y-2">
           <Label>Mức độ</Label>
           <Select value={level} onValueChange={setLevel}>

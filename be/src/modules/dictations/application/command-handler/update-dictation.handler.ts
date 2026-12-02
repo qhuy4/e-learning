@@ -10,6 +10,7 @@ import {
   ALLOWED_AUDIO_TYPES,
   DEFAULT_TTS_RATE,
   MAX_AUDIO_SIZE,
+  normalizeCategory,
   normalizeTtsRate,
   normalizeTtsVoice,
   parseAudioSource,
@@ -107,6 +108,7 @@ export class UpdateDictationHandler implements ICommandHandler<UpdateDictationCo
       ttsVoice,
       ttsRate,
       level: dto.level ?? dict.level,
+      category: dto.category !== undefined ? normalizeCategory(dto.category) : dict.category,
       playLimit: dto.playLimit !== undefined ? dto.playLimit : dict.playLimit,
     };
 

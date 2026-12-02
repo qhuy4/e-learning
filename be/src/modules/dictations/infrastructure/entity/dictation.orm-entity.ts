@@ -35,6 +35,10 @@ export class DictationOrmEntity {
   @Column({ type: 'enum', enum: DictationLevel, default: DictationLevel.BEGINNER })
   level: DictationLevel;
 
+  /** Chủ đề của kho luyện nghe dùng chung: SHORT_CONVERSATIONS | TOEIC | IELTS. */
+  @Column({ type: 'varchar', length: 50, default: 'SHORT_CONVERSATIONS' })
+  category: string;
+
   @Column({ name: 'play_limit', type: 'integer', nullable: true })
   playLimit: number | null;
 
