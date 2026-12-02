@@ -147,16 +147,24 @@ export class ProcessPaymentCallbackHandler
               `Enrollment created: user ${order.userId}, course ${item.courseId}`,
             );
 
-            const course = await this.courseRepo.findOne({
-              where: { id: String(item.courseId) },
-            });
-            this.eventBus.publish(
-              new EnrollmentCreatedEvent(
-                Number(order.userId),
-                Number(item.courseId),
-                course?.title ?? null,
-              ),
-            );
+            // Thông báo chỉ là phụ -> không được làm gián đoạn việc tạo
+            // enrollment của các item còn lại trong đơn.
+            try {
+              const course = await this.courseRepo.findOne({
+                where: { id: String(item.courseId) },
+              });
+              this.eventBus.publish(
+                new EnrollmentCreatedEvent(
+                  Number(order.userId),
+                  Number(item.courseId),
+                  course?.title ?? null,
+                ),
+              );
+            } catch (error) {
+              this.logger.warn(
+                `EnrollmentCreatedEvent skipped for order ${orderId}, course ${item.courseId}: ${(error as Error).message}`,
+              );
+            }
           }
         }
       }

@@ -57,7 +57,7 @@ describe('course checkout security on HTTP routes', () => {
         { provide: PAYMENT_REPOSITORY, useValue: payments },
         { provide: getRepositoryToken(CourseOrmEntity), useValue: { find: jest.fn().mockResolvedValue([
           { id: '12', instructorId: '9', price: '250000', status: CourseStatus.PUBLISHED },
-        ]) } },
+        ]), findOne: jest.fn().mockResolvedValue({ id: '12', title: 'TOEIC Listening & Reading' }) } },
         { provide: CouponRedemptionService, useValue: {} },
         { provide: ConfigService, useValue: config },
         { provide: StripeService, useValue: {} },

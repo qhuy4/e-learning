@@ -1322,20 +1322,26 @@ export class InstructorApplicationsService {
 
     // Push thông báo in-app cho người nộp hồ sơ (email đã do email-outbox
     // của module này đảm nhiệm, không gửi trùng qua notifications).
-    const approvedApplication = await this.applicationRepository.findOne({
-      where: { id: result.id },
-    });
-    this.eventBus.publish(
-      new InstructorApplicationReviewedEvent(
-        result.id,
-        approvedApplication?.userId ?? _refreshUserId ?? null,
-        approvedApplication?.email ?? '',
-        approvedApplication?.fullName ?? null,
-        true,
-        null,
-        adminUserId,
-      ),
-    );
+    try {
+      const approvedApplication = await this.applicationRepository.findOne({
+        where: { id: result.id },
+      });
+      this.eventBus.publish(
+        new InstructorApplicationReviewedEvent(
+          result.id,
+          approvedApplication?.userId ?? _refreshUserId ?? null,
+          approvedApplication?.email ?? '',
+          approvedApplication?.fullName ?? null,
+          true,
+          null,
+          adminUserId,
+        ),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `InstructorApplicationReviewedEvent skipped for ${result.id}: ${(error as Error).message}`,
+      );
+    }
 
     return clean;
   }
