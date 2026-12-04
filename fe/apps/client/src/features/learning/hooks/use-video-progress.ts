@@ -9,74 +9,79 @@ interface UseVideoProgressOptions {
 
 const HEARTBEAT_INTERVAL = 15_000;
 
+type ProgressSnapshot = {
+  courseId: number;
+  lessonId: number;
+  watchSeconds: number;
+  progressPercent: number;
+};
+
 export const useVideoProgress = ({
   courseId,
   lessonId,
   enabled = true,
 }: UseVideoProgressOptions) => {
-  const lastSentRef = useRef(0);
-  const latestRef = useRef<{
-    courseId: number;
-    lessonId: number;
-    watchSeconds: number;
-    percent: number;
-    duration: number;
+  const latestRef = useRef<ProgressSnapshot | null>(null);
+  const lastRequestRef = useRef<{
+    snapshot: ProgressSnapshot;
+    sentAt: number;
+    failed: boolean;
   } | null>(null);
-
-  const { mutate: sendProgress } = useUpdateLessonProgress();
+  const { mutateAsync: sendProgress } = useUpdateLessonProgress();
 
   const flushProgress = useCallback(() => {
     const data = latestRef.current;
     if (!data || data.courseId !== courseId || data.lessonId !== lessonId) return;
 
-    sendProgress({
-      courseId,
-      lessonId,
-      watchSeconds: data.watchSeconds,
-      progressPercent: Math.round(data.percent),
+    const last = lastRequestRef.current;
+    if (
+      last && !last.failed && last.snapshot.courseId === courseId &&
+      last.snapshot.lessonId === lessonId && last.snapshot.watchSeconds >= data.watchSeconds &&
+      last.snapshot.progressPercent >= data.progressPercent
+    ) return;
+
+    const request = { snapshot: data, sentAt: Date.now(), failed: false };
+    lastRequestRef.current = request;
+    void sendProgress(data).catch(() => {
+      request.failed = true;
     });
   }, [courseId, lessonId, sendProgress]);
 
   const handleProgressUpdate = useCallback(
-    (info: { currentTime: number; duration: number; percent: number; watchSeconds: number }) => {
-      if (!enabled || !courseId || !lessonId) return;
-      if (latestRef.current?.courseId !== courseId || latestRef.current?.lessonId !== lessonId) {
-        lastSentRef.current = 0;
-      }
-      latestRef.current = {
-        courseId,
-        lessonId,
-        watchSeconds: info.watchSeconds,
-        percent: info.percent,
-        duration: info.duration,
-      };
+    ({ currentTime, duration }: { currentTime: number; duration: number }, flush = false) => {
+      if (!enabled || !courseId || !lessonId ||
+          !Number.isFinite(duration) || duration <= 0 ||
+          !Number.isFinite(currentTime) || currentTime <= 0) return;
 
-      const now = Date.now();
-      if (now - lastSentRef.current >= HEARTBEAT_INTERVAL) {
-        lastSentRef.current = now;
-        sendProgress({
+      const current = latestRef.current;
+      if (current?.courseId !== courseId || current.lessonId !== lessonId || current.progressPercent < 100) {
+        latestRef.current = {
           courseId,
           lessonId,
-          watchSeconds: info.watchSeconds,
-          progressPercent: Math.round(info.percent),
-        });
+          watchSeconds: Math.floor(currentTime),
+          progressPercent: Math.min(99, Math.floor((currentTime / duration) * 100)),
+        };
       }
+
+      const last = lastRequestRef.current;
+      if (flush || last?.snapshot.lessonId !== lessonId || last.snapshot.courseId !== courseId ||
+          Date.now() - last.sentAt >= HEARTBEAT_INTERVAL) flushProgress();
     },
-    [courseId, lessonId, enabled, sendProgress],
+    [courseId, lessonId, enabled, flushProgress],
   );
 
-  const handleVideoEnd = useCallback(() => {
-    const data = latestRef.current;
-    if (!enabled || !data || data.courseId !== courseId || data.lessonId !== lessonId) return;
+  const handleVideoEnd = useCallback((duration: number) => {
+    if (!enabled || !courseId || !lessonId || !Number.isFinite(duration) || duration <= 0) return;
 
-    sendProgress({
+    latestRef.current = {
       courseId,
       lessonId,
-      // duration của <video> là số thực → DTO watchSeconds @IsInt (400 nếu gửi lẻ)
-      watchSeconds: Math.floor(data.duration),
+      // The API stores whole seconds. Keep the final fraction when playback actually ends.
+      watchSeconds: Math.ceil(duration),
       progressPercent: 100,
-    });
-  }, [courseId, lessonId, enabled, sendProgress]);
+    };
+    flushProgress();
+  }, [courseId, lessonId, enabled, flushProgress]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -99,5 +104,5 @@ export const useVideoProgress = ({
     };
   }, [enabled, flushProgress]);
 
-  return { handleProgressUpdate, handleVideoEnd, flushProgress };
+  return { handleProgressUpdate, handleVideoEnd };
 };

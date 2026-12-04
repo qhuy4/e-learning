@@ -10,40 +10,15 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { EnrollmentOrmEntity } from '@/modules/enrollments/infrastructure/entity/enrollment.orm-entity';
 import { LessonOrmEntity } from '@/modules/lessons/infrastructure/entity/lesson.orm-entity';
-import { LessonAccessService } from '@/modules/lessons/application/service/lesson-access.service';
+import {
+  LessonAccessService,
+  LESSON_UNLOCK_PERCENT,
+} from '@/modules/lessons/application/service/lesson-access.service';
 import { LearningEvent } from '@/modules/achievements/application/event/learning.event';
 import { AchievementCriteria } from '@/modules/achievements/domain/enum/achievement-criteria.enum';
 import { AppException } from '@/common/exception/app.exception';
 import { ErrorCode } from '@/common/enum/error-code.enum';
-
-export function calculateCourseProgress(
-  progresses: Array<{ watchSeconds: number; isCompleted: boolean }>,
-  lessons: Array<{ duration: number | null }>,
-) {
-  const completedLessons = progresses.filter((item) => item.isCompleted).length;
-  const courseCompleted =
-    lessons.length > 0 && completedLessons >= lessons.length;
-  const totalCourseSeconds = lessons.reduce(
-    (sum, lesson) => sum + (lesson.duration || 0),
-    0,
-  );
-  const totalWatchedSeconds = progresses.reduce(
-    (sum, progress) => sum + progress.watchSeconds,
-    0,
-  );
-  const progress = courseCompleted
-    ? 100
-    : totalCourseSeconds > 0
-      ? Math.min(
-          Math.round((totalWatchedSeconds / totalCourseSeconds) * 100),
-          99,
-        )
-      : Math.min(
-          Math.round((completedLessons / Math.max(lessons.length, 1)) * 100),
-          99,
-        );
-  return { progress, courseCompleted };
-}
+import { calculateCourseProgress } from '../../domain/course-progress';
 
 @CommandHandler(UpdateLessonProgressCommand)
 export class UpdateLessonProgressHandler implements ICommandHandler<UpdateLessonProgressCommand> {
@@ -79,6 +54,7 @@ export class UpdateLessonProgressHandler implements ICommandHandler<UpdateLesson
     );
 
     let result: LessonProgress;
+    const isCompleted = command.progressPercent >= LESSON_UNLOCK_PERCENT;
 
     if (!existing) {
       const progress = new LessonProgress(
@@ -88,8 +64,8 @@ export class UpdateLessonProgressHandler implements ICommandHandler<UpdateLesson
         command.lessonId,
         command.watchSeconds,
         command.progressPercent,
-        command.progressPercent >= 90,
-        command.progressPercent >= 90 ? new Date() : undefined,
+        isCompleted,
+        isCompleted ? new Date() : undefined,
       );
 
       result = await this.lessonProgressRepository.create(progress);
@@ -103,7 +79,7 @@ export class UpdateLessonProgressHandler implements ICommandHandler<UpdateLesson
         command.progressPercent,
       );
 
-      if (command.progressPercent >= 90) {
+      if (isCompleted) {
         existing.isCompleted = true;
         existing.completedAt ??= new Date();
       }
@@ -111,7 +87,7 @@ export class UpdateLessonProgressHandler implements ICommandHandler<UpdateLesson
       result = await this.lessonProgressRepository.update(existing);
     }
 
-    this.syncEnrollmentProgress(command.userId, command.courseId).catch((err) =>
+    await this.syncEnrollmentProgress(command.userId, command.courseId).catch((err) =>
       this.logger.error(
         `Failed to sync enrollment progress: ${(err as Error).message}`,
       ),
@@ -151,8 +127,11 @@ export class UpdateLessonProgressHandler implements ICommandHandler<UpdateLesson
         .where('section.courseId = :courseId', {
           courseId: courseId.toString(),
         })
-        .select('lesson.duration', 'duration')
-        .getRawMany<{ duration: number | null }>(),
+        .andWhere('section.deletedAt IS NULL')
+        .andWhere('section.isActive = true')
+        .select('lesson.id', 'id')
+        .addSelect('lesson.duration', 'duration')
+        .getRawMany<{ id: string; duration: number | null }>(),
     ]);
 
     if (allProgress.length === 0) return;
@@ -166,7 +145,7 @@ export class UpdateLessonProgressHandler implements ICommandHandler<UpdateLesson
       { userId: userId.toString(), courseId: courseId.toString() },
       {
         progress,
-        ...(courseCompleted ? { completedAt: new Date() } : {}),
+        ...(courseCompleted ? { completedAt: () => 'COALESCE(completed_at, CURRENT_TIMESTAMP)' } : {}),
       },
     );
 

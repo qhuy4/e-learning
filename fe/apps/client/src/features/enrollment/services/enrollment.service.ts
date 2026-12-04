@@ -18,6 +18,7 @@ export interface GetMyEnrollmentsParams {
   limit?: number;
   keyword?: string;
   status?: number;
+  completion?: "in-progress" | "completed";
   sortBy?: string;
   sortOrder?: "asc" | "desc";
 }
