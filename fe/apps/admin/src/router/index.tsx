@@ -86,6 +86,8 @@ export const router = createBrowserRouter([
                         index: true,
                         element: <DashboardPage />,
                     },
+                    { path: "blog", lazy: async () => ({ Component: (await import("@/pages/blog/blog-pages")).BlogAdminPage }) },
+                    { path: "blog/:id", lazy: async () => ({ Component: (await import("@/pages/blog/blog-pages")).BlogAdminEditorPage }) },
                     {
                         path: "users",
                         children: [

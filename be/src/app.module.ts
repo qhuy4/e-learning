@@ -39,6 +39,7 @@ import { MeetingRoomModule } from '@/modules/meeting-room/meeting-room.module';
 import { SkillProfilingModule } from '@/modules/skill-profiling/skill-profiling.module';
 import { StudentAssessmentModule } from '@/modules/student-assessment/student-assessment.module';
 import { InstructorApplicationsModule } from '@/modules/instructor-applications/instructor-applications.module';
+import { BlogModule } from '@/modules/blog/blog.module';
 
 @Module({
   imports: [
@@ -87,6 +88,7 @@ import { InstructorApplicationsModule } from '@/modules/instructor-applications/
     SkillProfilingModule,
     StudentAssessmentModule,
     InstructorApplicationsModule,
+    BlogModule,
   ],
   controllers: [AppController],
   providers: [AppService],

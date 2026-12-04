@@ -23,6 +23,7 @@ async function bootstrap() {
     await initDatabaseTables(dataSource);
   }
 
+  app.use('/blog/studio/posts', express.json({ limit: '512kb' }));
   app.use(
     express.json({
       verify: (req: any, _res, buf) => {
