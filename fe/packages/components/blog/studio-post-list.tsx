@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { buttonVariants } from "../ui/button";
 import {
   blogDate,
+  blogDateTime,
   isDeletableBlogDraft,
   safeWebUrl,
   type BlogApi,
@@ -87,6 +88,22 @@ export function BlogPostList({
                     </span>
                   )}
                 </p>
+                {post.latestAdminEdit && (
+                  <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                    <span className="font-semibold text-[var(--blog-action-text)]">
+                      Admin đã chỉnh sửa
+                    </span>
+                    <span className="text-muted-foreground [overflow-wrap:anywhere]">
+                      {post.latestAdminEdit.editorName}
+                    </span>
+                    <time
+                      className="text-muted-foreground"
+                      dateTime={post.latestAdminEdit.editedAt}
+                    >
+                      {blogDateTime(post.latestAdminEdit.editedAt)}
+                    </time>
+                  </p>
+                )}
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 sm:justify-self-end">

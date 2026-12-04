@@ -33,9 +33,21 @@ interface WorkRow {
   editor_role: Role;
 }
 
+const EDIT_COMPARISONS = `array_remove(ARRAY[
+  CASE WHEN title IS DISTINCT FROM $2::text THEN 'title' END,
+  CASE WHEN excerpt IS DISTINCT FROM $3::text THEN 'excerpt' END,
+  CASE WHEN cover_url IS DISTINCT FROM $4::text THEN 'coverUrl' END,
+  CASE WHEN seo_title IS DISTINCT FROM $5::text OR seo_description IS DISTINCT FROM $6::text THEN 'seo' END,
+  CASE WHEN content IS DISTINCT FROM $7::jsonb THEN 'content' END,
+  CASE WHEN category_id IS DISTINCT FROM $9::bigint THEN 'category' END,
+  CASE WHEN tag_ids IS DISTINCT FROM $10::bigint[] THEN 'tags' END,
+  CASE WHEN course_ids IS DISTINCT FROM $11::bigint[] THEN 'courses' END
+],NULL)`;
+
 const NOTICE_TITLES = {
   approved: 'Bài Blog đã được duyệt',
   rejected: 'Bài Blog cần chỉnh sửa',
+  edited: 'Admin đã chỉnh sửa bài viết',
 };
 
 @Injectable()
@@ -68,10 +80,20 @@ export class BlogWriteRepository {
     return this.db.transaction(async (manager) => {
       const work = await this.lockWork(manager, actor, id);
       this.expectVersion(work, dto);
-      const editable = ['DRAFT', 'REJECTED'].includes(work.status);
+      const auditEdit =
+        actor.role === Role.ADMIN && work.author_role === Role.INSTRUCTOR;
+      const editable =
+        ['DRAFT', 'REJECTED'].includes(work.status) ||
+        (auditEdit && work.status === 'PENDING_REVIEW');
       if (work.archived_at || !editable) {
         throw new ConflictException(
           'Bài viết đang ở trạng thái không thể chỉnh sửa.',
+        );
+      }
+      const reason = dto.editReason?.trim();
+      if (auditEdit && !reason) {
+        throw new BadRequestException(
+          'Nhập lý do chỉnh sửa bài viết của giảng viên.',
         );
       }
       const tagIds = [...new Set(dto.tagIds)];
@@ -83,10 +105,16 @@ export class BlogWriteRepository {
         courseIds,
       );
       const [next] = await manager.query(
-        `UPDATE blog_revisions SET title=$2,excerpt=$3,cover_url=$4,seo_title=$5,
-          seo_description=$6,content=$7::jsonb,plain_text=$8,category_id=$9,tag_ids=$10,
-          course_ids=$11,editor_role=$12,version=version+1,updated_at=now()
-          WHERE id=$1 RETURNING version`,
+        `WITH changes AS (
+           SELECT id,CASE WHEN $13::boolean THEN ${EDIT_COMPARISONS} END AS fields
+           FROM blog_revisions WHERE id=$1
+         ), saved AS (
+           UPDATE blog_revisions AS r SET title=$2,excerpt=$3,cover_url=$4,seo_title=$5,
+             seo_description=$6,content=$7::jsonb,plain_text=$8,category_id=$9,tag_ids=$10,
+             course_ids=$11,editor_role=$12,version=r.version+1,updated_at=now()
+           FROM changes WHERE r.id=changes.id AND (NOT $13::boolean OR cardinality(changes.fields)>0)
+           RETURNING r.version,changes.fields
+         ) SELECT version,fields FROM saved`,
         [
           work.working_revision_id,
           title,
@@ -100,6 +128,7 @@ export class BlogWriteRepository {
           tagIds,
           courseIds,
           actor.role,
+          auditEdit,
         ],
       );
       if (!next) return { version: work.version };
@@ -112,7 +141,34 @@ export class BlogWriteRepository {
             : work.slug,
         ],
       );
-      return { version: next.version };
+      if (!auditEdit) return { version: next.version };
+
+      const [adminEdit] = await manager.query(
+        `INSERT INTO blog_admin_edits (post_id,revision_id,revision_version,editor_id,editor_name,reason,changed_fields)
+         SELECT $1,$2,$3,u.id,u.name,$5,$6 FROM users u WHERE u.id=$4
+         RETURNING id::text,editor_id::text AS "editorId",editor_name AS "editorName",reason,
+           changed_fields AS "changedFields",created_at AS "editedAt",revision_version AS version`,
+        [
+          id,
+          work.working_revision_id,
+          next.version,
+          actor.id,
+          reason,
+          next.fields,
+        ],
+      );
+      if (!adminEdit) throw new ForbiddenException();
+      await this.notify(
+        manager,
+        work,
+        'edited',
+        `${adminEdit.editorName} đã chỉnh sửa bài “${title || 'Bài chưa đặt tên'}”.\n${reason}`,
+        { editId: adminEdit.id },
+      );
+      return {
+        version: next.version,
+        adminEdit: { ...adminEdit, revision: work.revision },
+      };
     });
   }
 

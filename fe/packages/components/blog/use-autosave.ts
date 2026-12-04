@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { BlogApi, PostContent, Work } from "./model";
+import type { AdminEdit, BlogApi, PostContent, Work } from "./model";
 import { blogError } from "./model";
 
 export function useBlogAutosave(
   api: BlogApi,
   post: Work,
   initial: PostContent,
+  {
+    manual = false,
+    onAdminEdit,
+  }: { manual?: boolean; onAdminEdit?: (edit: AdminEdit) => void } = {},
 ) {
   const [document, setDocument] = useState(initial);
   const [saveState, setSaveState] = useState<
@@ -28,10 +32,12 @@ export function useBlogAutosave(
   }, []);
 
   const flush = useCallback(
-    async () => {
+    async (editReason?: string) => {
       const current = state.current;
       if (current.pending) return current.pending;
       if (current.latest === current.persisted) return current.version;
+      if (manual && !editReason?.trim())
+        throw new Error("Nhập lý do chỉnh sửa trước khi lưu.");
       setSaveState("saving");
       setError("");
       const task = (async () => {
@@ -42,10 +48,13 @@ export function useBlogAutosave(
               ...snapshot,
               revisionId: Number(post.revisionId),
               version: current.version,
+              editReason,
             });
             current.persisted = snapshot;
             if (current.version !== result.version) setHasSaved(true);
             current.version = result.version;
+            if (result.adminEdit) onAdminEdit?.(result.adminEdit);
+            if (manual) break;
           }
           setSaveState(
             current.latest === current.persisted ? "saved" : "dirty",
@@ -62,16 +71,16 @@ export function useBlogAutosave(
       current.pending = task;
       return task;
     },
-    [api, post.id, post.revisionId],
+    [api, post.id, post.revisionId, manual, onAdminEdit],
   );
 
   useEffect(() => {
-    if (state.current.latest === state.current.persisted) return;
+    if (manual || state.current.latest === state.current.persisted) return;
     const timer = window.setTimeout(() => {
       void flush().catch(() => undefined);
     }, 900);
     return () => clearTimeout(timer);
-  }, [document, flush]);
+  }, [document, flush, manual]);
 
   const unsaved = saveState !== "saved";
   useEffect(() => {

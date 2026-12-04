@@ -54,6 +54,17 @@ export type StudioPost = PostSummary & {
   revision: number;
   rejectionReason: string | null;
   isPublic: boolean;
+  latestAdminEdit: Pick<AdminEdit, "editorName" | "editedAt"> | null;
+};
+export type AdminEdit = {
+  id: string;
+  editorId: string | null;
+  editorName: string;
+  reason: string;
+  changedFields: string[];
+  editedAt: string;
+  revision: number;
+  version: number;
 };
 export type PostContent = {
   title: string;
@@ -74,6 +85,8 @@ export type Work = StudioPost &
     revisionId: string;
     version: number;
     canPublish: boolean;
+    requiresEditReason: boolean;
+    adminEdits: AdminEdit[];
     relatedCourses: Course[];
     revisions: {
       id: string;
@@ -123,6 +136,29 @@ export type InboxNote = {
   createdAt: string;
   isRead: boolean;
 };
+export type BlogStatsPreset = "7d" | "30d" | "3m" | "6m" | "ytd";
+export type BlogStatsFilter =
+  { range: BlogStatsPreset } | { range: "custom"; from: string; to: string };
+export type BlogActivity = {
+  date: string;
+  endDate: string;
+  created: number;
+  published: number;
+};
+export type BlogStats = {
+  period: {
+    from: string;
+    to: string;
+    today: string;
+    granularity: "day" | "week" | "month" | "year";
+  };
+  posts: number;
+  views: string;
+  statuses: { status: Status; total: number }[];
+  activity: BlogActivity[];
+  topPosts: { id: string; title: string; views: string }[];
+};
+
 export function blogApi(api: AxiosInstance) {
   const terms = () =>
     api.get<{ data: Term[] }>("/blog/terms").then((resp) => resp.data.data);
@@ -178,10 +214,11 @@ export function blogApi(api: AxiosInstance) {
       data: PostContent & {
         revisionId: number;
         version: number;
+        editReason?: string;
       },
     ) =>
       api
-        .put<{ data: { version: number } }>(
+        .put<{ data: { version: number; adminEdit?: AdminEdit } }>(
           "/blog/studio/posts/" + id,
           data,
         )
@@ -197,7 +234,20 @@ export function blogApi(api: AxiosInstance) {
         .get<{ data: InboxNote[] }>("/blog/studio/inbox")
         .then((resp) => resp.data.data),
     readNotice: (id: string) => api.patch("/blog/studio/inbox/" + id + "/read"),
-
+    stats: (params: BlogStatsFilter, signal?: AbortSignal) =>
+      api
+        .get<{ data: BlogStats }>("/blog/studio/stats", { params, signal })
+        .then((resp) => resp.data.data),
+    courses: (q: string) =>
+      api
+        .get<{ data: Course[] }>("/blog/studio/courses", { params: { q } })
+        .then((resp) => resp.data.data),
+    saveTerm: (kind: TermKind, name: string, id?: string | number) =>
+      id
+        ? api.patch("/blog/admin/terms/" + kind + "/" + id, { name })
+        : api.post("/blog/admin/terms/" + kind, { name }),
+    deleteTerm: (term: Pick<AdminTerm, "kind" | "id">) =>
+      api.delete("/blog/admin/terms/" + term.kind + "/" + term.id),
     upload: (file: File) => {
       const payload = new FormData();
       payload.append("file", file);

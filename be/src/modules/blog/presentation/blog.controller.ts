@@ -36,6 +36,7 @@ import {
   TermKind,
 } from '../application/blog.dto';
 import { BlogCommand, BlogQuery } from '../application/blog.handlers';
+import { BlogStatsFilters } from '../application/blog-stats-range';
 import type { BlogActor } from '../infrastructure/blog-write.repository';
 import { BLOG_IMAGE_LIMIT, BlogMediaService } from './blog-media.service';
 
@@ -89,6 +90,12 @@ export class BlogStudioController {
     private readonly commands: CommandBus,
     private readonly media: BlogMediaService,
   ) {}
+  @Get('stats')
+  stats(@CurrentUser() actor: BlogActor, @Query() filters: BlogStatsFilters) {
+    return this.queries.execute(
+      new BlogQuery({ type: 'studioStats', actor, filters }),
+    );
+  }
   @Get('posts')
   list(@CurrentUser() actor: BlogActor, @Query() filters: BlogListDto) {
     return this.queries.execute(

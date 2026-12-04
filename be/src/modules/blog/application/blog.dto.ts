@@ -48,6 +48,7 @@ export class SaveBlogDto {
   @Min(1, { each: true })
   courseIds: number[];
   @IsObject() content: Record<string, unknown>;
+  @IsOptional() @IsString() @MaxLength(1000) editReason?: string;
 }
 
 export const BLOG_ACTIONS = [

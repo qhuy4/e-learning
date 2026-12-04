@@ -10,6 +10,8 @@ import {
   BlogWriteRepository,
 } from '../infrastructure/blog-write.repository';
 import { BlogReadRepository } from '../infrastructure/blog-read.repository';
+import { BlogStatsRepository } from '../infrastructure/blog-stats.repository';
+import type { BlogStatsFilters } from './blog-stats-range';
 
 type Mutation =
   | { type: 'create'; actor: BlogActor; title?: string }
@@ -53,6 +55,7 @@ export class BlogCommandHandler implements ICommandHandler<BlogCommand> {
 type Selection =
   | { type: 'list'; filters: BlogListDto; actor?: BlogActor }
   | { type: 'featured' | 'stats' | 'adminTerms' }
+  | { type: 'studioStats'; actor: BlogActor; filters: BlogStatsFilters }
   | { type: 'article'; slug: string }
   | { type: 'work'; actor: BlogActor; id: number }
   | { type: 'inbox'; actor: BlogActor }
@@ -67,6 +70,7 @@ export class BlogQuery {
 export class BlogQueryHandler implements IQueryHandler<BlogQuery> {
   constructor(
     private readonly reads: BlogReadRepository,
+    private readonly statistics: BlogStatsRepository,
   ) {}
   execute({ input }: BlogQuery) {
     switch (input.type) {
@@ -84,6 +88,8 @@ export class BlogQueryHandler implements IQueryHandler<BlogQuery> {
         return this.reads.adminTerms();
       case 'stats':
         return this.reads.stats();
+      case 'studioStats':
+        return this.statistics.report(input.actor, input.filters);
       case 'courses':
         return this.reads.courses(input.query);
       case 'inbox':

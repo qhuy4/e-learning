@@ -19,6 +19,8 @@ const SUMMARY = `
     FROM blog_terms t WHERE t.id=ANY(r.tag_ids)),'[]'::jsonb) AS tags`;
 const PUBLIC_SUMMARY = `${SUMMARY},COALESCE(r.reviewed_at,p.published_at) AS "updatedAt"`;
 const STUDIO_SUMMARY = `${SUMMARY},p.updated_at AS "updatedAt"`;
+const LATEST_ADMIN_EDIT = `(SELECT jsonb_build_object('editorName',e.editor_name,'editedAt',e.created_at)
+  FROM blog_admin_edits e WHERE e.post_id=p.id ORDER BY e.id DESC LIMIT 1) AS "latestAdminEdit"`;
 const JOINS =
   ' JOIN users u ON u.id=p.author_id LEFT JOIN blog_terms ct ON ct.id=r.category_id ';
 
@@ -53,7 +55,7 @@ export class BlogReadRepository {
     const page = filters.page ?? 1;
     const limit = filters.limit ?? 12;
     const select = actor
-      ? `${STUDIO_SUMMARY},${STATUS} AS status,r.revision,r.rejection_reason AS "rejectionReason",
+      ? `${STUDIO_SUMMARY},${LATEST_ADMIN_EDIT},${STATUS} AS status,r.revision,r.rejection_reason AS "rejectionReason",
       (p.published_revision_id IS NOT NULL AND p.archived_at IS NULL) AS "isPublic"`
       : PUBLIC_SUMMARY;
     const order = actor
@@ -100,9 +102,10 @@ export class BlogReadRepository {
 
   async work(actor: BlogActor, id: number) {
     const [post] = await this.db.query(
-      `SELECT ${STUDIO_SUMMARY},${STATUS} AS status,r.id::text AS "revisionId",r.revision,r.version,r.content,
+      `SELECT ${STUDIO_SUMMARY},${LATEST_ADMIN_EDIT},${STATUS} AS status,r.id::text AS "revisionId",r.revision,r.version,r.content,
         r.seo_title AS "seoTitle",r.seo_description AS "seoDescription",r.category_id::text AS "categoryId",
         r.tag_ids AS "tagIds",r.course_ids AS "courseIds",r.rejection_reason AS "rejectionReason",
+        ($2 AND u.role=${Role.INSTRUCTOR}) AS "requiresEditReason",
         (r.editor_role=1 OR r.status='PENDING_REVIEW') AS "canPublish",
         (p.published_revision_id IS NOT NULL AND p.archived_at IS NULL) AS "isPublic"
        FROM blog_posts p JOIN blog_revisions r ON r.id=p.working_revision_id ${JOINS}
@@ -110,11 +113,18 @@ export class BlogReadRepository {
       [id, actor.role === Role.ADMIN, actor.id],
     );
     if (!post) throw new NotFoundException('Không tìm thấy bài viết.');
-    const [revisions, relatedCourses] = await Promise.all([
+    const [revisions, adminEdits, relatedCourses] = await Promise.all([
       this.db.query(
         `SELECT id::text,revision,status,title,rejection_reason AS "rejectionReason",submitted_at AS "submittedAt",
         reviewed_at AS "reviewedAt",updated_at AS "updatedAt"
        FROM blog_revisions WHERE post_id=$1 ORDER BY revision DESC`,
+        [id],
+      ),
+      this.db.query(
+        `SELECT e.id::text,e.editor_id::text AS "editorId",e.editor_name AS "editorName",e.reason,
+        e.changed_fields AS "changedFields",e.created_at AS "editedAt",e.revision_version AS version,r.revision
+       FROM blog_admin_edits e JOIN blog_revisions r ON r.id=e.revision_id
+       WHERE e.post_id=$1 ORDER BY e.id DESC`,
         [id],
       ),
       this.courses(undefined, post.courseIds),
@@ -122,6 +132,7 @@ export class BlogReadRepository {
     return {
       ...post,
       revisions,
+      adminEdits,
       relatedCourses,
     };
   }

@@ -8,6 +8,7 @@ import {
 } from './application/blog.handlers';
 import { BlogWriteRepository } from './infrastructure/blog-write.repository';
 import { BlogReadRepository } from './infrastructure/blog-read.repository';
+import { BlogStatsRepository } from './infrastructure/blog-stats.repository';
 import {
   BlogAdminController,
   BlogStudioController,
@@ -27,6 +28,7 @@ import { BlogMediaService } from './presentation/blog-media.service';
     BlogQueryHandler,
     BlogWriteRepository,
     BlogReadRepository,
+    BlogStatsRepository,
     BlogMediaService,
   ],
 })

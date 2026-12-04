@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpenText,
   Bell,
+  ChartNoAxesColumn,
   CirclePlus,
   FileCheck,
   Newspaper,
@@ -29,6 +30,7 @@ const statusOptions = [
   ...Object.entries(statusLabels).map(([value, label]) => ({ value, label })),
 ];
 
+const BlogStudioStats = lazy(() => import("./studio-stats"));
 
 export function BlogStudio({
   api,
@@ -46,8 +48,9 @@ export function BlogStudio({
   const status = params.get("status") ?? "";
   const search = params.get("q") ?? "";
   const page = Math.max(1, Number(params.get("page")) || 1);
-  const openPosts = tab !== "terms" && tab !== "inbox";
+  const openPosts = tab !== "terms" && tab !== "stats" && tab !== "inbox";
   const reviewing = admin && openPosts && status === "PENDING_REVIEW";
+  const statsScope = admin ? "admin" : userId;
   const [keyword, setKeyword] = useState(search);
 
   const listing = useQuery({
@@ -146,6 +149,13 @@ export function BlogStudio({
             count: unread,
           },
         ]),
+    {
+      label: "Thống kê",
+      icon: ChartNoAxesColumn,
+      active: tab === "stats",
+      tab: "stats",
+      status: "",
+    },
   ];
 
   return (
@@ -283,6 +293,11 @@ export function BlogStudio({
         ) : (
           <BlogTaxonomy api={api} terms={terms.data} />
         ))}
+      {tab === "stats" && statsScope != null && (
+        <Suspense fallback={<BlogSkeleton />}>
+          <BlogStudioStats key={statsScope} api={api} scope={statsScope} />
+        </Suspense>
+      )}
       {tab === "inbox" &&
         !admin &&
         (inbox.isPending ? (

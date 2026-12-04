@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Eye, History, Pencil, Star } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker, useNavigate, useParams } from "react-router";
@@ -7,6 +7,7 @@ import { BlogArticleContent } from "./article-content";
 import { BlogEditor } from "./editor";
 import { BlogDeleteDialog } from "./studio-delete-dialog";
 import { BlogPostSettings } from "./studio-post-settings";
+import { AdminEditHistory, AdminEditReasonDialog } from "./studio-admin-edit";
 import { BlogSkeleton, BlogState, BlogStatus } from "./ui";
 import { useBlogAutosave } from "./use-autosave";
 import {
@@ -15,6 +16,7 @@ import {
   isDeletableBlogDraft,
   safeWebUrl,
   type Action,
+  type AdminEdit,
   type BlogApi,
   type PostContent,
   type Term,
@@ -41,9 +43,23 @@ function BlogWorkEditor({
   const [preview, setPreview] = useState(false);
   const [reason, setReason] = useState("");
   const [rejecting, setRejecting] = useState(false);
+  const [askingEditReason, setAskingEditReason] = useState(false);
+  const [adminEdits, setAdminEdits] = useState(post.adminEdits ?? []);
   const deleted = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const requiresEditReason = admin && post.requiresEditReason;
+  const recordAdminEdit = useCallback(
+    (edit: AdminEdit) => {
+      setAdminEdits((items) => [edit, ...items]);
+      void cache.invalidateQueries({ queryKey: ["blog", "studio"] });
+      void cache.invalidateQueries({
+        queryKey: ["blog", "work", post.id],
+        refetchType: "none",
+      });
+    },
+    [cache, post.id],
+  );
   const initial: PostContent = {
     title: post.title,
     excerpt: post.excerpt,
@@ -62,10 +78,16 @@ function BlogWorkEditor({
     saveState,
     error: saveError,
     hasSaved,
-  } = useBlogAutosave(api, post, initial);
+  } = useBlogAutosave(api, post, initial, {
+    manual: requiresEditReason,
+    onAdminEdit: recordAdminEdit,
+  });
   const blocker = useBlocker(() => saveState !== "saved" && !deleted.current);
-  const editable = post.status === "DRAFT" || post.status === "REJECTED";
-  const actionDisabled = busy;
+  const editable =
+    post.status === "DRAFT" ||
+    post.status === "REJECTED" ||
+    (requiresEditReason && post.status === "PENDING_REVIEW");
+  const actionDisabled = busy || (requiresEditReason && saveState !== "saved");
   const hasTitle = document.title.trim().length > 0;
   const cover = safeWebUrl(document.coverUrl);
 
@@ -92,8 +114,22 @@ function BlogWorkEditor({
     }
   }
 
+  async function saveAdminEdit(editReason: string) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await flush(editReason);
+      setAskingEditReason(false);
+    } catch (error) {
+      setError(blogError(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   useEffect(() => {
-    if (blocker.state !== "blocked") return;
+    if (blocker.state !== "blocked" || requiresEditReason) return;
     let active = true;
     void flush()
       .then(() => {
@@ -103,7 +139,7 @@ function BlogWorkEditor({
     return () => {
       active = false;
     };
-  }, [blocker, flush]);
+  }, [blocker, flush, requiresEditReason]);
 
   return (
     <section className="blog-studio mx-auto grid min-w-0 max-w-7xl gap-5 p-4 sm:p-7">
@@ -120,6 +156,14 @@ function BlogWorkEditor({
           <span className="text-sm text-muted-foreground">
             Phiên bản {post.revision}
           </span>
+          {requiresEditReason && (
+            <span className="text-sm text-muted-foreground">
+              Tác giả{" "}
+              <strong className="font-semibold text-foreground">
+                {post.author.name}
+              </strong>
+            </span>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {editable && (
@@ -132,7 +176,7 @@ function BlogWorkEditor({
               )}
               {
                 {
-                  saved: "Đã lưu nháp",
+                  saved: requiresEditReason ? "Đã lưu" : "Đã lưu nháp",
                   dirty: "Chưa lưu",
                   saving: "Đang lưu…",
                   error: "Lưu thất bại",
@@ -166,9 +210,15 @@ function BlogWorkEditor({
                 disabled={busy || saveState === "saved"}
                 type="button"
                 onClick={() => {
+                  if (requiresEditReason) {
+                    setError("");
+                    setAskingEditReason(true);
+                  } else {
+                    void flush().catch(() => undefined);
+                  }
                 }}
               >
-                Lưu nháp
+                {requiresEditReason ? "Lưu chỉnh sửa" : "Lưu nháp"}
               </Button>
               {!admin && (
                 <Button
@@ -220,7 +270,19 @@ function BlogWorkEditor({
           )}
         </div>
       </header>
-      {(error || saveError) && (
+      {askingEditReason && (
+        <AdminEditReasonDialog
+          author={post.author.name}
+          saving={busy}
+          error={error}
+          onClose={() => {
+            setAskingEditReason(false);
+            setError("");
+          }}
+          onSave={(editReason) => void saveAdminEdit(editReason)}
+        />
+      )}
+      {!askingEditReason && (error || saveError) && (
         <p
           role="alert"
           className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
@@ -229,11 +291,12 @@ function BlogWorkEditor({
         </p>
       )}
       {blocker.state === "blocked" &&
-        saveState === "error" && (
+        (requiresEditReason || saveState === "error") && (
           <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
             <span>
-
-              Bản nháp chưa lưu được.
+              {requiresEditReason
+                ? "Bản sửa có thay đổi chưa lưu."
+                : "Bản nháp chưa lưu được."}
             </span>
             <Button variant="outline" size="sm" onClick={() => blocker.reset()}>
               Ở lại
@@ -357,6 +420,7 @@ function BlogWorkEditor({
           )}
         </main>
         <aside className="grid gap-4">
+          <AdminEditHistory edits={adminEdits} />
           {editable && (
             <fieldset disabled={busy} className="min-w-0">
               <BlogPostSettings
