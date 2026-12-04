@@ -134,7 +134,7 @@ export default function LessonCommentDetailPage() {
         <span className="text-muted-foreground">{root.lessonTitle}</span>
         {/* Nhảy sang bài gốc đang được hỏi — tab mới để giữ thread */}
         <a
-          href={`/lessons/${root.lessonId}/edit`}
+          href={`/lessons/${root.lessonId}/edit?courseId=${root.courseId}`}
           target="_blank"
           rel="noopener noreferrer"
           className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-bold text-primary transition-colors hover:bg-primary hover:text-primary-foreground"

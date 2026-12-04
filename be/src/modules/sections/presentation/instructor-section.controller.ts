@@ -19,6 +19,8 @@ import { UpdateSectionDto } from '@/modules/sections/presentation/dto/update-sec
 import { CreateSectionCommand } from '@/modules/sections/application/command/create-section.command';
 import { UpdateSectionCommand } from '@/modules/sections/application/command/update-section.command';
 import { DeleteSectionCommand } from '@/modules/sections/application/command/delete-section.command';
+import { ReorderLessonsCommand } from '@/modules/lessons/application/command/reorder-lessons.command';
+import { ReorderLessonsDto } from '@/modules/lessons/presentation/dto/reorder-lessons.dto';
 
 @UseGuards(JwtAuthGuard, CourseOwnershipGuard)
 @RequireCourseOwnership('course')
@@ -52,5 +54,17 @@ export class InstructorSectionController {
   @RequireCourseOwnership('section')
   delete(@Param('id', ParseIntPipe) id: number) {
     return this.commandBus.execute(new DeleteSectionCommand(id));
+  }
+
+  @Patch(':id/lessons/order')
+  @RequireCourseOwnership('section')
+  reorderLessons(
+    @Param('courseId', ParseIntPipe) courseId: number,
+    @Param('id', ParseIntPipe) sectionId: number,
+    @Body() dto: ReorderLessonsDto,
+  ) {
+    return this.commandBus.execute(
+      new ReorderLessonsCommand(courseId, sectionId, dto.lessonIds),
+    );
   }
 }

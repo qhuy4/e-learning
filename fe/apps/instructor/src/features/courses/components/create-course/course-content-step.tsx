@@ -10,13 +10,15 @@ import { getErrorMessage } from "@/shared/utils/error";
 import { Button } from "@fe/components/ui/button";
 import { Input } from "@fe/components/ui/input";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { SortableLessonList } from "../sortable-lesson-list";
 
 interface CourseContentStepProps {
   data: Course;
   updateData: (data: Partial<Course>) => void;
+  canReorder: boolean;
 }
 
-export function CourseContentStep({ data, updateData }: CourseContentStepProps) {
+export function CourseContentStep({ data, updateData, canReorder }: CourseContentStepProps) {
   const courseId = data.id ? Number(data.id) : undefined;
   const sections = data.sections ?? [];
 
@@ -28,7 +30,7 @@ export function CourseContentStep({ data, updateData }: CourseContentStepProps) 
           Quản lý các chương và bài học trong khóa học.
         </p>
       </div>
-      <SectionList courseId={courseId} sections={sections} updateData={updateData} />
+      <SectionList courseId={courseId} sections={sections} updateData={updateData} canReorder={canReorder} />
     </div>
   );
 }
@@ -37,10 +39,12 @@ function SectionList({
   courseId,
   sections,
   updateData,
+  canReorder,
 }: {
   courseId?: number;
   sections: Section[];
   updateData: (data: Partial<Course>) => void;
+  canReorder: boolean;
 }) {
   const [newTitle, setNewTitle] = useState("");
   const { mutateAsync: createSection, isPending } = useCreateSection();
@@ -91,7 +95,7 @@ function SectionList({
           </div>
         ) : (
           sections.map((section, index) => (
-            <SectionItem key={section.id} section={section} index={index} courseId={courseId} sections={sections} updateData={updateData} />
+            <SectionItem key={section.id} section={section} index={index} courseId={courseId} sections={sections} updateData={updateData} canReorder={canReorder} />
           ))
         )}
       </div>
@@ -105,12 +109,14 @@ function SectionItem({
   courseId,
   sections,
   updateData,
+  canReorder,
 }: {
   section: Section;
   index: number;
   courseId?: number;
   sections: Section[];
   updateData: (data: Partial<Course>) => void;
+  canReorder: boolean;
 }) {
   const navigate = useNavigate();
   const [isExpanded, setIsExpanded] = useState(true);
@@ -182,9 +188,16 @@ function SectionItem({
         {isExpanded && (
           <div className="p-4 space-y-3">
             {lessons.length > 0 ? (
-              <div className="space-y-2">
-                {lessons.map((lesson, li) => (
+              <SortableLessonList
+                className="space-y-2"
+                courseId={courseId}
+                sectionId={String(section.id)}
+                lessons={lessons}
+                editable={canReorder && Boolean(isPersisted)}
+                onReordered={updateSectionLessons}
+                renderLesson={(lesson, li, handle) => (
                   <div key={lesson.id} className="flex items-center gap-3 p-3 border border-border rounded-lg bg-card hover:border-emerald-200 dark:hover:border-emerald-800 hover:shadow-sm transition-all">
+                    {handle}
                     <div className="flex items-center justify-center w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400">
                       <Video className="h-4 w-4" />
                     </div>
@@ -198,8 +211,8 @@ function SectionItem({
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
-                ))}
-              </div>
+                )}
+              />
             ) : (
               <div className="text-sm text-muted-foreground text-center py-6 border-2 border-dashed border-border rounded-lg">
                 Chương này chưa có bài học nào.

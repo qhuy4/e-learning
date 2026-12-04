@@ -1,4 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
@@ -7,6 +11,7 @@ import { LessonOrmEntity } from '@/modules/lessons/infrastructure/entity/lesson.
 import { Lesson } from '@/modules/lessons/domain/entity/lesson.entity';
 import { ILessonRepository } from '@/modules/lessons/domain/repository/lesson.repository';
 import { LessonMapper } from '@/modules/lessons/infrastructure/mapper/lesson.mapper';
+import { CourseStatus } from '@/modules/courses/domain/enum/course-status.enum';
 
 @Injectable()
 export class LessonRepository implements ILessonRepository {
@@ -71,8 +76,36 @@ export class LessonRepository implements ILessonRepository {
     return LessonMapper.toDomain(entity);
   }
 
-  async create(lesson: Lesson): Promise<Lesson> {
-    const entity = this.repository.create({
+  async create(lesson: Lesson, appendToSection = false): Promise<Lesson> {
+    if (!appendToSection) {
+      return this.insertLesson(this.repository, lesson, lesson.position);
+    }
+
+    return this.repository.manager.transaction(async (manager) => {
+      const [section] = await manager.query(
+        'SELECT id FROM sections WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
+        [lesson.sectionId],
+      );
+      if (!section) throw new NotFoundException('Không tìm thấy chương.');
+
+      const [{ position }] = await manager.query(
+        'SELECT COALESCE(MAX(position), 0) + 1 AS position FROM lessons WHERE section_id = $1 AND deleted_at IS NULL',
+        [lesson.sectionId],
+      );
+      return this.insertLesson(
+        manager.getRepository(LessonOrmEntity),
+        lesson,
+        Number(position),
+      );
+    });
+  }
+
+  private async insertLesson(
+    repository: Repository<LessonOrmEntity>,
+    lesson: Lesson,
+    position: number,
+  ): Promise<Lesson> {
+    const entity = repository.create({
       sectionId: lesson.sectionId.toString(),
       title: lesson.title,
       slug: lesson.slug,
@@ -82,18 +115,18 @@ export class LessonRepository implements ILessonRepository {
       thumbnail: lesson.thumbnail,
       duration: lesson.duration,
       content: lesson.content,
-      position: lesson.position,
+      position,
       publishedAt: lesson.publishedAt,
       status: lesson.status,
       isPreview: lesson.isPreview,
     });
 
-    const saved = await this.repository.save(entity);
+    const saved = await repository.save(entity);
 
     // lessons.id do DB tự sinh (BIGSERIAL nextval) — entity dùng @PrimaryColumn
     // (không phải @PrimaryGeneratedColumn) nên TypeORM không populate id sau
     // INSERT → đọc lại bản ghi để trả về id thật (tránh id=NaN → null trong JSON)
-    const persisted = await this.repository.findOne({
+    const persisted = await repository.findOne({
       where: { slug: saved.slug, sectionId: saved.sectionId },
     });
 
@@ -142,5 +175,59 @@ export class LessonRepository implements ILessonRepository {
     });
 
     return entities.map((entity) => LessonMapper.toDomain(entity));
+  }
+
+  async reorder(
+    courseId: number,
+    sectionId: number,
+    lessonIds: string[],
+  ): Promise<void> {
+    await this.repository.manager.transaction(async (manager) => {
+      const [course] = await manager.query(
+        `SELECT c.status FROM courses c
+         JOIN sections s ON s.course_id = c.id
+         WHERE c.id = $1 AND s.id = $2
+           AND c.deleted_at IS NULL AND s.deleted_at IS NULL
+         FOR UPDATE OF c, s`,
+        [courseId, sectionId],
+      );
+      if (!course)
+        throw new NotFoundException(
+          'Không tìm thấy chương trong khóa học này.',
+        );
+      if (
+        [CourseStatus.PENDING_REVIEW, CourseStatus.ARCHIVED].includes(
+          course.status,
+        )
+      ) {
+        throw new ConflictException(
+          'Không thể đổi thứ tự bài học khi khóa học đang chờ duyệt hoặc đã lưu trữ.',
+        );
+      }
+
+      const lessons: { id: string }[] = await manager.query(
+        'SELECT id FROM lessons WHERE section_id = $1 AND deleted_at IS NULL FOR UPDATE',
+        [sectionId],
+      );
+      const ids = new Set(lessonIds);
+      if (
+        ids.size !== lessonIds.length ||
+        lessons.length !== ids.size ||
+        lessons.some(({ id }) => !ids.has(String(id)))
+      ) {
+        throw new ConflictException(
+          'Danh sách bài học đã thay đổi. Vui lòng tải lại chương và thử lại.',
+        );
+      }
+
+      await manager.query(
+        `UPDATE lessons l
+         SET position = ordered.position::int, updated_at = CURRENT_TIMESTAMP
+         FROM unnest($2::bigint[]) WITH ORDINALITY AS ordered(id, position)
+         WHERE l.section_id = $1 AND l.id = ordered.id
+           AND l.deleted_at IS NULL AND l.position IS DISTINCT FROM ordered.position`,
+        [sectionId, lessonIds],
+      );
+    });
   }
 }

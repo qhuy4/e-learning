@@ -12,7 +12,6 @@ import {
   FileQuestion,
   Radio,
   Edit,
-  GripVertical,
 } from "lucide-react";
 import {
   useGetCourseDetail,
@@ -28,12 +27,7 @@ import { Input } from "@fe/components/ui/input";
 import { Badge } from "@fe/components/ui/badge";
 import { Card, CardContent } from "@fe/components/ui/card";
 import { Skeleton } from "@fe/components/ui/skeleton";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@fe/components/ui/dropdown-menu";
+import { SortableLessonList } from "@/features/courses/components/sortable-lesson-list";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LessonQuizList } from "./lesson-quiz-list";
 import { LessonDictationList } from "./lesson-dictation-list";
@@ -313,7 +307,6 @@ function SectionItem({
           className="flex items-center gap-3 px-4 py-3 bg-muted/30 cursor-pointer select-none"
           onClick={() => setExpanded(!expanded)}
         >
-          {editable && <GripVertical className="h-4 w-4 text-muted-foreground/50 shrink-0" />}
           <button
             type="button"
             className="p-0.5 shrink-0"
@@ -389,8 +382,13 @@ function SectionItem({
         {expanded && (
           <CardContent className="p-0">
             {lessons.length > 0 ? (
-              <div className="divide-y">
-                {lessons.map((lesson, li) => {
+              <SortableLessonList
+                className="divide-y"
+                courseId={courseId}
+                sectionId={String(section.id)}
+                editable={editable}
+                lessons={lessons}
+                renderLesson={(lesson, li, handle) => {
                   const Icon = LESSON_TYPE_ICONS[lesson.type] ?? FileText;
                   return (
                     <div key={lesson.id} className="flex flex-col">
@@ -398,6 +396,7 @@ function SectionItem({
                         className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/20 transition-colors cursor-pointer select-none"
                         onClick={() => toggleLesson(lesson.id)}
                       >
+                        {handle}
                         <button
                           type="button"
                           className="p-0.5 shrink-0"
@@ -425,32 +424,18 @@ function SectionItem({
                         )}
                         {editable && (
                           <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger
-                                render={
-                                  <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  title="Thêm Bài Tập"
-                                  className="h-7 w-7 text-muted-foreground hover:text-primary"
-                                  >
-                                    <FileQuestion className="h-3.5 w-3.5" />
-                                  </Button>
-                                }
-                              />
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem 
-                                  onClick={() => navigate(`/quizzes/create?lessonId=${lesson.id}&courseId=${courseId}`)}
-                                >
-                                  Tạo Quiz (Trắc nghiệm)
-                                </DropdownMenuItem>
-                                <DropdownMenuItem 
-                                  onClick={() => navigate(`/dictations/create?lessonId=${lesson.id}&courseId=${courseId}`)}
-                                >
-                                  Tạo Nghe chép chính tả
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              aria-label="Tạo quiz"
+                              title="Tạo quiz"
+                              className="h-7 px-2 text-muted-foreground hover:text-primary"
+                              onClick={() => navigate(`/quizzes/create?lessonId=${lesson.id}&courseId=${courseId}`)}
+                            >
+                              <FileQuestion className="size-3.5" aria-hidden />
+                              <span className="hidden sm:inline">Tạo quiz</span>
+                            </Button>
                             <Button
                               variant="ghost"
                               size="icon"
@@ -480,8 +465,8 @@ function SectionItem({
                       )}
                     </div>
                   );
-                })}
-              </div>
+                }}
+              />
             ) : (
               <div className="px-4 py-8 text-center text-sm text-muted-foreground">
                 {editable ? (

@@ -38,6 +38,7 @@ import { cn } from "@fe/lib/utils";
 
 // Sentinel "all" — Select của base-ui không nhận value rỗng.
 const ALL = "all";
+const FILTER_MENU_CLASS = "w-[min(28rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] p-1.5 [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-track]:bg-transparent";
 
 // getCourses chưa có type trả về → khai báo rõ phần trang này cần dùng
 type CourseOption = { id: string | number; title: string };
@@ -216,7 +217,7 @@ export default function LessonCommentsPage() {
           </TabsList>
         </Tabs>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap md:ml-auto">
+        <div className="grid w-full min-w-0 gap-2 sm:grid-cols-2 md:ml-auto md:w-auto md:max-w-full">
           <Select
             value={courseId || ALL}
             onValueChange={(v) =>
@@ -226,16 +227,22 @@ export default function LessonCommentsPage() {
               })
             }
           >
-            <SelectTrigger className="h-9 w-full sm:w-[230px]">
-              {coursesLoading
+            <SelectTrigger
+              aria-label="Lọc theo khóa học"
+              title={selectedCourseLabel ?? "Tất cả khóa học"}
+              className="h-10 w-full min-w-0 gap-3 border-border bg-background px-3 text-left shadow-sm hover:bg-muted/40 sm:w-[250px]"
+            >
+              <span className="min-w-0 flex-1 truncate">
+                {coursesLoading
                 ? "Đang tải khóa học..."
                 : (selectedCourseLabel ?? "Tất cả khóa học")}
+              </span>
             </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Tất cả khóa học</SelectItem>
+            <SelectContent align="start" alignItemWithTrigger={false} className={FILTER_MENU_CLASS}>
+              <SelectItem value={ALL} className="min-h-10 rounded-md px-3 py-2">Tất cả khóa học</SelectItem>
               {courseList.map((c) => (
-                <SelectItem key={c.id} value={String(c.id)}>
-                  {c.title}
+                <SelectItem key={c.id} value={String(c.id)} className="min-h-10 items-start rounded-md py-2 pl-3 pr-9 [&>div:first-child]:min-w-0 [&>div:first-child]:shrink [&>div:first-child]:whitespace-normal [&>div:first-child]:break-words">
+                  <span className="min-w-0 leading-5">{c.title}</span>
                 </SelectItem>
               ))}
             </SelectContent>
@@ -248,16 +255,22 @@ export default function LessonCommentsPage() {
             }
             disabled={!courseId}
           >
-            <SelectTrigger className="h-9 w-full sm:w-[230px]">
-              {!courseId
+            <SelectTrigger
+              aria-label="Lọc theo bài học"
+              title={!courseId ? "Chọn khóa trước" : (selectedLessonLabel ?? "Tất cả bài học")}
+              className="h-10 w-full min-w-0 gap-3 border-border bg-background px-3 text-left shadow-sm hover:bg-muted/40 sm:w-[230px]"
+            >
+              <span className="min-w-0 flex-1 truncate">
+                {!courseId
                 ? "Chọn khóa trước"
                 : (selectedLessonLabel ?? "Tất cả bài học")}
+              </span>
             </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Tất cả bài học</SelectItem>
+            <SelectContent align="start" alignItemWithTrigger={false} className={FILTER_MENU_CLASS}>
+              <SelectItem value={ALL} className="min-h-10 rounded-md px-3 py-2">Tất cả bài học</SelectItem>
               {lessonOptions.map((l) => (
-                <SelectItem key={l.id} value={String(l.id)}>
-                  {l.title}
+                <SelectItem key={l.id} value={String(l.id)} className="min-h-10 items-start rounded-md py-2 pl-3 pr-9 [&>div:first-child]:min-w-0 [&>div:first-child]:shrink [&>div:first-child]:whitespace-normal [&>div:first-child]:break-words">
+                  <span className="min-w-0 leading-5">{l.title}</span>
                 </SelectItem>
               ))}
             </SelectContent>
@@ -334,7 +347,7 @@ export default function LessonCommentsPage() {
                       <span className="text-border">›</span>
                       {/* Link sang bài gốc đang hỏi — stopPropagation để không mở nhầm trang chi tiết */}
                       <a
-                        href={`/lessons/${item.lessonId}/edit`}
+                        href={`/lessons/${item.lessonId}/edit?courseId=${item.courseId}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         title="Mở bài học trong tab mới"

@@ -32,7 +32,7 @@ const MAX_THUMBNAIL_SIZE = 5 * 1024 * 1024; // 5MB
 
 @UseGuards(JwtAuthGuard, CourseOwnershipGuard)
 @RequireCourseOwnership('section')
-@Controller('instructor/sections/:sectionId/lessons')
+@Controller(['instructor/sections/:sectionId/lessons', 'instructor/lessons'])
 export class InstructorLessonController {
   constructor(
     private readonly commandBus: CommandBus,

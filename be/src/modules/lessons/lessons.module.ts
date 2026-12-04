@@ -11,6 +11,7 @@ import { LESSON_REPOSITORY } from '@/modules/lessons/domain/repository/lesson.re
 import { CreateLessonHandler } from '@/modules/lessons/application/command-handler/create-lesson.command.handler';
 import { UpdateLessonHandler } from '@/modules/lessons/application/command-handler/update-lesson.command.handler';
 import { DeleteLessonHandler } from '@/modules/lessons/application/command-handler/delete-lesson.command.handler';
+import { ReorderLessonsHandler } from '@/modules/lessons/application/command-handler/reorder-lessons.handler';
 
 import { LessonController } from '@/modules/lessons/presentation/lesson.controller';
 import { InstructorLessonController } from '@/modules/lessons/presentation/instructor-lesson.controller';
@@ -36,6 +37,7 @@ const CommandHandlers = [
   CreateLessonHandler,
   UpdateLessonHandler,
   DeleteLessonHandler,
+  ReorderLessonsHandler,
 ];
 
 const QueryHandlers = [
