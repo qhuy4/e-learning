@@ -151,6 +151,7 @@ export class CoursesController {
         query.maxPrice,
         query.minRating,
         query.sort,
+        query.skill,
       ),
     );
   }
