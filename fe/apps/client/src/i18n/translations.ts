@@ -1,6 +1,7 @@
 export const en = {
     // Navigation
     "nav.courses": "Courses",
+    "nav.articles": "Articles",
     "nav.exams": "Exams",
     "nav.instructors": "Instructors",
     "nav.becomeInstructor": "Become an Instructor",
@@ -32,7 +33,7 @@ export const en = {
     "footer.company": "Company",
     "footer.about": "About us",
     "footer.careers": "Careers",
-    "footer.news": "News",
+    "footer.articles": "Articles",
     "footer.partners": "Partners",
     "footer.rights": "All rights reserved.",
 
@@ -168,19 +169,25 @@ export const en = {
     "match.results.hintManual": "Pick skills, then hit Find instructors.",
 
     // Skill Match — hero
-    "match.hero.eyebrow": "Personalized learning profile",
-    "match.hero.title": "Understand your skills.",
-    "match.hero.titleAccent": "Find the right instructor.",
-    "match.hero.step1Label": "Input",
-    "match.hero.step1Value": "Your English sample",
-    "match.hero.step2Label": "Analysis",
-    "match.hero.step2Value": "Vocabulary and grammar",
+    "match.hero.eyebrow": "Personalized skill matching",
+    "match.hero.title": "Skill matching",
+    "match.hero.with": "with",
+    "match.hero.start": "Start assessment",
+    "match.hero.how": "How it works",
+    "match.hero.assessment": "Skills assessment",
+    "match.hero.roadmap": "Learning roadmap",
+    "match.hero.instructors": "Instructor matching",
+    "match.hero.illustration": "Example of an English skills assessment with a CEFR level and learning roadmap.",
+    "match.hero.step1Label": "Self-assessment",
+    "match.hero.step1Value": "Choose your current English level",
+    "match.hero.step2Label": "Skills practice",
+    "match.hero.step2Value": "Complete the assessment activities",
     "match.hero.step3Label": "Learning profile",
-    "match.hero.step3Value": "Skills to prioritize",
-    "match.hero.step4Label": "Instructor",
-    "match.hero.step4Value": "Personalized suggestions",
+    "match.hero.step3Value": "See which skills to prioritize",
+    "match.hero.step4Label": "Recommendations",
+    "match.hero.step4Value": "Explore a roadmap, courses and instructors",
     "match.hero.subtitle":
-        "Discover your real English level with multi-model AI and get matched precisely with instructors whose teaching methods fit your specific language barriers.",
+        "Assess your English skills and find an instructor who fits your learning goals.",
 
     // Skill Match — section 01 (intake)
     "match.s1.area": "Step 01",
@@ -551,6 +558,7 @@ export type TranslationKey = keyof typeof en;
 export const vi: Record<TranslationKey, string> = {
     // Navigation
     "nav.courses": "Khóa học",
+    "nav.articles": "Bài viết",
     "nav.exams": "Đề thi",
     "nav.instructors": "Giảng viên",
     "nav.becomeInstructor": "Trở thành giảng viên",
@@ -582,7 +590,7 @@ export const vi: Record<TranslationKey, string> = {
     "footer.company": "Công ty",
     "footer.about": "Về chúng tôi",
     "footer.careers": "Tuyển dụng",
-    "footer.news": "Tin tức",
+    "footer.articles": "Bài viết",
     "footer.partners": "Đối tác",
     "footer.rights": "Đã đăng ký bản quyền.",
 
@@ -718,19 +726,25 @@ export const vi: Record<TranslationKey, string> = {
     "match.results.hintManual": "Chọn kỹ năng và bấm Tìm giảng viên.",
 
     // Skill Match — hero
-    "match.hero.eyebrow": "Hồ sơ học tập cá nhân hóa",
-    "match.hero.title": "Hiểu rõ năng lực.",
-    "match.hero.titleAccent": "Tìm đúng giảng viên.",
-    "match.hero.step1Label": "Dữ liệu đầu vào",
-    "match.hero.step1Value": "Mẫu tiếng Anh của bạn",
-    "match.hero.step2Label": "Phân tích",
-    "match.hero.step2Value": "Từ vựng và ngữ pháp",
+    "match.hero.eyebrow": "Kết nối kỹ năng thông minh",
+    "match.hero.title": "Kết nối kỹ năng",
+    "match.hero.with": "cùng",
+    "match.hero.start": "Bắt đầu đánh giá",
+    "match.hero.how": "Cách hoạt động",
+    "match.hero.assessment": "Đánh giá năng lực",
+    "match.hero.roadmap": "Gợi ý lộ trình học",
+    "match.hero.instructors": "Tìm giảng viên phù hợp",
+    "match.hero.illustration": "Minh họa kết quả đánh giá tiếng Anh theo khung CEFR và lộ trình học.",
+    "match.hero.step1Label": "Tự đánh giá",
+    "match.hero.step1Value": "Chọn trình độ tiếng Anh hiện tại",
+    "match.hero.step2Label": "Đánh giá kỹ năng",
+    "match.hero.step2Value": "Thực hiện các bài đánh giá",
     "match.hero.step3Label": "Hồ sơ học tập",
-    "match.hero.step3Value": "Kỹ năng cần ưu tiên",
-    "match.hero.step4Label": "Giảng viên",
-    "match.hero.step4Value": "Gợi ý phù hợp với bạn",
+    "match.hero.step3Value": "Xem kỹ năng cần ưu tiên",
+    "match.hero.step4Label": "Gợi ý học tập",
+    "match.hero.step4Value": "Xem lộ trình, khóa học và giảng viên",
     "match.hero.subtitle":
-        "Đánh giá năng lực tiếng Anh và tìm giảng viên phù hợp với mục tiêu học của bạn.",
+        "Đánh giá năng lực tiếng Anh và tìm giảng viên phù hợp với mục tiêu học tập của bạn.",
 
     // Skill Match — section 01 (intake)
     "match.s1.area": "Bước 01",

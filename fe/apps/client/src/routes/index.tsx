@@ -89,6 +89,11 @@ const router = createBrowserRouter([
             },
             { path: "blog", lazy: async () => ({ Component: (await import("@/pages/blog/blog-pages")).BlogPage }) },
             { path: "blog/:slug", lazy: async () => ({ Component: (await import("@/pages/blog/blog-pages")).BlogArticlePage }) },
+            { path: "help", lazy: async () => ({ Component: (await import("@/pages/info/site-info")).HelpPage }) },
+            { path: "terms", lazy: async () => ({ Component: (await import("@/pages/info/site-info")).TermsPage }) },
+            { path: "privacy", lazy: async () => ({ Component: (await import("@/pages/info/site-info")).PrivacyPage }) },
+            { path: "contact", lazy: async () => ({ Component: (await import("@/pages/info/site-info")).ContactPage }) },
+            { path: "about", lazy: async () => ({ Component: (await import("@/pages/info/site-info")).AboutPage }) },
             {
                 path: "courses",
                 element: <CourseCatalogPage />,
@@ -206,6 +211,7 @@ const router = createBrowserRouter([
                 path: "ielts",
                 element: <IeltsLandingPage />,
             },
+            { path: "*", lazy: async () => ({ Component: (await import("@/pages/info/NotFoundPage")).NotFoundPage }) },
         ],
     },
 
