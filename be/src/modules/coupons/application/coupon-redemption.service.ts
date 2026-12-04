@@ -1,4 +1,5 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { checkoutRepository } from '@/common/database/checkout-transaction';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 
@@ -173,7 +174,7 @@ export class CouponRedemptionService {
     }
 
     if (coupon.usageLimitPerUser > 0 && coupon.id != null) {
-      const used = await this.usageRepository.count({
+      const used = await checkoutRepository(this.usageRepository).count({
         where: {
           couponId: coupon.id.toString(),
           userId: userId.toString(),

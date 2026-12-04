@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   ParseIntPipe,
   Post,
@@ -26,10 +27,11 @@ export class StudentOrdersController {
   ) {}
 
   @Post()
-  create(@CurrentUser('id') userId: number, @Body() dto: CreateOrderDto) {
+  create(@CurrentUser('id') userId: number, @Body() dto: CreateOrderDto, @Headers('idempotency-key') key?: string) {
     return this.commandBus.execute(
       new CreateOrderCommand({
         userId,
+        idempotencyKey: key,
         couponId: dto.couponId,
         items: dto.items,
       }),

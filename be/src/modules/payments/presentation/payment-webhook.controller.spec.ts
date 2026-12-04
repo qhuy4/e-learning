@@ -1,6 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
 import { PaymentWebhookController } from './payment-webhook.controller';
-import { PaymentStatus } from '../domain/enum/payment-status.enum';
 import { PaymentGateway } from '../domain/enum/payment-gateway.enum';
 
 describe('PaymentWebhookController VNPay', () => {
@@ -16,11 +15,23 @@ describe('PaymentWebhookController VNPay', () => {
     expect(bus.execute).not.toHaveBeenCalled();
   });
 
-  it('dispatches only verified data and redirects with the persisted result', async () => {
+  it('uses the return URL for display and dispatches only verified IPN data', async () => {
     vnpay.verifyCallback.mockResolvedValue({ verified: true, orderId: 7, amount: 200, transactionId: 'tx', status: 'success', rawResponse: {} });
-    bus.execute.mockResolvedValue({ status: PaymentStatus.COMPLETED });
+    bus.execute.mockResolvedValue({ outcome: 'processed' });
     await controller.handleVnpayCallback({ query: { vnp_ResponseCode: '00' } } as never, res as never);
+    expect(bus.execute).not.toHaveBeenCalled();
+    await controller.handleVnpayIpn({ query: { vnp_ResponseCode: '00' } } as never, res as never);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ RspCode: '00' }));
     expect(bus.execute).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ orderId: 7, amount: 200, gateway: PaymentGateway.VNPAY }) }));
-    expect(res.redirect).toHaveBeenCalledWith(expect.stringContaining('orderId=7&status=success'));
+    expect(res.redirect).toHaveBeenCalledWith(expect.stringContaining('orderId=7'));
+  });
+
+  it('asks VNPay to retry after a database failure and acknowledges a settled duplicate', async () => {
+    vnpay.verifyCallback.mockResolvedValue({ verified: true, orderId: 7, amount: 200, transactionId: 'tx', status: 'success' });
+    bus.execute.mockRejectedValueOnce(new Error('database unavailable')).mockResolvedValueOnce({ outcome: 'duplicate' });
+    const req = { query: {} } as never;
+    await controller.handleVnpayIpn(req, res as never);
+    await controller.handleVnpayIpn(req, res as never);
+    expect(res.json.mock.calls.map(([reply]) => reply.RspCode)).toEqual(['99', '02']);
   });
 });

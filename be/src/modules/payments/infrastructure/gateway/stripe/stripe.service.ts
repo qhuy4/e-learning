@@ -57,7 +57,7 @@ export class StripeService implements PaymentGatewayService {
       metadata: {
         orderId: input.orderId.toString(),
       },
-    });
+    }, input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : undefined);
 
     return {
       paymentUrl: session.url!,
@@ -119,19 +119,22 @@ export class StripeService implements PaymentGatewayService {
       });
     }
 
-    if (event.type === 'checkout.session.completed') {
+    if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
       const session = event.data.object;
-
-      return Promise.resolve({
-        transactionId: session.id,
-        orderId: Number(session.metadata?.orderId ?? 0),
-        amount: (session.amount_total ?? 0) / (session.currency?.toUpperCase() === 'VND' ? 1 : 100),
-        status: 'success',
-        rawResponse: event,
-      });
+      if (session.payment_status === 'paid') {
+        return Promise.resolve({
+          verified: true,
+          transactionId: session.id,
+          orderId: Number(session.metadata?.orderId ?? 0),
+          amount: (session.amount_total ?? 0) / (session.currency?.toUpperCase() === 'VND' ? 1 : 100),
+          status: 'success',
+          rawResponse: event,
+        });
+      }
     }
 
     return Promise.resolve({
+      verified: true,
       transactionId: '',
       orderId: 0,
       amount: 0,

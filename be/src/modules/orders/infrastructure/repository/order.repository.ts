@@ -1,3 +1,4 @@
+import { checkoutRepository } from '@/common/database/checkout-transaction';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
@@ -11,8 +12,12 @@ import { Order } from '@/modules/orders/domain/entity/order.entity';
 export class OrderRepository implements IOrderRepository {
   constructor(
     @InjectRepository(OrderOrmEntity)
-    private readonly repository: Repository<OrderOrmEntity>,
+    private readonly baseRepository: Repository<OrderOrmEntity>,
   ) {}
+
+  private get repository(): Repository<OrderOrmEntity> {
+    return checkoutRepository(this.baseRepository);
+  }
 
   async findAll(options: {
     page: number;

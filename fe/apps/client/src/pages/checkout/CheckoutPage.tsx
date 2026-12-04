@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Loader2, Lock, ArrowLeft, Star, Users } from "lucide-react";
@@ -23,7 +23,8 @@ const levelLabels: Record<number, string> = {
 export const CheckoutPage = () => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const requestKeys = useRef(new Map<string, string>());
   const [gateway, setGateway] = useState("VNPAY");
   const [appliedCoupon, setAppliedCoupon] =
     useState<CouponValidationResult | null>(null);
@@ -55,6 +56,20 @@ export const CheckoutPage = () => {
   const orderMutation = useMutation({
     mutationFn: async () => {
       if (!course) throw new Error("Không có khóa học để thanh toán");
+      const requestKey = (scope: string) => {
+        const storageKey = `piemind:checkout:${user?.id}:${scope}`;
+        const local = requestKeys.current.get(storageKey);
+        if (local) return local;
+        let key: string = crypto.randomUUID();
+        try {
+          key = sessionStorage.getItem(storageKey) ?? key;
+          sessionStorage.setItem(storageKey, key);
+        } catch {
+          // Keep the same key for retries within this page.
+        }
+        requestKeys.current.set(storageKey, key);
+        return key;
+      };
 
       // Ghi nhớ khóa học đang thanh toán cho trang kết quả (chỉ dùng để hiển thị CTA)
       try {
@@ -66,14 +81,15 @@ export const CheckoutPage = () => {
         // sessionStorage bị chặn — trang kết quả tự ẩn nút liên quan
       }
 
+      const couponId = !isFree && appliedCoupon ? appliedCoupon.id : undefined;
       const order = await checkoutService.createOrder({
-        couponId: !isFree && appliedCoupon ? appliedCoupon.id : undefined,
+        couponId,
         items: [
           {
             courseId: Number(course.id),
           },
         ],
-      });
+      }, requestKey(`order:${course.id}:${couponId ?? "none"}`));
 
       const orderTotal = Number(order.total);
       if (!Number.isFinite(orderTotal) || orderTotal < 0) {
@@ -81,11 +97,19 @@ export const CheckoutPage = () => {
       }
       if (orderTotal === 0) return { orderId: Number(order.id) };
 
+      const paymentScope = `payment:${order.id}:${gateway}`;
       const payment = await checkoutService.createPayment({
         orderId: Number(order.id),
         gateway,
         description: `Thanh toan khoa hoc: ${course.title}`,
-      });
+      }, requestKey(paymentScope));
+
+      if (payment.status === 4 || payment.status === 5) {
+        const storageKey = `piemind:checkout:${user?.id}:${paymentScope}`;
+        requestKeys.current.delete(storageKey);
+        try { sessionStorage.removeItem(storageKey); } catch { /* in-memory key already cleared */ }
+        throw new Error("Giao dịch trước chưa thành công. Vui lòng bấm thanh toán lại.");
+      }
 
       return payment;
     },
@@ -93,7 +117,7 @@ export const CheckoutPage = () => {
       if (payment.paymentUrl) {
         window.location.href = payment.paymentUrl;
       } else {
-        navigate(`/payment/result?orderId=${payment.orderId}&status=success`);
+        navigate(`/payment/result?orderId=${payment.orderId}`);
       }
     },
   });

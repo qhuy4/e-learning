@@ -43,13 +43,15 @@ export const PaymentResultPage = () => {
     enabled: !isBooking && !!displayOrderId,
     queryFn: async () => {
       const { data } = await api.get(`/orders/my/${displayOrderId}`);
-      return data.data as { status: number; total: number };
+      return data.data as { status: number; paymentStatus?: number; total: number };
     },
-    refetchInterval: (query) => Number(query.state.data?.status) === 1 ? 3000 : false,
+    refetchInterval: (query) => query.state.data?.status === 1 &&
+      ![4, 5].includes(query.state.data.paymentStatus ?? 0) ? 3000 : false,
   });
   const isSuccess = isBooking ? status === "success" : Number(orderQuery.data?.status) === 3;
-  const isPending = !isBooking && !isSuccess && status !== "failed" && (orderQuery.isLoading || Number(orderQuery.data?.status) === 1 || !displayOrderId);
-  const isUnverified = !isBooking && !isSuccess && !isPending && status !== "failed";
+  const paymentFailed = [4, 5].includes(orderQuery.data?.paymentStatus ?? 0) || status === "failed";
+  const isPending = !isBooking && !isSuccess && !paymentFailed && (orderQuery.isLoading || Number(orderQuery.data?.status) === 1 || !displayOrderId);
+  const isUnverified = !isBooking && !isSuccess && !isPending && !paymentFailed;
 
   // Khóa học đang thanh toán (CheckoutPage ghi lại khi tạo đơn — chỉ dùng cho hiển thị)
   let lastCheckout: LastCheckout | null = null;

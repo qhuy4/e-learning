@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { CheckoutTransaction } from '@/common/database/checkout-transaction';
+import { VnpayReconciliationService } from './application/vnpay-reconciliation.service';
 import { CqrsModule } from '@nestjs/cqrs';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
@@ -54,6 +56,8 @@ const QueryHandlers = [
   ],
   controllers: [PaymentsController, PaymentWebhookController, AdminPaymentsController],
   providers: [
+    CheckoutTransaction,
+    VnpayReconciliationService,
     PaymentRepository,
     {
       provide: PAYMENT_REPOSITORY,
@@ -68,6 +72,6 @@ const QueryHandlers = [
     ...CommandHandlers,
     ...QueryHandlers,
   ],
-  exports: [PAYMENT_REPOSITORY, PAYMENT_GATEWAY_SERVICE, VnpayService],
+  exports: [PAYMENT_REPOSITORY, PAYMENT_GATEWAY_SERVICE, VnpayService, StripeService, CheckoutTransaction],
 })
 export class PaymentsModule {}

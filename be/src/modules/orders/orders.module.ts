@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CheckoutTransaction } from '@/common/database/checkout-transaction';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CqrsModule } from '@nestjs/cqrs';
 
@@ -33,6 +34,7 @@ const CommandHandlers = [UpdateOrderStatusHandler, CreateOrderHandler];
   ],
   controllers: [AdminOrdersController, StudentOrdersController],
   providers: [
+    CheckoutTransaction,
     OrderRepository,
     {
       provide: ORDER_REPOSITORY,

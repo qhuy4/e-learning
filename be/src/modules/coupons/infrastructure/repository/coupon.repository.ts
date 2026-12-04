@@ -1,3 +1,4 @@
+import { checkoutRepository } from '@/common/database/checkout-transaction';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
@@ -11,10 +12,14 @@ import { CouponScope } from '@/modules/coupons/domain/enum/coupon-scope.enum';
 export class CouponRepository implements ICouponRepository {
   constructor(
     @InjectRepository(CouponOrmEntity)
-    private readonly repository: Repository<CouponOrmEntity>,
+    private readonly baseRepository: Repository<CouponOrmEntity>,
     @InjectRepository(CouponCourseOrmEntity)
     private readonly couponCourseRepository: Repository<CouponCourseOrmEntity>,
   ) {}
+
+  private get repository(): Repository<CouponOrmEntity> {
+    return checkoutRepository(this.baseRepository);
+  }
 
   async findAll(options: {
     page: number;

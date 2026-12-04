@@ -7,6 +7,9 @@ export interface CreatePaymentInput {
   description?: string;
   /** Overrides the default gateway callback URL for a different payment flow. */
   returnUrl?: string;
+  reference?: string;
+  createdAt?: Date;
+  idempotencyKey?: string;
 }
 
 export interface CreatePaymentOutput {
@@ -33,6 +36,8 @@ export interface VerifyCallbackInput {
 export interface VerifyCallbackOutput {
   /** Whether the gateway signature and merchant identity were authenticated. */
   verified?: boolean;
+  paymentId?: number;
+  bookingPaymentId?: number;
   transactionId: string;
   orderId: number;
   amount: number;

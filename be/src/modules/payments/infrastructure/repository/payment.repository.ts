@@ -1,3 +1,4 @@
+import { checkoutRepository } from '@/common/database/checkout-transaction';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, Repository } from 'typeorm';
@@ -14,8 +15,12 @@ import { PaymentMapper } from '@/modules/payments/infrastructure/mapper/payment.
 export class PaymentRepository implements IPaymentRepository {
   constructor(
     @InjectRepository(PaymentOrmEntity)
-    private readonly repository: Repository<PaymentOrmEntity>,
+    private readonly baseRepository: Repository<PaymentOrmEntity>,
   ) {}
+
+  private get repository(): Repository<PaymentOrmEntity> {
+    return checkoutRepository(this.baseRepository);
+  }
 
   async findById(id: number): Promise<Payment | null> {
     const entity = await this.repository.findOne({ where: { id } });
