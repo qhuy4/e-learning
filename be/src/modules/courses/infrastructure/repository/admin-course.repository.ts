@@ -3,6 +3,17 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
 import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
 import { UserOrmEntity } from '@/modules/users/infrastructure/entity/user.orm.entity';
+import { CourseStatus } from '@/modules/courses/domain/enum/course-status.enum';
+
+const sortableColumns = new Map([
+  ['title', 'course.title'],
+  ['status', 'course.status'],
+  ['level', 'course.level'],
+  ['price', 'course.price'],
+  ['createdAt', 'course.createdAt'],
+  ['updatedAt', 'course.updatedAt'],
+  ['submittedAt', 'course.submittedAt'],
+]);
 
 export interface FindAdminCoursesOptions {
   page: number;
@@ -54,18 +65,15 @@ export class AdminCourseRepository {
       query.andWhere('course.instructorId = :instructorId', { instructorId });
     }
 
-    const sortableColumns: Record<string, string> = {
-      title: 'course.title',
-      status: 'course.status',
-      createdAt: 'course.created_at',
-      updatedAt: 'course.updated_at',
-    };
-
-    const sortKey = sortBy && sortableColumns[sortBy] ? sortableColumns[sortBy] : 'course.created_at';
+    const defaultSort = Number(status) === CourseStatus.PENDING_REVIEW
+      ? 'course.submittedAt'
+      : 'course.createdAt';
+    const sortKey = sortableColumns.get(sortBy ?? '') ?? defaultSort;
     const sortDirection: 'ASC' | 'DESC' = sortOrder?.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
 
     query
-      .orderBy(sortKey, sortDirection)
+      .orderBy(sortKey, sortDirection, 'NULLS LAST')
+      .addOrderBy('course.id', sortDirection)
       .skip((page - 1) * limit)
       .take(limit);
 

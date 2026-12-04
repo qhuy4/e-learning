@@ -8,19 +8,23 @@ export interface Category {
   children?: Category[];
 }
 
+export type CourseListParams = {
+  page?: number;
+  limit?: number;
+  level?: number;
+  keyword?: string;
+  status?: number;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
+};
+
 export const courseService = {
   async getCategories() {
     const response = await api.get("/categories");
     return response.data;
   },
 
-  async getCourses(params: {
-    page?: number;
-    limit?: number;
-    level?: number;
-    keyword?: string;
-    status?: number;
-  }) {
+  async getCourses(params: CourseListParams) {
     const response = await instructorApi.get("/courses", { params });
     return response.data;
   },
@@ -77,14 +81,18 @@ export const courseService = {
   },
 
   async updateLesson(id: number, data: FormData) {
-    const response = await instructorApi.patch(`/sections/0/lessons/${id}`, data, {
+    const response = await instructorApi.patch(`/lessons/${id}`, data, {
       headers: { "Content-Type": "multipart/form-data" },
     });
     return response.data;
   },
 
+  async reorderLessons(courseId: number, sectionId: string, lessonIds: string[]) {
+    await instructorApi.patch(`/courses/${courseId}/sections/${sectionId}/lessons/order`, { lessonIds });
+  },
+
   async deleteLesson(id: number) {
-    const response = await instructorApi.delete(`/sections/0/lessons/${id}`);
+    const response = await instructorApi.delete(`/lessons/${id}`);
     return response.data;
   },
 

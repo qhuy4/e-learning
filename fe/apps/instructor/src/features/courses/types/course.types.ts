@@ -29,6 +29,10 @@ export interface Course {
   cefrLevelEnd?: string | null;
   skillCodes?: string[];
   status?: number;
+  rejectReason?: string | null;
+  createdAt?: string | null;
+  createdAtEstimated?: boolean;
+  updatedAt?: string | null;
   parentId?: number;
   benefits?: string[];
   sections?: Section[];

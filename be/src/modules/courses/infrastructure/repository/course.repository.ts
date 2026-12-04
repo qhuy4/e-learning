@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, Repository, SelectQueryBuilder } from 'typeorm';
+import { Brackets, In, IsNull, Repository, SelectQueryBuilder } from 'typeorm';
 import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
 import { Course } from '@/modules/courses/domain/entity/course.entity';
 import { CourseStatus } from '@/modules/courses/domain/enum/course-status.enum';
@@ -94,6 +94,7 @@ export class CourseRepository implements ICourseRepository {
       .andWhere('lesson.deletedAt IS NULL')
       .orderBy('section.position', 'ASC')
       .addOrderBy('lesson.position', 'ASC')
+      .addOrderBy('lesson.id', 'ASC')
       .getOne();
 
     if (entity?.instructorUser) {
@@ -147,6 +148,7 @@ export class CourseRepository implements ICourseRepository {
       .andWhere('course.deletedAt IS NULL')
       .orderBy('section.position', 'ASC')
       .addOrderBy('lesson.position', 'ASC')
+      .addOrderBy('lesson.id', 'ASC')
       .getOne();
 
     if (entity?.instructorUser) {
@@ -178,6 +180,7 @@ export class CourseRepository implements ICourseRepository {
       .andWhere('course.deletedAt IS NULL')
       .orderBy('section.position', 'ASC')
       .addOrderBy('lesson.position', 'ASC')
+      .addOrderBy('lesson.id', 'ASC')
       .getOne();
   }
 
@@ -215,6 +218,8 @@ export class CourseRepository implements ICourseRepository {
       rejectReason: course.rejectReason,
       parentId: course.parentId?.toString(),
       version: course.version,
+      createdAt: course.createdAt,
+      updatedAt: course.updatedAt ?? course.createdAt,
     });
 
     const saved = await this.repository.save(entity);
@@ -234,11 +239,12 @@ export class CourseRepository implements ICourseRepository {
         cefrLevelStart: course.cefrLevelStart,
         cefrLevelEnd: course.cefrLevelEnd,
         skillCodes: course.skillCodes,
-      benefits: course.benefits,
+        benefits: course.benefits,
         price: course.price.toString(),
         status: course.status,
         reviewedBy: course.reviewedBy?.toString() ?? null,
         reviewedAt: course.reviewedAt,
+        submittedAt: course.submittedAt,
         publishedAt: course.publishedAt,
         rejectReason: course.rejectReason,
         parentId: course.parentId?.toString() ?? null,
@@ -263,8 +269,14 @@ export class CourseRepository implements ICourseRepository {
     }
   }
 
-  async delete(id: number): Promise<void> {
-    await this.repository.softDelete(id);
+  async deleteUnpublishedDraft(id: number): Promise<boolean> {
+    const result = await this.repository.softDelete({
+      id: String(id),
+      status: In([CourseStatus.DRAFT, CourseStatus.REJECTED]),
+      publishedAt: IsNull(),
+      deletedAt: IsNull(),
+    });
+    return result.affected === 1;
   }
 
   private createPublishedQuery(): SelectQueryBuilder<CourseOrmEntity> {
@@ -292,9 +304,9 @@ export class CourseRepository implements ICourseRepository {
 
   async findCoursesByInstructorId(
     instructorId: number,
-    options: FindCoursesOptions & { status?: number },
+    options: FindCoursesOptions & { status?: number; sortBy?: string; sortOrder?: 'asc' | 'desc' },
   ) {
-    const { page, limit, level, keyword, status } = options;
+    const { page, limit, level, keyword, status, sortBy, sortOrder } = options;
 
     const query = this.repository
       .createQueryBuilder('course')
@@ -322,8 +334,13 @@ export class CourseRepository implements ICourseRepository {
       );
     }
 
+    const sortColumn =
+      sortBy === 'updatedAt' ? 'course.updatedAt' :
+      sortBy === 'title' ? 'course.title' : 'course.createdAt';
+    const direction = sortOrder === 'asc' ? 'ASC' : 'DESC';
     query
-      .orderBy('course.createdAt', 'DESC')
+      .orderBy(sortColumn, direction, 'NULLS LAST')
+      .addOrderBy('course.id', direction)
       .skip((page - 1) * limit)
       .take(limit);
 

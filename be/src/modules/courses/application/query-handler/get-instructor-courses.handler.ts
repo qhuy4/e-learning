@@ -32,13 +32,13 @@ export class GetInstructorCoursesHandler
           level: query.level,
           keyword: query.keyword,
           status: query.status,
+          sortBy: query.sortBy,
+          sortOrder: query.sortOrder,
         },
       );
 
     const data = await Promise.all(
-      courses.map((entity) =>
-        CourseResponseDto.fromEntity(entity, this.storage),
-      ),
+      courses.map((entity) => CourseResponseDto.fromEntity(entity, this.storage)),
     );
 
     return {

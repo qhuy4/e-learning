@@ -76,7 +76,7 @@ function formatDate(date: Date | string | null) {
     })
 }
 
-export function createCourseColumns() {
+export function createCourseColumns(showSubmissionDate = false) {
     return columnHelper.columns([
         columnHelper.accessor("title", {
             header: (info) => <SortHeader label="Tiêu đề" columnId="title" info={info}/>,
@@ -113,8 +113,22 @@ export function createCourseColumns() {
             cell: (info) => (
                 <span className="text-sm text-muted-foreground">
                     {formatDate(info.getValue() as Date)}
+                    {info.row.original.createdAtEstimated && <span className="ml-2 text-xs">Ước tính</span>}
                 </span>
             ),
         }),
+        ...(showSubmissionDate ? [
+            columnHelper.accessor("submittedAt", {
+                header: (info) => <SortHeader label="Gửi duyệt lúc" columnId="submittedAt" info={info}/>,
+                cell: (info) => {
+                    const date = info.getValue() as string | null;
+                    return date ? (
+                        <time dateTime={date} className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">
+                            {new Date(date).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}
+                        </time>
+                    ) : "—";
+                },
+            }),
+        ] : []),
     ])
 }

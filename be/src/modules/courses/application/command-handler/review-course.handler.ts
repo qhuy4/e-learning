@@ -12,6 +12,7 @@ import { ErrorCode } from '@/common/enum/error-code.enum';
 import { ReviewCourseCommand } from '@/modules/courses/application/command/review-course.command';
 import { AdminCourseRepository } from '@/modules/courses/infrastructure/repository/admin-course.repository';
 import { CourseRepository } from '@/modules/courses/infrastructure/repository/course.repository';
+import { requireCourseRejectionReason } from '../course-review-reason';
 
 @CommandHandler(ReviewCourseCommand)
 export class ReviewCourseHandler implements ICommandHandler<ReviewCourseCommand> {
@@ -25,7 +26,8 @@ export class ReviewCourseHandler implements ICommandHandler<ReviewCourseCommand>
   ) {}
 
   async execute(command: ReviewCourseCommand) {
-    const { id, status, rejectReason } = command.data;
+    const { id, rejectReason } = command.data;
+    const status = Number(command.data.status);
     const course = await this.adminCourseRepository.findById(id);
     if (!course) {
       throw new AppException(ErrorCode.COURSE_NOT_FOUND, HttpStatus.NOT_FOUND);
@@ -50,6 +52,9 @@ export class ReviewCourseHandler implements ICommandHandler<ReviewCourseCommand>
         await this.courseRepository.archiveAncestorChain(domainCourse.parentId ?? null);
       }
     }
-    return this.adminCourseRepository.review(id, status, rejectReason);
+    const reason = status === CourseStatus.REJECTED
+      ? requireCourseRejectionReason(rejectReason)
+      : undefined;
+    return this.adminCourseRepository.review(id, status, reason);
   }
 }

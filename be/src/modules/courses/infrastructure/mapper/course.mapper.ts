@@ -22,11 +22,13 @@ export class CourseMapper {
       status: entity.status,
       reviewedBy: entity.reviewedBy ? Number(entity.reviewedBy) : null,
       reviewedAt: entity.reviewedAt,
+      submittedAt: entity.submittedAt,
       publishedAt: entity.publishedAt,
       rejectReason: entity.rejectReason,
       parentId: entity.parentId ? Number(entity.parentId) : null,
       version: entity.version,
       createdAt: entity.createdAt,
+      createdAtEstimated: entity.createdAtEstimated,
       updatedAt: entity.updatedAt,
       deletedAt: entity.deletedAt,
 
