@@ -22,6 +22,7 @@ import { GetCoursesDto } from '@/modules/courses/presentation/dto/get-courses.dt
 import { GetCoursesQuery } from '@/modules/courses/application/query/get-courses.query';
 import { GetCatalogCoursesDto } from '@/modules/courses/presentation/dto/get-catalog-courses.dto';
 import { GetCatalogCoursesQuery } from '@/modules/courses/application/query/get-catalog-courses.query';
+import { GetHomeLearningHighlightsQuery } from '@/modules/courses/application/query/get-home-learning-highlights.query';
 import { CatalogCourseDto } from '@/modules/courses/presentation/dto/catalog-course.dto';
 
 import { GetCourseBySlugQuery } from '@/modules/courses/application/query/get-course-by-slug.query';
@@ -163,6 +164,11 @@ export class CoursesController {
     @CurrentUser() user: User,
   ): Promise<{ token: string }> {
     return this.commandBus.execute(new CreatePreviewTokenCommand(user, id));
+  }
+
+  @Get('home-highlights')
+  getHomeHighlights() {
+    return this.queryBus.execute(new GetHomeLearningHighlightsQuery());
   }
 
   @Get('slug/:slug/related')
