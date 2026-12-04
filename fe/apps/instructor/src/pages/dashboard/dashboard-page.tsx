@@ -21,7 +21,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
-import { useGetProfile } from "@/features/profile/hook/use-profile";
+import { useAuth } from "@/features/auth/hook/useAuth";
 import { useGetCourses } from "@/features/courses/hook/use-courses";
 import { useStudents } from "@/features/students/hook/use-students";
 import { useTeachingProfile } from "@/features/teaching-profile/hooks/use-teaching-profile";
@@ -78,7 +78,7 @@ function formatCurrency(amount: number) {
 
 export default function DashboardPage() {
   const navigate = useNavigate();
-  const { data: profileData } = useGetProfile();
+  const { user } = useAuth();
   const { data: teachingProfile } = useTeachingProfile();
   const [period, setPeriod] = useState("30d");
   const [selectedMonth, setSelectedMonth] = useState(() => {
@@ -124,7 +124,6 @@ export default function DashboardPage() {
     limit: 8,
   });
 
-  const profile = profileData?.data;
   const allCourseList = (allCourses?.data ?? []) as any[];
   const enrollments = (recentEnrollments?.data ?? []) as any[];
 
@@ -136,7 +135,7 @@ export default function DashboardPage() {
     return counts;
   }, [allCourseList]);
 
-  const firstName = profile?.profile?.firstName || profile?.name?.split(" ")[0] || "Giáo viên";
+  const displayName = user?.name?.trim() || "Giáo viên";
   const chartColor = useThemeColor("--chart-1");
 
   const stats = [
@@ -165,7 +164,7 @@ export default function DashboardPage() {
           label="Pi mascot"
         />
         <div>
-          <h1 className="text-2xl font-bold">Xin chào, {firstName}!</h1>
+          <h1 className="text-2xl font-bold">Xin chào, {displayName}!</h1>
           <p className="text-muted-foreground mt-1">
             Tổng quan về hoạt động giảng dạy của bạn.
           </p>

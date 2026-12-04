@@ -6,32 +6,16 @@ import {Bell, Moon, Sun} from "lucide-react";
 import {useLocation, useNavigate} from "react-router";
 import {useUnreadCount} from "@/features/notifications/hooks/use-notifications";
 
+import { navigation } from "@/config/navigation";
+
+const navTitles = Object.fromEntries([...navigation.main.flatMap(group => group.items), ...navigation.secondary].map(item => [item.url, item.title]));
+
 const PAGE_TITLES: Record<string, string> = {
-  "/": "Dashboard",
-  "/courses": "Khóa học",
   "/courses/create": "Tạo khóa học",
-  "/students": "Học viên",
   "/students/create": "Tạo học viên",
-  "/instructors": "Giảng viên",
-  "/instructors/applications": "Đơn đăng ký giảng viên",
-  "/earnings": "Doanh thu",
-  "/payments": "Thanh toán",
-  "/payout-requests": "Yêu cầu rút tiền",
-  "/questions": "Hỏi đáp",
-  "/reviews": "Đánh giá",
-  "/review-reports": "Báo cáo đánh giá",
-  "/orders": "Đơn hàng",
-  "/coupons": "Mã giảm giá",
   "/coupons/create": "Tạo mã giảm giá",
-  "/categories": "Danh mục",
   "/categories/create": "Tạo danh mục",
-  "/enrollments": "Ghi danh",
-  "/users": "Users",
   "/settings": "Cài đặt",
-  "/achievements": "Thành tựu",
-  "/instructor-certificates": "Chứng chỉ giảng viên",
-  "/notifications": "Thông báo",
-  "/bookings": "Đặt lịch",
 };
 
 export function SiteHeader() {
@@ -43,11 +27,13 @@ export function SiteHeader() {
 
   const getPageTitle = () => {
     // Check exact match first
-    if (PAGE_TITLES[location.pathname]) return PAGE_TITLES[location.pathname];
+    const pageTitle = navTitles[location.pathname] ?? PAGE_TITLES[location.pathname];
+    if (pageTitle) return pageTitle;
     // Check dynamic routes
     if (location.pathname.startsWith("/courses/") && location.pathname.includes("/lessons/"))
       return "Bài học";
     if (location.pathname.startsWith("/courses/")) return "Chỉnh sửa khóa học";
+    if (location.pathname.startsWith("/blog/")) return "Chỉnh sửa bài viết";
     if (location.pathname.startsWith("/lessons/")) return "Chỉnh sửa bài học";
     if (location.pathname.startsWith("/students/")) {
       if (location.pathname.endsWith("/edit")) return "Chỉnh sửa học viên";

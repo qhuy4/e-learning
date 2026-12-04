@@ -5,8 +5,3 @@ export type NavItem = {
     url: string
     icon?: LucideIcon
 }
-
-export type NavGroup = {
-    label?: string
-    items: NavItem[]
-}
