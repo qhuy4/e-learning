@@ -13,7 +13,6 @@ import { VnpayService } from '@/modules/payments/infrastructure/gateway/vnpay/vn
 import { StripeService } from '@/modules/payments/infrastructure/gateway/stripe/stripe.service';
 
 import { PaymentsController } from '@/modules/payments/presentation/payments.controller';
-import { PaymentWebhookController } from '@/modules/payments/presentation/payment-webhook.controller';
 import { AdminPaymentsController } from '@/modules/payments/presentation/admin-payments.controller';
 
 import { CreatePaymentHandler } from '@/modules/payments/application/command-handler/create-payment.handler';
@@ -54,7 +53,7 @@ const QueryHandlers = [
     OrdersModule,
     EnrollmentsModule,
   ],
-  controllers: [PaymentsController, PaymentWebhookController, AdminPaymentsController],
+  controllers: [PaymentsController, AdminPaymentsController],
   providers: [
     CheckoutTransaction,
     VnpayReconciliationService,

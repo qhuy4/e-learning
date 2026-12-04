@@ -16,6 +16,7 @@ import { ENROLLMENT_REPOSITORY } from '@/modules/enrollments/domain/repository/e
 import { CouponRedemptionService } from '@/modules/coupons/application/coupon-redemption.service';
 import { PaymentsController } from './payments.controller';
 import { PaymentWebhookController } from './payment-webhook.controller';
+import { BookingCheckoutService } from '@/modules/bookings/application/booking-checkout.service';
 import { ProcessPaymentHandler } from '../application/command-handler/process-payment.handler';
 import { ProcessPaymentCallbackHandler } from '../application/command-handler/process-payment-callback.handler';
 import { PAYMENT_REPOSITORY } from '../domain/repository/payment.repository';
@@ -69,6 +70,7 @@ describe('course checkout security on HTTP routes', () => {
         { provide: CouponRedemptionService, useValue: {} },
         { provide: ConfigService, useValue: config },
         { provide: StripeService, useValue: {} },
+        { provide: BookingCheckoutService, useValue: {} },
       ],
     })
       .overrideGuard(JwtAuthGuard)

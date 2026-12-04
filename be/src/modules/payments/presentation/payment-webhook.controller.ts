@@ -16,6 +16,7 @@ import { PaymentGateway } from '../domain/enum/payment-gateway.enum';
 import type { VerifyCallbackOutput } from '../domain/gateway/payment-gateway.interface';
 import { StripeService } from '../infrastructure/gateway/stripe/stripe.service';
 import { VnpayService } from '../infrastructure/gateway/vnpay/vnpay.service';
+import { BookingCheckoutService } from '@/modules/bookings/application/booking-checkout.service';
 
 const IPN_REPLIES = {
   processed: ['00', 'Confirm Success'],
@@ -33,6 +34,7 @@ export class PaymentWebhookController {
     private readonly commandBus: CommandBus,
     private readonly stripeService: StripeService,
     private readonly vnpayService: VnpayService,
+    private readonly bookingCheckout: BookingCheckoutService,
   ) {}
 
   @Get('vnpay')
@@ -51,10 +53,15 @@ export class PaymentWebhookController {
   @Get('vnpay/ipn')
   async handleVnpayIpn(@Req() req: Request, @Res() res: Response) {
     try {
-      const verification = await this.verifyVnpay(req);
+      const verification = await this.verifyVnpay(req, true);
       if (!verification?.verified)
         return res.json({ RspCode: '97', Message: 'Invalid signature' });
-      const { outcome } = await this.settle(PaymentGateway.VNPAY, verification);
+      const outcome = verification.bookingPaymentId
+        ? await this.bookingCheckout.settleVnpay(
+            verification.bookingPaymentId,
+            verification,
+          )
+        : (await this.settle(PaymentGateway.VNPAY, verification)).outcome;
       const [RspCode, Message] = IPN_REPLIES[outcome];
       if (outcome === 'conflict')
         this.logger.warn(
@@ -70,12 +77,19 @@ export class PaymentWebhookController {
     }
   }
 
-  private async verifyVnpay(req: Request) {
+  private async verifyVnpay(req: Request, acceptBooking = false) {
     if (Object.values(req.query).some((value) => typeof value !== 'string'))
       return null;
     const result = await this.vnpayService.verifyCallback({
       query: req.query as Record<string, string>,
     });
+    if (result.bookingPaymentId !== undefined) {
+      return acceptBooking &&
+        Number.isSafeInteger(result.bookingPaymentId) &&
+        result.bookingPaymentId > 0
+        ? result
+        : null;
+    }
     return Number.isSafeInteger(result.orderId) &&
       result.orderId > 0 &&
       (result.paymentId === undefined || Number.isSafeInteger(result.paymentId))

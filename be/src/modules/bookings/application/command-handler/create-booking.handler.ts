@@ -7,6 +7,11 @@ import { BookingRepository } from '@/modules/bookings/infrastructure/repository/
 import { AvailabilityRepository } from '@/modules/bookings/infrastructure/repository/availability.repository';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import {
+  CheckoutTransaction,
+  checkoutRepository,
+} from '@/common/database/checkout-transaction';
+import { lockBookingDay } from '../../infrastructure/repository/booking-slot';
 import { InstructorProfileTypeOrmEntity } from '@/modules/instructors/infrastructure/entity/instructor-profile.orm.entity';
 
 function toMin(t: string): number {
@@ -30,9 +35,23 @@ export class CreateBookingHandler implements ICommandHandler<CreateBookingComman
     private readonly availabilityRepository: AvailabilityRepository,
     @InjectRepository(InstructorProfileTypeOrmEntity)
     private readonly instructorProfiles: Repository<InstructorProfileTypeOrmEntity>,
+    private readonly checkout: CheckoutTransaction,
   ) {}
 
   async execute(command: CreateBookingCommand) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(command.bookingDate)) {
+      throw new AppException(
+        ErrorCode.VALIDATION_ERROR,
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    return this.checkout.run(async (manager) => {
+      await lockBookingDay(manager, command.instructorId, command.bookingDate);
+      return this.create(command);
+    });
+  }
+
+  private async create(command: CreateBookingCommand) {
     const { startTime, endTime } = command;
     const startMin = toMin(startTime);
     const endMin = toMin(endTime);
@@ -89,7 +108,9 @@ export class CreateBookingHandler implements ICommandHandler<CreateBookingComman
       );
     }
 
-    const instructorProfile = await this.instructorProfiles.findOne({
+    const instructorProfile = await checkoutRepository(
+      this.instructorProfiles,
+    ).findOne({
       where: { userId: command.instructorId },
     });
     const hourlyRate = Number(instructorProfile?.hourlyRate ?? 0);

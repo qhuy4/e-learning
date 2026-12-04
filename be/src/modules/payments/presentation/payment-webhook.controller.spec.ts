@@ -5,13 +5,27 @@ import { PaymentGateway } from '../domain/enum/payment-gateway.enum';
 describe('PaymentWebhookController VNPay', () => {
   const bus = { execute: jest.fn() };
   const vnpay = { verifyCallback: jest.fn() };
-  const controller = new PaymentWebhookController(bus as never, {} as never, vnpay as never);
+  const bookings = { settleVnpay: jest.fn() };
+  const controller = new PaymentWebhookController(bus as never, {} as never, vnpay as never, bookings as never);
   const res = { redirect: jest.fn(), status: jest.fn().mockReturnThis(), json: jest.fn() };
   beforeEach(() => { jest.clearAllMocks(); });
 
   it('never dispatches an unauthenticated callback', async () => {
     vnpay.verifyCallback.mockResolvedValue({ verified: false, orderId: 1, amount: 100, status: 'failed' });
     await expect(controller.handleVnpayCallback({ query: { vnp_ResponseCode: '00' } } as never, res as never)).rejects.toBeInstanceOf(BadRequestException);
+    expect(bus.execute).not.toHaveBeenCalled();
+  });
+
+  it('routes a signed booking IPN to booking settlement and acknowledges a duplicate', async () => {
+    const verification = { verified: true, bookingPaymentId: 9, orderId: 0, amount: 200,
+      transactionId: 'tx', status: 'success', rawResponse: { vnp_TxnRef: 'B9' } };
+    vnpay.verifyCallback.mockResolvedValue(verification);
+    bookings.settleVnpay.mockResolvedValueOnce('processed').mockResolvedValueOnce('duplicate');
+    const req = { query: {} } as never;
+    await controller.handleVnpayIpn(req, res as never);
+    await controller.handleVnpayIpn(req, res as never);
+    expect(bookings.settleVnpay).toHaveBeenCalledWith(9, verification);
+    expect(res.json.mock.calls.map(([reply]) => reply.RspCode)).toEqual(['00', '02']);
     expect(bus.execute).not.toHaveBeenCalled();
   });
 

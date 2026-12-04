@@ -1,3 +1,4 @@
+import { checkoutRepository } from '@/common/database/checkout-transaction';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Brackets, EntityManager } from 'typeorm';
@@ -8,8 +9,10 @@ import { BookingStatusEnum } from '@/modules/bookings/domain/enum/booking-status
 export class BookingRepository {
   constructor(
     @InjectRepository(BookingOrmEntity)
-    private readonly repo: Repository<BookingOrmEntity>,
+    private readonly baseRepo: Repository<BookingOrmEntity>,
   ) {}
+
+  private get repo() { return checkoutRepository(this.baseRepo); }
 
   async findOverlap(
     instructorId: number,
@@ -23,7 +26,7 @@ export class BookingRepository {
       .where('b.instructor_id = :instructorId', { instructorId })
       .andWhere('b.booking_date = :bookingDate', { bookingDate })
       .andWhere(
-        '(b.status = :confirmed OR (b.status = :pending AND b.created_at > NOW() - INTERVAL \'15 minutes\'))',
+        '(b.status = :confirmed OR (b.status = :pending AND (b.payment_reference IS NOT NULL OR b.created_at > NOW() - INTERVAL \'15 minutes\')))',
         {
           confirmed: BookingStatusEnum.CONFIRMED,
           pending: BookingStatusEnum.PENDING,
