@@ -45,9 +45,9 @@ export function ExamDetailPage() {
     (a) => a.status === ExamAttemptStatus.IN_PROGRESS && a.userId === user?.id
   );
 
-  /** Route is /exams/:id/take — the attempt id travels in the location state. */
+  /** Route is /practice/:id/take — the attempt id travels in the location state. */
   const openAttempt = (attempt: { id: number; startedAt: string }) => {
-    navigate(`/exams/${examId}/take`, {
+    navigate(`/practice/${examId}/take`, {
       state: { examId, attemptId: attempt.id, startedAt: attempt.startedAt },
     });
   };
@@ -115,7 +115,7 @@ export function ExamDetailPage() {
             Không tìm thấy đề thi
           </h3>
           <Link
-            to="/exams"
+            to="/practice"
             className="mt-4 inline-block font-semibold text-primary hover:underline"
           >
             Quay lại danh sách
@@ -142,7 +142,7 @@ export function ExamDetailPage() {
     <div className="min-h-screen bg-muted/40 py-12">
       <div className="mx-auto max-w-4xl px-4">
         <Link
-          to="/exams"
+          to="/practice"
           className="mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-primary"
         >
           ← Quay lại danh sách đề thi
@@ -321,7 +321,7 @@ export function ExamDetailPage() {
                           </span>
                           {isDone ? (
                             <Link
-                              to={`/exams/${examId}/review/${attempt.id}`}
+                              to={`/practice/${examId}/review/${attempt.id}`}
                               state={{ examId }}
                               className="shrink-0 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground transition-all hover:opacity-90 active:translate-y-px"
                             >

@@ -559,7 +559,7 @@ export const vi: Record<TranslationKey, string> = {
     // Navigation
     "nav.courses": "Khóa học",
     "nav.articles": "Bài viết",
-    "nav.exams": "Đề thi",
+    "nav.exams": "Luyện tập",
     "nav.instructors": "Giảng viên",
     "nav.becomeInstructor": "Trở thành giảng viên",
     "nav.skillMatch": "Kết nối kỹ năng",

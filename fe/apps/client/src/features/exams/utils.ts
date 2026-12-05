@@ -76,14 +76,14 @@ export function examTypeLabel(examTypeName: string | null | undefined): string |
  * Chọn giao diện làm bài theo LOẠI đề (examTypeName từ API):
  * - TOEIC  → module giao diện TOEIC (`/toeic?examId=…`),
  * - IELTS  → module giao diện IELTS (`/ielts?examId=…`),
- * - còn lại (GENERAL / chưa rõ) → giao diện đề chung (`/exams/:id`).
+ * - còn lại (GENERAL / chưa rõ) → giao diện đề chung (`/practice/:id`).
  * `examId` theo query để phase nối API (lấy đề thật, nộp bài) dùng sau.
  */
 export function routeForExam(exam: Pick<Exam, "id" | "examTypeName">): string {
   const name = (exam.examTypeName ?? "").trim().toUpperCase();
   if (name === "TOEIC") return `/toeic?examId=${exam.id}`;
   if (name === "IELTS") return `/ielts?examId=${exam.id}`;
-  return `/exams/${exam.id}`;
+  return `/practice/${exam.id}`;
 }
 
 /**

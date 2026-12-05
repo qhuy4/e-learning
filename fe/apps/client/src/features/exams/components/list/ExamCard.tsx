@@ -43,7 +43,7 @@ export function ExamCard({ exam }: ExamCardProps) {
   const minutes = Math.max(1, Math.round((exam.durationSeconds ?? 0) / 60));
   const category = CATEGORY_STYLE[exam.category] ?? CATEGORY_STYLE.GENERAL;
   const section = sectionLabel(exam);
-  const href = exam.href ?? `/exams/${exam.id}`;
+  const href = exam.href ?? `/practice/${exam.id}`;
   const cta = exam.href ? "Làm bài" : "Chi tiết";
 
   return (

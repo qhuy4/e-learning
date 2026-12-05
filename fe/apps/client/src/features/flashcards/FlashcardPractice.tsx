@@ -200,7 +200,7 @@ export function FlashcardPractice() {
           Đăng nhập để luyện tập 600 từ vựng TOEIC, tạo sổ từ cá nhân và ôn tập ghi nhớ ngắt quãng mỗi ngày.
         </p>
         <Link
-          to="/student/login?redirect=/exams"
+          to="/student/login?redirect=/practice"
           className="mt-6 inline-flex h-11 items-center justify-center rounded-xl bg-primary px-6 text-sm font-bold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
         >
           Đăng nhập để bắt đầu

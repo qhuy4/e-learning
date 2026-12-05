@@ -52,6 +52,34 @@ function refreshOnce(
     return flight;
 }
 
+/** Refresh sớm 30 giây trước khi access token hết hạn. */
+const REFRESH_SKEW_MS = 30_000;
+
+/**
+ * Đọc `exp` trong JWT (không cần verify) để biết token đã/sắp hết hạn chưa.
+ * Token không phải JWT hoặc payload lỗi => coi như chưa hết hạn để không
+ * ảnh hưởng luồng bình thường.
+ */
+function isTokenExpiringSoon(token: string): boolean {
+    try {
+        const payloadPart = token.split(".")[1];
+        if (!payloadPart) return false;
+
+        const base64 = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
+        const padded = base64.padEnd(
+            base64.length + ((4 - (base64.length % 4)) % 4),
+            "=",
+        );
+        const payload = JSON.parse(atob(padded)) as { exp?: number };
+
+        if (typeof payload.exp !== "number") return false;
+
+        return payload.exp * 1000 - Date.now() <= REFRESH_SKEW_MS;
+    } catch {
+        return false;
+    }
+}
+
 export const createApi = (
     getToken: () => string | null,
     setToken: (token: string) => void,
@@ -65,10 +93,20 @@ export const createApi = (
     });
 
     // Request interceptor
-    api.interceptors.request.use((config) => {
+    api.interceptors.request.use(async (config) => {
+        let token = getToken();
 
-
-        const token = getToken();
+        // Token đã/sắp hết hạn: chủ động refresh trước khi gửi để tránh 401
+        // không cần thiết (mỗi lần token hết hạn sẽ có một loạt request lỗi).
+        // Nếu refresh thất bại thì vẫn gửi token cũ; response 401 sẽ kích
+        // hoạt logout như bình thường.
+        if (token && refreshPath && isTokenExpiringSoon(token)) {
+            try {
+                token = await refreshOnce(refreshPath, setToken);
+            } catch {
+                // Giữ token cũ để response interceptor xử lý 401.
+            }
+        }
 
         if (token) {
             config.headers.Authorization = `Bearer ${token}`;

@@ -142,7 +142,7 @@ export default function DictationSentenceList({ sentences, onChange, audioSource
                   onChange={e => setTranscript(e.target.value)}
                 />
                 <Button className="shrink-0 h-auto" variant="secondary" onClick={handleAutoSplit}>
-                  <Scissors className="h-4 w-4 mr-2" /> Tac cau
+                  <Scissors className="h-4 w-4 mr-2" /> Tách câu
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">
