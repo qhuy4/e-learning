@@ -117,14 +117,14 @@ export function CourseDetailPage() {
 
     const handleApprove = () => {
         reviewMutation.mutate({id: course.id, status: CourseStatus.APPROVED}, {
-            onSuccess: () => navigate("/courses"),
+            onSuccess: () => navigate("/courses?view=approved"),
         });
     };
 
     const handleReject = () => {
         if (!rejectReason.trim()) return;
-        reviewMutation.mutate({id: course.id, status: CourseStatus.REJECTED, rejectReason}, {
-            onSuccess: () => navigate("/courses"),
+        reviewMutation.mutate({id: course.id, status: CourseStatus.REJECTED, rejectReason: rejectReason.trim()}, {
+            onSuccess: () => navigate("/courses?view=rejected"),
         });
     };
 
@@ -192,25 +192,39 @@ export function CourseDetailPage() {
                 </div>
             </div>
 
+            {status === CourseStatus.REJECTED && (
+                <section className="rounded-xl border border-destructive/25 bg-destructive/5 p-4">
+                    <h2 className="font-semibold text-destructive">Lý do từ chối khóa học</h2>
+                    <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed">
+                        {course.rejectReason?.trim() || "Chưa có lý do được ghi nhận cho lần duyệt này."}
+                    </p>
+                </section>
+            )}
+
             {showRejectInput && (
-                <div className="flex items-center gap-2">
-                    {course.rejectReason && status === CourseStatus.REJECTED && (
-                        <span className="text-sm text-muted-foreground">Lý do cũ: {course.rejectReason}</span>
-                    )}
-                    <input
+                <div className="space-y-3 rounded-xl border bg-card p-4">
+                    <label htmlFor="reject-reason" className="text-sm font-semibold">Lý do gửi cho giảng viên</label>
+                    <textarea
                         id="reject-reason"
-                        className="flex-1 rounded-md border border-input bg-background px-3 py-1.5 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        placeholder="Nhập lý do từ chối..."
+                        rows={3}
+                        maxLength={1000}
+                        className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        placeholder="Ghi rõ nội dung giảng viên cần bổ sung hoặc chỉnh sửa."
                         value={rejectReason}
                         onChange={(e) => setRejectReason(e.target.value)}
                     />
-                    <Button variant="destructive" size="sm" onClick={handleReject} disabled={reviewMutation.isPending || !rejectReason.trim()}>
-                        Gửi
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={() => {setShowRejectInput(false); setRejectReason("");}}>
-                        Hủy
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        <Button variant="destructive" size="sm" onClick={handleReject} disabled={reviewMutation.isPending || !rejectReason.trim()}>
+                            Gửi lý do từ chối
+                        </Button>
+                        <Button variant="outline" size="sm" disabled={reviewMutation.isPending} onClick={() => {setShowRejectInput(false); setRejectReason("");}}>
+                            Hủy
+                        </Button>
+                    </div>
                 </div>
+            )}
+            {reviewMutation.isError && (
+                <p role="alert" className="text-sm text-destructive">Không lưu được kết quả duyệt. Vui lòng thử lại.</p>
             )}
 
             <div className="rounded-xl border bg-card p-6 space-y-4">
@@ -266,7 +280,10 @@ export function CourseDetailPage() {
                     </div>
                     <div>
                         <p className="text-muted-foreground">Ngày tạo</p>
-                        <p className="font-medium">{formatDate(course.createdAt)}</p>
+                        <p className="font-medium">
+                            {formatDate(course.createdAt)}
+                            {course.createdAtEstimated && <span className="ml-2 text-xs text-muted-foreground">Ước tính</span>}
+                        </p>
                     </div>
                     <div>
                         <p className="text-muted-foreground">Ngày duyệt</p>

@@ -6,6 +6,10 @@ import { Moon, Sun } from "lucide-react";
 import { useLocation } from "react-router";
 import { NotificationsBell } from "@/features/notifications/components/NotificationsBell";
 
+import { navigation } from "@/config/navigation";
+
+const navTitles = Object.fromEntries([...navigation.main.flatMap(group => group.items), ...navigation.secondary].map(item => [item.url, item.title]));
+
 const PAGE_TITLES: Record<string, string> = {
   "/": "Tổng quan",
   "/courses": "Khóa học",
@@ -31,14 +35,17 @@ export function SiteHeader() {
   const location = useLocation();
 
   const getPageTitle = () => {
-    if (PAGE_TITLES[location.pathname]) return PAGE_TITLES[location.pathname];
+    const pageTitle = navTitles[location.pathname] ?? PAGE_TITLES[location.pathname];
+    if (pageTitle) return pageTitle;
     if (location.pathname.startsWith("/courses/create")) return "Tạo khóa học";
     if (location.pathname.startsWith("/courses/")) return "Chỉnh sửa khóa học";
+    if (location.pathname.startsWith("/blog/")) return "Chỉnh sửa bài viết";
     if (location.pathname.startsWith("/students/")) return "Chi tiết học viên";
     if (location.pathname.startsWith("/bookings/")) return "Chi tiết đặt lịch";
     if (location.pathname.startsWith("/certificates/create")) return "Tạo chứng chỉ";
     if (location.pathname.startsWith("/certificates/")) return "Chi tiết chứng chỉ";
     if (location.pathname.startsWith("/lessons/")) return "Chỉnh sửa bài học";
+    if (location.pathname.startsWith("/lesson-comments/")) return "Chi tiết thảo luận";
     if (location.pathname.startsWith("/qa/")) return "Chi tiết câu hỏi";
     return "Tổng quan";
   };

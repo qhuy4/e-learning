@@ -1,14 +1,14 @@
-import { api } from "@fe/lib/axios";
+import { instructorApi } from "@/shared/lib/axios";
 
 async function postFormData(url: string, formData: FormData) {
-  const response = await api.post(url, formData, {
+  const response = await instructorApi.post(url, formData, {
     headers: { "Content-Type": undefined },
   });
   return response.data;
 }
 
 async function patchFormData(url: string, formData: FormData) {
-  const response = await api.patch(url, formData, {
+  const response = await instructorApi.patch(url, formData, {
     headers: { "Content-Type": undefined },
   });
   return response.data;
@@ -35,7 +35,7 @@ export const lessonService = {
   },
 
   getLessonById: async (id: number) => {
-    const response = await api.get(`/sections/0/lessons/${id}`);
+    const response = await instructorApi.get(`/lessons/${id}`);
     return response.data;
   },
 
@@ -60,17 +60,17 @@ export const lessonService = {
     if (payload.isPreview !== undefined) {
       formData.append("isPreview", payload.isPreview === true || payload.isPreview === "true" ? "true" : "false");
     }
-    return patchFormData(`/sections/0/lessons/${id}`, formData);
+    return patchFormData(`/lessons/${id}`, formData);
   },
 
   deleteLesson: async (id: number) => {
-    const response = await api.delete(`/sections/0/lessons/${id}`);
+    const response = await instructorApi.delete(`/lessons/${id}`);
     return response.data;
   },
 
   // ─── Tài liệu đính kèm bài học (lesson_materials / R2) ────────────────────
   getMaterials: async (lessonId: number) => {
-    const response = await api.get(`/instructor/lessons/${lessonId}/materials`);
+    const response = await instructorApi.get(`/lessons/${lessonId}/materials`);
     return response.data;
   },
 
@@ -78,16 +78,16 @@ export const lessonService = {
     const formData = new FormData();
     formData.append("file", file);
     if (title) formData.append("title", title);
-    return postFormData(`/instructor/lessons/${lessonId}/materials`, formData);
+    return postFormData(`/lessons/${lessonId}/materials`, formData);
   },
 
   updateMaterial: async (id: number, payload: { title?: string; description?: string }) => {
-    const response = await api.patch(`/instructor/lessons/materials/${id}`, payload);
+    const response = await instructorApi.patch(`/lessons/materials/${id}`, payload);
     return response.data;
   },
 
   deleteMaterial: async (id: number) => {
-    const response = await api.delete(`/instructor/lessons/materials/${id}`);
+    const response = await instructorApi.delete(`/lessons/materials/${id}`);
     return response.data;
   },
 };

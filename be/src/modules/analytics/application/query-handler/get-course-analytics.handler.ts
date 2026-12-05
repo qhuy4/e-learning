@@ -1,389 +1,115 @@
-import { Injectable, ForbiddenException, HttpStatus } from '@nestjs/common';
-import { AppException } from '@/common/exception/app.exception';
-import { ErrorCode } from '@/common/enum/error-code.enum';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, MoreThanOrEqual } from 'typeorm';
+import { DataSource } from 'typeorm';
+import { GetCourseAnalyticsQuery } from '../query/get-course-analytics.query';
 
-import { GetCourseAnalyticsQuery } from '@/modules/analytics/application/query/get-course-analytics.query';
-import { CourseViewOrmEntity } from '@/modules/analytics/infrastructure/entity/course-view.orm-entity';
-import { EnrollmentOrmEntity } from '@/modules/enrollments/infrastructure/entity/enrollment.orm-entity';
-import { LessonProgressOrmEntity } from '@/modules/lesson-progress/infrastructure/entity/lesson-progress.orm-entity';
-import { ReviewOrmEntity } from '@/modules/reviews/infrastructure/entity/review.orm-entity';
-import { OrderItemOrmEntity } from '@/modules/orders/infrastructure/entity/order-item.orm-entity';
-import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
-import { SectionOrmEntity } from '@/modules/sections/infrastructure/entity/section.orm-entity';
-import { LessonOrmEntity } from '@/modules/lessons/infrastructure/entity/lesson.orm-entity';
+const DAYS: Record<string, number> = { '7d': 7, '30d': 30, '90d': 90, '6m': 180, '1y': 365 };
 
-function getDateRangeStart(range: string): Date {
-  const now = new Date();
-  switch (range) {
-    case '7d':
-      return new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    case '30d':
-      return new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-    case '90d':
-      return new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
-    case '1y':
-      return new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000);
-    default:
-      return new Date(0);
+function periodBounds(range: string, from?: string, to?: string): [string | null, string | null] {
+  if (range === 'all') return [null, null];
+  if (range === 'custom') {
+    const valid = (value?: string) => {
+      if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+      const date = new Date(`${value}T00:00:00Z`);
+      return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+    };
+    if (!valid(from) || !valid(to) || from! > to!) throw new BadRequestException('Khoảng ngày không hợp lệ');
+    return [from!, to!];
   }
+  if (!Object.hasOwn(DAYS, range)) throw new BadRequestException('Khoảng thời gian không hợp lệ');
+  const today = new Date();
+  const start = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() - DAYS[range] + 1));
+  return [start.toISOString().slice(0, 10), null];
 }
 
 @QueryHandler(GetCourseAnalyticsQuery)
-@Injectable()
 export class GetCourseAnalyticsHandler implements IQueryHandler<GetCourseAnalyticsQuery> {
-  constructor(
-    @InjectRepository(CourseViewOrmEntity)
-    private readonly courseViewRepo: Repository<CourseViewOrmEntity>,
-    @InjectRepository(EnrollmentOrmEntity)
-    private readonly enrollmentRepo: Repository<EnrollmentOrmEntity>,
-    @InjectRepository(LessonProgressOrmEntity)
-    private readonly lessonProgressRepo: Repository<LessonProgressOrmEntity>,
-    @InjectRepository(ReviewOrmEntity)
-    private readonly reviewRepo: Repository<ReviewOrmEntity>,
-    @InjectRepository(OrderItemOrmEntity)
-    private readonly orderItemRepo: Repository<OrderItemOrmEntity>,
-    @InjectRepository(CourseOrmEntity)
-    private readonly courseRepo: Repository<CourseOrmEntity>,
-    @InjectRepository(SectionOrmEntity)
-    private readonly sectionRepo: Repository<SectionOrmEntity>,
-    @InjectRepository(LessonOrmEntity)
-    private readonly lessonRepo: Repository<LessonOrmEntity>,
-  ) {}
+  constructor(private readonly dataSource: DataSource) {}
 
   async execute(query: GetCourseAnalyticsQuery) {
-    const {
-      instructorId,
-      courseId,
-      dateRange,
-      startDate: customStartDate,
-    } = query;
-
-    const course = await this.courseRepo.findOne({
-      where: { id: String(courseId) },
-    });
-    if (!course)
-      throw new AppException(ErrorCode.COURSE_NOT_FOUND, HttpStatus.NOT_FOUND);
-    if (Number(course.instructorId) !== instructorId)
-      throw new ForbiddenException('Access denied');
-
-    const startDate = customStartDate
-      ? new Date(customStartDate)
-      : getDateRangeStart(dateRange);
-
-    // ── Overview ──────────────────────────────────────────────────────────
-    const totalStudents = await this.enrollmentRepo.count({
-      where: { courseId: String(courseId), status: In([1, 2]) },
-    });
-
-    const totalViews = await this.courseViewRepo.count({
-      where:
-        dateRange === 'all'
-          ? { courseId }
-          : { courseId, viewedAt: MoreThanOrEqual(startDate) },
-    });
-
-    const completedStudents = await this.enrollmentRepo.count({
-      where: { courseId: String(courseId), status: 2 },
-    });
-
-    const completionRate =
-      totalStudents > 0
-        ? Math.round((completedStudents / totalStudents) * 1000) / 10
-        : 0;
-
-    // ── Rating ────────────────────────────────────────────────────────────
-    const ratingRows = await this.reviewRepo
-      .createQueryBuilder('r')
-      .select('AVG(r.rating)', 'avgRating')
-      .addSelect('COUNT(*)', 'totalReviews')
-      .where('r.course_id = :courseId', { courseId: String(courseId) })
-      .andWhere('r.deleted_at IS NULL')
-      .getRawOne<{ avgRating: string | null; totalReviews: string }>();
-
-    const avgRating = ratingRows?.avgRating
-      ? Math.round(Number(ratingRows.avgRating) * 10) / 10
-      : 0;
-    const totalReviews = Number(ratingRows?.totalReviews ?? 0);
-
-    const ratingDistribution = await this.reviewRepo
-      .createQueryBuilder('r')
-      .select('r.rating', 'rating')
-      .addSelect('COUNT(*)', 'count')
-      .where('r.course_id = :courseId', { courseId: String(courseId) })
-      .andWhere('r.deleted_at IS NULL')
-      .groupBy('r.rating')
-      .orderBy('r.rating', 'DESC')
-      .getRawMany<{ rating: string; count: string }>();
-
-    // ── Enrollment Trend ──────────────────────────────────────────────────
-    const enrollmentTrend = await this.enrollmentRepo
-      .createQueryBuilder('e')
-      .select("TO_CHAR(e.enrolled_at, 'YYYY-MM-DD')", 'date')
-      .addSelect('COUNT(*)', 'count')
-      .where('e.course_id = :courseId', { courseId: String(courseId) })
-      .andWhere(dateRange === 'all' ? '1=1' : 'e.enrolled_at >= :startDate', {
-        startDate,
-      })
-      .andWhere('e.enrolled_at IS NOT NULL')
-      .groupBy("TO_CHAR(e.enrolled_at, 'YYYY-MM-DD')")
-      .orderBy("TO_CHAR(e.enrolled_at, 'YYYY-MM-DD')", 'ASC')
-      .getRawMany<{ date: string; count: string }>();
-
-    // ── Views Trend ───────────────────────────────────────────────────────
-    const viewsTrend = await this.courseViewRepo
-      .createQueryBuilder('v')
-      .select("TO_CHAR(v.viewed_at, 'YYYY-MM-DD')", 'date')
-      .addSelect('COUNT(*)', 'count')
-      .where('v.course_id = :courseId', { courseId })
-      .andWhere(dateRange === 'all' ? '1=1' : 'v.viewed_at >= :startDate', {
-        startDate,
-      })
-      .groupBy("TO_CHAR(v.viewed_at, 'YYYY-MM-DD')")
-      .orderBy("TO_CHAR(v.viewed_at, 'YYYY-MM-DD')", 'ASC')
-      .getRawMany<{ date: string; count: string }>();
-
-    // ── Enrollment Growth ─────────────────────────────────────────────────
-    const periodMs =
-      dateRange === '7d'
-        ? 7 * 86400000
-        : dateRange === '90d'
-          ? 90 * 86400000
-          : dateRange === '1y'
-            ? 365 * 86400000
-            : 30 * 86400000;
-    const prevStart = new Date(startDate.getTime() - periodMs);
-
-    const currentPeriodEnrollments = await this.enrollmentRepo.count({
-      where: {
-        courseId: String(courseId),
-        enrolledAt: MoreThanOrEqual(startDate),
-      },
-    });
-    await this.enrollmentRepo.count({
-      where: {
-        courseId: String(courseId),
-        enrolledAt: MoreThanOrEqual(prevStart),
-        // We need enrolledAt < startDate, but TypeORM doesn't support range in where easily
-        // We'll filter in memory
-      },
-    });
-    // Actually count prev period properly
-    const prevPeriodCount = await this.enrollmentRepo
-      .createQueryBuilder('e')
-      .where('e.course_id = :courseId', { courseId: String(courseId) })
-      .andWhere('e.enrolled_at >= :prevStart', { prevStart })
-      .andWhere('e.enrolled_at < :startDate', { startDate })
-      .getCount();
-
-    // ── Average Progress ──────────────────────────────────────────────────
-    const avgProgressResult = await this.enrollmentRepo
-      .createQueryBuilder('e')
-      .select('AVG(e.progress)', 'avgProgress')
-      .where('e.course_id = :courseId', { courseId: String(courseId) })
-      .andWhere('e.status IN (:...statuses)', { statuses: [1, 2] })
-      .getRawOne<{ avgProgress: string | null }>();
-
-    const avgProgress = avgProgressResult?.avgProgress
-      ? Math.round(Number(avgProgressResult.avgProgress) * 10) / 10
-      : 0;
-
-    // ── Learning Time ─────────────────────────────────────────────────────
-    const learningTimeResult = await this.lessonProgressRepo
-      .createQueryBuilder('lp')
-      .select('AVG(lp.watch_seconds)', 'avgWatchSeconds')
-      .addSelect('SUM(lp.watch_seconds)', 'totalWatchSeconds')
-      .where('lp.course_id = :courseId', { courseId })
-      .getRawOne<{
-        avgWatchSeconds: string | null;
-        totalWatchSeconds: string | null;
-      }>();
-
-    const avgWatchSeconds = Number(learningTimeResult?.avgWatchSeconds ?? 0);
-    const totalWatchSeconds = Number(
-      learningTimeResult?.totalWatchSeconds ?? 0,
+    const { courseId, instructorId, dateRange } = query;
+    const [from, to] = periodBounds(dateRange, query.startDate, query.endDate);
+    const course = await this.dataSource.query(
+      'SELECT id, instructor_id FROM courses WHERE id = $1 AND deleted_at IS NULL',
+      [courseId],
     );
+    if (!course.length) throw new NotFoundException('Không tìm thấy khóa học');
+    if (Number(course[0].instructor_id) !== Number(instructorId)) throw new ForbiddenException('Bạn không có quyền xem khóa học này');
 
-    // ── Active Students (had lesson progress in period) ───────────────────
-    const activeStudents = await this.lessonProgressRepo
-      .createQueryBuilder('lp')
-      .select('COUNT(DISTINCT lp.user_id)', 'count')
-      .where('lp.course_id = :courseId', { courseId })
-      .andWhere(dateRange === 'all' ? '1=1' : 'lp.updated_at >= :startDate', {
-        startDate,
-      })
-      .getRawOne<{ count: string }>();
-
-    // ── Lesson Performance ────────────────────────────────────────────────
-    const sections = await this.sectionRepo.find({
-      where: { courseId: String(courseId), isActive: true },
-      order: { position: 'ASC' },
-    });
-
-    const sectionIds = sections.map((s) => s.id);
-    const lessons = sectionIds.length
-      ? await this.lessonRepo.find({
-          where: { sectionId: In(sectionIds) },
-          order: { position: 'ASC' },
-        })
-      : [];
-
-    const lessonIds = lessons.map((l) => l.id);
-
-    const lessonProgressStats = lessonIds.length
-      ? await this.lessonProgressRepo
-          .createQueryBuilder('lp')
-          .select('lp.lesson_id', 'lessonId')
-          .addSelect('COUNT(*)', 'totalStarted')
-          .addSelect(
-            'SUM(CASE WHEN lp.is_completed = true THEN 1 ELSE 0 END)',
-            'completed',
-          )
-          .addSelect('AVG(lp.watch_seconds)', 'avgWatchTime')
-          .where('lp.lesson_id IN (:...lessonIds)', { lessonIds })
-          .groupBy('lp.lesson_id')
-          .getRawMany<{
-            lessonId: string;
-            totalStarted: string;
-            completed: string;
-            avgWatchTime: string;
-          }>()
-      : [];
-
-    const lessonProgressMap = new Map(
-      lessonProgressStats.map(
-        (row): [number, (typeof lessonProgressStats)[number]] => [
-          Number(row.lessonId),
-          row,
-        ],
-      ),
-    );
-
-    const lessonPerformance = lessons.map((lesson) => {
-      const stat = lessonProgressMap.get(Number(lesson.id));
-      const started = Number(stat?.totalStarted ?? 0);
-      const completed = Number(stat?.completed ?? 0);
-      const avgWatchTime = Number(stat?.avgWatchTime ?? 0);
-      const completionRate =
-        started > 0 ? Math.round((completed / started) * 1000) / 10 : null;
-      const dropOffRate =
-        started > 0
-          ? Math.round(((started - completed) / started) * 1000) / 10
-          : null;
-
-      return {
-        lessonId: lesson.id,
-        title: lesson.title,
-        type: lesson.type,
-        position: lesson.position,
-        sectionId: lesson.sectionId,
-        totalStarted: started,
-        completed,
-        completionRate,
-        avgWatchTime: Math.round(avgWatchTime),
-        dropOffRate,
-      };
-    });
-
-    // ── Sections with lessons ─────────────────────────────────────────────
-    const sectionsData = sections.map((section) => ({
-      id: section.id,
-      title: section.title,
-      position: section.position,
-      lessons: lessonPerformance.filter((lp) => lp.sectionId === section.id),
-    }));
-
-    // ── Revenue ───────────────────────────────────────────────────────────
-    const revenueResult = await this.orderItemRepo
-      .createQueryBuilder('oi')
-      .innerJoin('oi.order', 'o')
-      .select('SUM(oi.final_price)', 'totalRevenue')
-      .addSelect(
-        `SUM(CASE WHEN o.created_at >= :startDate THEN oi.final_price ELSE 0 END)`,
-        'periodRevenue',
-      )
-      .where('oi.course_id = :courseId', { courseId: String(courseId) })
-      .andWhere("o.status = '1'")
-      .andWhere('o.created_at IS NOT NULL')
-      .setParameters({ startDate })
-      .getRawOne<{
-        totalRevenue: string | null;
-        periodRevenue: string | null;
-      }>();
-
-    const totalRevenue = Number(revenueResult?.totalRevenue ?? 0);
-    const periodRevenue = Number(revenueResult?.periodRevenue ?? 0);
-
-    // ── Revenue Trend ─────────────────────────────────────────────────────
-    const revenueTrend = await this.orderItemRepo
-      .createQueryBuilder('oi')
-      .innerJoin('oi.order', 'o')
-      .select("TO_CHAR(o.created_at, 'YYYY-MM-DD')", 'date')
-      .addSelect('SUM(oi.final_price)', 'revenue')
-      .where('oi.course_id = :courseId', { courseId: String(courseId) })
-      .andWhere("o.status = '1'")
-      .andWhere('o.created_at IS NOT NULL')
-      .andWhere(dateRange === 'all' ? '1=1' : 'o.created_at >= :startDate', {
-        startDate,
-      })
-      .groupBy("TO_CHAR(o.created_at, 'YYYY-MM-DD')")
-      .orderBy("TO_CHAR(o.created_at, 'YYYY-MM-DD')", 'ASC')
-      .getRawMany<{ date: string; revenue: string }>();
-
+    const args = [courseId, from, to];
+    const [enrollments, lessonRows, quizRows, ratingRows, saleRows, saleTrend, lifetimeSales] = await Promise.all([
+      this.dataSource.query(`SELECT COUNT(*)::int AS students,
+        COUNT(*) FILTER (WHERE status = 2)::int AS completed,
+        COALESCE(ROUND(AVG(progress)::numeric, 1), 0) AS progress
+        FROM enrollments WHERE course_id = $1 AND deleted_at IS NULL AND status IN (1, 2)`, [courseId]),
+      this.dataSource.query(`SELECT s.id AS "sectionId", s.title AS "sectionTitle", s.position AS "sectionPosition",
+        l.id AS "lessonId", l.title, l.type, l.position,
+        COUNT(lp.id)::int AS started, COUNT(lp.id) FILTER (WHERE lp.is_completed)::int AS completed
+        FROM sections s JOIN lessons l ON l.section_id = s.id AND l.deleted_at IS NULL
+        LEFT JOIN lesson_progress lp ON lp.lesson_id = l.id AND lp.course_id = s.course_id
+          AND EXISTS (SELECT 1 FROM enrollments e WHERE e.user_id = lp.user_id AND e.course_id = s.course_id
+            AND e.deleted_at IS NULL AND e.status IN (1, 2))
+        WHERE s.course_id = $1 AND s.deleted_at IS NULL AND s.is_active = true
+        GROUP BY s.id, l.id ORDER BY s.position, l.position, l.id`, [courseId]),
+      this.dataSource.query(`SELECT q.id, q.title, l.title AS "lessonTitle", q.passing_score AS "passingScore",
+        COUNT(a.id)::int AS attempts, ROUND(AVG(a.score)::numeric, 2) AS "averageScore",
+        COUNT(a.id) FILTER (WHERE a.score >= q.passing_score)::int AS passed
+        FROM sections s JOIN lessons l ON l.section_id = s.id AND l.deleted_at IS NULL
+        JOIN lesson_quizzes lq ON lq.lesson_id = l.id JOIN quizzes q ON q.id = lq.quiz_id
+        LEFT JOIN quiz_attempts a ON a.quiz_id = q.id AND a.status = 'SUBMITTED'
+          AND EXISTS (SELECT 1 FROM enrollments e WHERE e.user_id = a.user_id AND e.course_id = s.course_id
+            AND e.deleted_at IS NULL AND e.status IN (1, 2))
+          AND ($2::date IS NULL OR a.submitted_at >= $2::date)
+          AND ($3::date IS NULL OR a.submitted_at < $3::date + INTERVAL '1 day')
+        WHERE s.course_id = $1 AND s.deleted_at IS NULL AND s.is_active = true
+        GROUP BY q.id, l.id, s.position ORDER BY s.position, l.position, q.id`, args),
+      this.dataSource.query(`SELECT rating, COUNT(*)::int AS count FROM reviews
+        WHERE course_id = $1 AND deleted_at IS NULL GROUP BY rating ORDER BY rating DESC`, [courseId]),
+      this.dataSource.query(`SELECT COALESCE(SUM(oi.final_price), 0) AS gross,
+        COALESCE(SUM(COALESCE(split.instructor_amount, ROUND(oi.final_price * COALESCE(ip.revenue_share_pct, 70) / 100, 2))), 0) AS income,
+        COUNT(*)::int AS sales, COUNT(*) FILTER (WHERE split.id IS NULL)::int AS estimated,
+        COUNT(*) FILTER (WHERE COALESCE(o.paid_at, o.created_at) IS NULL)::int AS undated,
+        COALESCE(MAX(ip.revenue_share_pct), 70) AS "sharePct"
+        FROM order_items oi JOIN orders o ON o.id = oi.order_id
+        LEFT JOIN instructor_profiles ip ON ip.user_id = oi.instructor_id
+        LEFT JOIN LATERAL (SELECT id, instructor_amount FROM revenue_splits WHERE order_item_id = oi.id ORDER BY id DESC LIMIT 1) split ON true
+        WHERE oi.course_id = $1 AND o.status::text = '3'
+          AND ($2::date IS NULL OR COALESCE(o.paid_at, o.created_at) >= $2::date)
+          AND ($3::date IS NULL OR COALESCE(o.paid_at, o.created_at) < $3::date + INTERVAL '1 day')`, args),
+      this.dataSource.query(`SELECT TO_CHAR(COALESCE(o.paid_at, o.created_at), 'YYYY-MM-DD') AS date,
+        SUM(oi.final_price) AS revenue FROM order_items oi JOIN orders o ON o.id = oi.order_id
+        WHERE oi.course_id = $1 AND o.status::text = '3'
+          AND COALESCE(o.paid_at, o.created_at) IS NOT NULL
+          AND ($2::date IS NULL OR COALESCE(o.paid_at, o.created_at) >= $2::date)
+          AND ($3::date IS NULL OR COALESCE(o.paid_at, o.created_at) < $3::date + INTERVAL '1 day')
+        GROUP BY 1 ORDER BY 1`, args),
+      this.dataSource.query(`SELECT COALESCE(SUM(oi.final_price), 0) AS gross FROM order_items oi
+        JOIN orders o ON o.id = oi.order_id WHERE oi.course_id = $1 AND o.status::text = '3'`, [courseId]),
+    ]);
+    const student = enrollments[0];
+    const totalStudents = Number(student.students);
+    const completedStudents = Number(student.completed);
+    const sections = new Map<string, { id: string; title: string; position: number; lessons: any[] }>();
+    for (const row of lessonRows) {
+      const key = String(row.sectionId);
+      if (!sections.has(key)) sections.set(key, { id: key, title: row.sectionTitle, position: Number(row.sectionPosition), lessons: [] });
+      const started = Number(row.started), completed = Number(row.completed);
+      sections.get(key)!.lessons.push({
+        lessonId: row.lessonId, title: row.title, type: row.type, position: Number(row.position), sectionId: key,
+        totalStarted: started, completed, completionRate: started ? Math.round(completed / started * 1000) / 10 : null,
+      });
+    }
+    const totalReviews = ratingRows.reduce((sum: number, row: any) => sum + Number(row.count), 0);
+    const avgRating = totalReviews ? Math.round(ratingRows.reduce((sum: number, row: any) => sum + Number(row.rating) * Number(row.count), 0) / totalReviews * 10) / 10 : 0;
+    const sale = saleRows[0];
     return {
-      overview: {
-        totalStudents,
-        totalViews,
-        completionRate,
-        avgRating,
-        totalRevenue,
-      },
-      enrollmentTrend: enrollmentTrend.map((row) => ({
-        date: row.date,
-        count: Number(row.count),
-      })),
-      viewsTrend: viewsTrend.map((row) => ({
-        date: row.date,
-        count: Number(row.count),
-      })),
-      enrollmentGrowth: {
-        currentPeriod: currentPeriodEnrollments,
-        previousPeriod: prevPeriodCount,
-        growthRate:
-          prevPeriodCount > 0
-            ? Math.round(
-                ((currentPeriodEnrollments - prevPeriodCount) /
-                  prevPeriodCount) *
-                  1000,
-              ) / 10
-            : null,
-      },
-      engagement: {
-        activeStudents: Number(activeStudents?.count ?? 0),
-        completedStudents,
-        avgProgress,
-        avgLearningTime: Math.round(avgWatchSeconds),
-        totalLearningTime: Math.round(totalWatchSeconds),
-      },
-      sections: sectionsData,
-      rating: {
-        avgRating,
-        totalReviews,
-        distribution: ratingDistribution.map((row) => ({
-          rating: Number(row.rating),
-          count: Number(row.count),
-        })),
-      },
-      revenue: {
-        totalRevenue,
-        periodRevenue,
-        trend: revenueTrend.map((row) => ({
-          date: row.date,
-          revenue: Number(row.revenue),
-        })),
-      },
+      overview: { totalStudents, completionRate: totalStudents ? Math.round(completedStudents / totalStudents * 1000) / 10 : 0, avgRating },
+      engagement: { completedStudents, avgProgress: Number(student.progress) },
+      sections: [...sections.values()],
+      quizzes: quizRows.map((q: any) => ({ ...q, id: String(q.id), passingScore: Number(q.passingScore), attempts: Number(q.attempts), averageScore: q.averageScore === null ? null : Number(q.averageScore), passed: Number(q.passed) })),
+      rating: { avgRating, totalReviews, distribution: ratingRows.map((r: any) => ({ rating: Number(r.rating), count: Number(r.count) })) },
+      revenue: { totalRevenue: Number(lifetimeSales[0].gross), periodRevenue: Number(sale.gross), income: Number(sale.income), sales: Number(sale.sales), estimated: Number(sale.estimated), undated: Number(sale.undated), sharePct: Number(sale.sharePct), trend: saleTrend.map((r: any) => ({ date: r.date, revenue: Number(r.revenue) })) },
+      enrollmentGrowth: { growthRate: null },
     };
   }
 }

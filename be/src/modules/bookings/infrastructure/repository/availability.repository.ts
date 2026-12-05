@@ -1,3 +1,4 @@
+import { checkoutRepository } from '@/common/database/checkout-transaction';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -18,12 +19,12 @@ function normalizeTime(time: string): string {
   return time.length === 5 ? `${time}:00` : time;
 }
 
-/** A checkout holds its slot only while the VNPay link is valid (15 minutes). */
+/** A payable booking holds the slot until VNPay reaches a terminal state. */
 function blocksSlot(booking: BookingOrmEntity): boolean {
   if (booking.status === BookingStatusEnum.CONFIRMED) return true;
   return (
     booking.status === BookingStatusEnum.PENDING &&
-    booking.created_at.getTime() > Date.now() - 15 * 60 * 1000
+    (booking.payment_reference != null || booking.created_at.getTime() > Date.now() - 15 * 60 * 1000)
   );
 }
 
@@ -145,7 +146,7 @@ export class AvailabilityRepository {
           .andWhere('booking.end_time > :searchStartTime')
           .andWhere(
             `(booking.status = :confirmedStatus OR
-              (booking.status = :pendingStatus AND booking.created_at > NOW() - INTERVAL '15 minutes'))`,
+              (booking.status = :pendingStatus AND (booking.payment_reference IS NOT NULL OR booking.created_at > NOW() - INTERVAL '15 minutes')))`,
           )
           .getQuery();
         return `NOT EXISTS ${subQuery}`;
@@ -232,7 +233,7 @@ export class AvailabilityRepository {
     const nowMinutes = toMinutes(currentTimeStr);
 
     const [recurring, exceptions, bookings] = await Promise.all([
-      this.userRepository.manager.find(
+      checkoutRepository(this.userRepository).manager.find(
         InstructorAvailabilityRecurringOrmEntity,
         {
           where: {
@@ -242,13 +243,13 @@ export class AvailabilityRepository {
           },
         },
       ),
-      this.userRepository.manager.find(
+      checkoutRepository(this.userRepository).manager.find(
         InstructorAvailabilityExceptionOrmEntity,
         {
           where: { instructor_id: instructorId, specific_date: bookingDate },
         },
       ),
-      this.bookingRepository.find({
+      checkoutRepository(this.bookingRepository).find({
         where: {
           instructor_id: instructorId,
           booking_date: bookingDate,
@@ -340,7 +341,7 @@ export class AvailabilityRepository {
     const today = getVNDateTimeParts().dateStr;
 
     const [recurring, exceptions, bookings] = await Promise.all([
-      this.userRepository.manager.find(
+      checkoutRepository(this.userRepository).manager.find(
         InstructorAvailabilityRecurringOrmEntity,
         {
           where: {
@@ -350,13 +351,13 @@ export class AvailabilityRepository {
           },
         },
       ),
-      this.userRepository.manager.find(
+      checkoutRepository(this.userRepository).manager.find(
         InstructorAvailabilityExceptionOrmEntity,
         {
           where: { instructor_id: instructorId, specific_date: date },
         },
       ),
-      this.bookingRepository.find({
+      checkoutRepository(this.bookingRepository).find({
         where: { instructor_id: instructorId, booking_date: date },
       }),
     ]);

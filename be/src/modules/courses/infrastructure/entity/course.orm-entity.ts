@@ -79,6 +79,9 @@ export class CourseOrmEntity {
   @Column({ name: 'reviewed_at', type: 'timestamp', nullable: true })
   reviewedAt: Date | null;
 
+  @Column({ name: 'submitted_at', type: 'timestamp', nullable: true })
+  submittedAt: Date | null;
+
   @Column({ name: 'published_at', type: 'timestamp', nullable: true })
   publishedAt: Date | null;
 
@@ -91,10 +94,23 @@ export class CourseOrmEntity {
   @Column({ type: 'integer', default: 1 })
   version: number;
 
-  @CreateDateColumn({ name: 'created_at', type: 'timestamp', nullable: true })
+  @CreateDateColumn({
+    name: 'created_at',
+    type: 'timestamp',
+    nullable: true,
+    default: () => 'CURRENT_TIMESTAMP',
+  })
   createdAt: Date | null;
 
-  @UpdateDateColumn({ name: 'updated_at', type: 'timestamp', nullable: true })
+  @Column({ name: 'created_at_estimated', type: 'boolean', default: false })
+  createdAtEstimated: boolean;
+
+  @UpdateDateColumn({
+    name: 'updated_at',
+    type: 'timestamp',
+    nullable: true,
+    default: () => 'CURRENT_TIMESTAMP',
+  })
   updatedAt: Date | null;
 
   @DeleteDateColumn({ name: 'deleted_at', type: 'timestamp', nullable: true })

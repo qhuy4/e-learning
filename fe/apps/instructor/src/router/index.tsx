@@ -59,6 +59,8 @@ export const router = createBrowserRouter([
                 element: <App />,
                 children: [
                     { index: true, element: <DashboardPage /> },
+                    { path: "blog", lazy: async () => ({ Component: (await import("@/pages/blog/blog-pages")).BlogInstructorPage }) },
+                    { path: "blog/:id", lazy: async () => ({ Component: (await import("@/pages/blog/blog-pages")).BlogInstructorEditorPage }) },
                     { path: "courses", element: <CoursesListPage /> },
                     { path: "courses/create", element: <CreateCoursePage /> },
                     { path: "courses/:courseId/edit", element: <CreateCoursePage /> },

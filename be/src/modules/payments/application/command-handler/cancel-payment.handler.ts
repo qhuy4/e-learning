@@ -1,5 +1,7 @@
 import { CommandHandler, EventBus, ICommandHandler } from '@nestjs/cqrs';
-import { Inject, HttpStatus } from '@nestjs/common';
+import { ConflictException, Inject, HttpStatus } from '@nestjs/common';
+import { CheckoutTransaction } from '@/common/database/checkout-transaction';
+import { PaymentGateway } from '../../domain/enum/payment-gateway.enum';
 
 import { CancelPaymentCommand } from '@/modules/payments/application/command/cancel-payment.command';
 import { AppException } from '@/common/exception/app.exception';
@@ -26,17 +28,29 @@ export class CancelPaymentHandler
     @Inject(ORDER_REPOSITORY)
     private readonly orderRepository: IOrderRepository,
 
+    private readonly checkout: CheckoutTransaction,
     private readonly eventBus: EventBus,
   ) {}
 
   async execute(command: CancelPaymentCommand) {
-    const payment = await this.paymentRepository.findById(command.id);
+    return this.checkout.run(async (manager) => {
+      await manager.query('SELECT o.id FROM orders o JOIN payments p ON p.order_id=o.id WHERE p.id=$1 FOR UPDATE OF o', [command.id]);
+      return this.cancel(command.id);
+    });
+  }
+
+  private async cancel(id: number) {
+    const payment = await this.paymentRepository.findById(id);
 
     if (!payment) {
       throw new AppException(ErrorCode.PAYMENT_NOT_FOUND, HttpStatus.NOT_FOUND);
     }
 
-    if (payment.status === PaymentStatus.COMPLETED) {
+    if (payment.gateway === PaymentGateway.VNPAY &&
+      [PaymentStatus.PENDING, PaymentStatus.PROCESSING].includes(payment.status)) {
+      throw new ConflictException('Cần chờ VNPay xác nhận kết quả trước khi hủy giao dịch.');
+    }
+    if ([PaymentStatus.COMPLETED, PaymentStatus.REFUNDED].includes(payment.status)) {
       throw new AppException(ErrorCode.PAYMENT_CANNOT_CANCEL, HttpStatus.NOT_FOUND);
     }
 

@@ -6,5 +6,7 @@ export class GetInstructorCoursesQuery {
     public readonly level?: number,
     public readonly keyword?: string,
     public readonly status?: number,
+    public readonly sortBy?: string,
+    public readonly sortOrder?: 'asc' | 'desc',
   ) {}
 }

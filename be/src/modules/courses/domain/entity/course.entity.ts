@@ -24,6 +24,8 @@ export class Course {
     public createdAt: Date | null,
     public updatedAt: Date | null,
     public deletedAt: Date | null,
+    public submittedAt: Date | null,
+    public createdAtEstimated: boolean,
     public sections?: Section[] | null,
   ) {}
 
@@ -66,6 +68,8 @@ export class Course {
       new Date(),
       null,
       null,
+      null,
+      false,
       [],
     );
   }
@@ -93,6 +97,8 @@ export class Course {
     createdAt: Date | null;
     updatedAt: Date | null;
     deletedAt: Date | null;
+    submittedAt?: Date | null;
+    createdAtEstimated?: boolean;
     sections?: Section[] | null;
   }): Course {
     return new Course(
@@ -118,6 +124,8 @@ export class Course {
       params.createdAt,
       params.updatedAt,
       params.deletedAt,
+      params.submittedAt ?? null,
+      params.createdAtEstimated ?? false,
       params.sections ?? [],
     );
   }
@@ -169,6 +177,12 @@ export class Course {
     }
 
     if (params.status !== undefined) {
+      if (
+        params.status === CourseStatus.PENDING_REVIEW &&
+        this.status !== CourseStatus.PENDING_REVIEW
+      ) {
+        this.submittedAt = new Date();
+      }
       this.status = params.status;
     }
 
@@ -205,13 +219,15 @@ export class Course {
       data.status,
       null,
       null,
-      new Date(),
+      null,
       null,
       data.parentId,
       data.version,
       new Date(),
       null,
       null,
+      null,
+      false,
       [],
     );
   }

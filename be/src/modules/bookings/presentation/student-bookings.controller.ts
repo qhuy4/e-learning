@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
+  BadRequestException,
   Param,
   ParseIntPipe,
   Post,
@@ -31,12 +33,22 @@ export class StudentBookingsController {
     @CurrentUser('id') studentId: number,
     @Param('instructorId', ParseIntPipe) instructorId: number,
     @Body() dto: CreateBookingCheckoutDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
   ) {
     return this.checkoutService.createCheckout({
       studentId,
       instructorId,
       ...dto,
+      idempotencyKey,
     });
+  }
+
+  @Get(':id/payment-status')
+  getPaymentStatus(
+    @CurrentUser('id') studentId: number,
+    @Param('id', ParseIntPipe) bookingId: number,
+  ) {
+    return this.checkoutService.getPaymentStatus(studentId, bookingId);
   }
 
   @Get()
@@ -69,22 +81,17 @@ export class BookingPaymentCallbackController {
 
   @Get('vnpay')
   async handleVnpayCallback(@Req() req: Request, @Res() res: Response) {
-    const query = Object.fromEntries(
-      Object.entries(req.query).map(([key, value]) => [
-        key,
-        typeof value === 'string'
-          ? value
-          : Array.isArray(value)
-            ? value.map((v) => (typeof v === 'string' ? v : '')).join(',')
-            : '',
-      ]),
+    if (Object.values(req.query).some((value) => typeof value !== 'string')) {
+      throw new BadRequestException('Không thể xác thực kết quả thanh toán.');
+    }
+    const bookingId = await this.checkoutService.processVnpayReturn(
+      req.query as Record<string, string>,
     );
-    const result = await this.checkoutService.processVnpayCallback(query);
+    if (!bookingId)
+      throw new BadRequestException('Không thể xác thực kết quả thanh toán.');
     const params = new URLSearchParams({
-      ...query,
       type: 'booking',
-      bookingId: result.bookingId ? String(result.bookingId) : '',
-      status: result.success ? 'success' : 'failed',
+      bookingId: String(bookingId),
     });
 
     return res.redirect(

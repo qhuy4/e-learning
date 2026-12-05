@@ -34,6 +34,7 @@ import {
 } from "@/features/matching/hooks/use-matching";
 import { apiErrorMessage } from "@/features/matching/lib/api-error";
 import { WRITING_PRESETS } from "@/features/matching/presets";
+import { SkillMatchHero } from "./SkillMatchHero";
 import {
     type MatchingFromAssessmentResponse,
     type MatchingResponse,
@@ -304,29 +305,6 @@ function MatchingResults({
         </section>
     );
 }
-
-const PIPELINE_STEPS = [
-    {
-        n: 1,
-        labelKey: "match.hero.step1Label",
-        valueKey: "match.hero.step1Value",
-    },
-    {
-        n: 2,
-        labelKey: "match.hero.step2Label",
-        valueKey: "match.hero.step2Value",
-    },
-    {
-        n: 3,
-        labelKey: "match.hero.step3Label",
-        valueKey: "match.hero.step3Value",
-    },
-    {
-        n: 4,
-        labelKey: "match.hero.step4Label",
-        valueKey: "match.hero.step4Value",
-    },
-] as const;
 
 const WIZARD_STEPS = [
     { n: 1, key: "match.wizard.step1" },
@@ -607,54 +585,15 @@ export default function SkillMatchPage() {
         ).length ?? 0;
 
     return (
-        <div className="min-h-screen bg-m3-surface">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 flex flex-col gap-8">
-                {/* 00 HERO */}
-                <header className="flex flex-col items-center text-center max-w-4xl mx-auto gap-4">
-                    <div className="inline-flex bg-secondary text-secondary-foreground px-4 py-1.5 rounded-full">
-                        <span className="text-[13px] font-bold tracking-wider uppercase">
-                            {t("match.hero.eyebrow")}
-                        </span>
-                    </div>
-                    <h1 className="text-3xl md:text-4xl lg:text-5xl leading-tight font-extrabold text-foreground tracking-tight">
-                        {t("match.hero.title")}
-                        <br />
-                        <span className="text-primary">
-                            {t("match.hero.titleAccent")}
-                        </span>
-                    </h1>
-                    <p className="text-muted-foreground max-w-2xl text-sm md:text-base">
-                        {t("match.hero.subtitle")}
-                    </p>
-
-                    <div className="w-full pt-4">
-                        <div className="bg-card rounded-lg p-4 shadow-sm border border-border">
-                            <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
-                                {PIPELINE_STEPS.map((pipelineStep) => (
-                                    <div
-                                        key={pipelineStep.n}
-                                        className="flex items-center gap-2.5 bg-muted px-4 py-2 rounded"
-                                    >
-                                        <span className="w-7 h-7 rounded-full bg-secondary text-secondary-foreground font-bold text-sm flex items-center justify-center shrink-0">
-                                            {pipelineStep.n}
-                                        </span>
-                                        <div className="text-left min-w-0">
-                                            <span className="block text-xs uppercase tracking-wider font-bold text-primary">
-                                                {t(pipelineStep.labelKey)}
-                                            </span>
-                                            <span className="block text-[13px] font-semibold text-foreground truncate">
-                                                {t(pipelineStep.valueKey)}
-                                            </span>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
-                </header>
+        <div className="min-h-screen bg-background">
+            <div className="client-page client-page-wide py-8 flex flex-col gap-7">
+                <SkillMatchHero />
 
                 {/* WIZARD NAV — 3 bước: Self-assessment → Assessment → Teachers */}
-                <nav className="w-full bg-card rounded-lg px-4 py-3 shadow-sm border border-border">
+                <nav
+                    id="skill-assessment"
+                    className="w-full scroll-mt-24 bg-card rounded-lg px-4 py-3 shadow-sm border border-border"
+                >
                     <ol className="flex flex-wrap items-center gap-2">
                         {WIZARD_STEPS.map((wizardStep) => {
                             const active = step === wizardStep.n;

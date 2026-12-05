@@ -5,6 +5,7 @@ export class ProcessPaymentCommand {
     public readonly data: {
       orderId: number;
       userId: number;
+      idempotencyKey?: string;
       gateway: PaymentGateway;
       description?: string;
     },

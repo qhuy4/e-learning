@@ -15,7 +15,7 @@ export interface ICourseRepository {
 
   update(course: Course): Promise<Course>;
 
-  delete(id: number): Promise<void>;
+  deleteUnpublishedDraft(id: number): Promise<boolean>;
 
   findUnpublishedClone(parentId: number): Promise<Course | null>;
 }

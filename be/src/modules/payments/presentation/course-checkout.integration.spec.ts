@@ -1,3 +1,4 @@
+import { CheckoutTransaction } from '@/common/database/checkout-transaction';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { CommandBus, CqrsModule } from '@nestjs/cqrs';
@@ -15,6 +16,7 @@ import { ENROLLMENT_REPOSITORY } from '@/modules/enrollments/domain/repository/e
 import { CouponRedemptionService } from '@/modules/coupons/application/coupon-redemption.service';
 import { PaymentsController } from './payments.controller';
 import { PaymentWebhookController } from './payment-webhook.controller';
+import { BookingCheckoutService } from '@/modules/bookings/application/booking-checkout.service';
 import { ProcessPaymentHandler } from '../application/command-handler/process-payment.handler';
 import { ProcessPaymentCallbackHandler } from '../application/command-handler/process-payment-callback.handler';
 import { PAYMENT_REPOSITORY } from '../domain/repository/payment.repository';
@@ -39,8 +41,14 @@ describe('course checkout security on HTTP routes', () => {
   const payments = {
     create: jest.fn(async (payment: Payment) => { payment.id = 11; currentPayment = payment; return payment; }),
     update: jest.fn(async (payment: Payment) => { currentPayment = payment; return payment; }),
-    findByOrderId: jest.fn(async () => currentPayment),
+    findById: jest.fn(async () => currentPayment),
   };
+  const manager = { query: jest.fn(async (sql: string) => {
+    if (sql.includes('UPDATE orders SET')) currentOrder.status = 3;
+    if (sql.includes('INSERT INTO enrollments')) enrollment.create();
+    return [];
+  }) };
+  const checkout = { run: (work) => work(manager), once: (_m, _o, _u, _k, _p, work) => work() };
   const secret = 'integration-test-only-secret';
   const config = { get: (key: string, fallback?: string) => ({
     VNP_TMN_CODE: 'TEST1234', VNP_HASH_SECRET: secret,
@@ -52,6 +60,7 @@ describe('course checkout security on HTTP routes', () => {
       imports: [CqrsModule],
       controllers: [StudentOrdersController, PaymentsController, PaymentWebhookController],
       providers: [CreateOrderHandler, ProcessPaymentHandler, ProcessPaymentCallbackHandler, VnpayService,
+        { provide: CheckoutTransaction, useValue: checkout },
         { provide: ORDER_REPOSITORY, useValue: orders },
         { provide: ENROLLMENT_REPOSITORY, useValue: enrollment },
         { provide: PAYMENT_REPOSITORY, useValue: payments },
@@ -61,6 +70,7 @@ describe('course checkout security on HTTP routes', () => {
         { provide: CouponRedemptionService, useValue: {} },
         { provide: ConfigService, useValue: config },
         { provide: StripeService, useValue: {} },
+        { provide: BookingCheckoutService, useValue: {} },
       ],
     })
       .overrideGuard(JwtAuthGuard)
@@ -92,13 +102,15 @@ describe('course checkout security on HTTP routes', () => {
       .send({ orderId: 5, gateway: 'VNPAY', amount: 1, currency: 'VND' }).expect(201);
     expect(payment.body.amount).toBe(250000);
 
-    const params: Record<string, string> = { vnp_TmnCode: 'TEST1234', vnp_TxnRef: '5',
+    const params: Record<string, string> = { vnp_TmnCode: 'TEST1234', vnp_TxnRef: 'C5P11',
       vnp_Amount: '25000000', vnp_ResponseCode: '00', vnp_TransactionStatus: '00', vnp_TransactionNo: '42' };
     const raw = Object.keys(params).sort().map((key) => `${key}=${encodeURIComponent(params[key])}`).join('&');
     const query = { ...params, vnp_SecureHash: createHmac('sha512', secret).update(raw).digest('hex') };
     await request(app.getHttpServer()).get('/payments/webhook/vnpay').query({ ...query, vnp_Amount: '100' }).expect(400);
     expect(orders.updateStatus).not.toHaveBeenCalled();
     await request(app.getHttpServer()).get('/payments/webhook/vnpay').query(query).expect(302);
+    expect(currentOrder.status).toBe(1);
+    await request(app.getHttpServer()).get('/payments/webhook/vnpay/ipn').query(query).expect(200).expect(({ body }) => expect(body.RspCode).toBe('00'));
     expect(currentOrder.status).toBe(3);
     expect(enrollment.create).toHaveBeenCalledTimes(1);
   });

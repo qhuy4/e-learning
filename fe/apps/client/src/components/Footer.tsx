@@ -20,7 +20,7 @@ const supportLinks: { key: TranslationKey; to: string }[] = [
 const companyLinks: { key: TranslationKey; to: string }[] = [
     { key: "footer.about", to: "/about" },
     { key: "footer.careers", to: "/careers" },
-    { key: "footer.news", to: "/blog" },
+    { key: "footer.articles", to: "/blog" },
     { key: "footer.partners", to: "/partners" },
 ];
 

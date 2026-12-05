@@ -1,13 +1,14 @@
 import { NavLink, Outlet, useParams, useNavigate } from "react-router";
 import { ChevronLeft, Eye, Undo2 } from "lucide-react";
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useGetCourseDetail, useCancelReview, useCreatePreviewToken, useUpdateCourse } from "@/features/courses/hook/use-courses";
 import { getErrorMessage } from "@/shared/utils/error";
 import { Button } from "@fe/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { cn } from "@fe/lib/utils";
+import { CourseRejectionFeedback } from "@/features/courses/components/course-rejection-feedback";
+import { CourseStatus, type Course } from "@/features/courses/types/course.types";
 
 const COURSE_TABS = [
   { label: "Tổng quan", to: "" },
@@ -22,9 +23,8 @@ const CLIENT_URL =
 export default function CourseDetailLayout() {
   const { courseId } = useParams<{ courseId: string }>();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const { data: courseResponse } = useGetCourseDetail(courseId);
-  const course = (courseResponse as any)?.data ?? (courseResponse as any)?.data?.data;
+  const { data: courseResponse, error, isError, refetch } = useGetCourseDetail(courseId);
+  const course: Course | undefined = courseResponse?.data;
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const { mutateAsync: cancelReview, isPending: isCanceling } = useCancelReview();
@@ -32,8 +32,9 @@ export default function CourseDetailLayout() {
   const { mutate: createPreviewToken, isPending: isPreviewing } =
     useCreatePreviewToken();
 
-  const isPendingReview = course?.status === 2;
-  const canSubmitForReview = course?.status === 1 || course?.status === 4;
+  const isPendingReview = course?.status === CourseStatus.PENDING_REVIEW;
+  const isRejected = course?.status === CourseStatus.REJECTED;
+  const canSubmitForReview = course?.status === CourseStatus.DRAFT || isRejected;
 
   const handlePreview = () => {
     if (!courseId) return;
@@ -81,20 +82,11 @@ export default function CourseDetailLayout() {
   const handleSubmitForReview = async () => {
     if (!courseId) return;
 
-    let freshCourse: any;
-    try {
-      const freshData = await queryClient.fetchQuery({
-        queryKey: ["course", courseId],
-        staleTime: 0,
-      });
-      freshCourse = (freshData as any)?.data ?? (freshData as any)?.data?.data ?? course;
-    } catch {
-      freshCourse = course;
-    }
-
+    const { data: freshData } = await refetch();
+    const freshCourse: Course | undefined = freshData?.data ?? course;
     const sections = freshCourse?.sections ?? [];
     const hasSections = sections.length > 0;
-    const allSectionsHaveLessons = sections.length > 0 && sections.every((s: any) => (s.lessons ?? []).length > 0);
+    const allSectionsHaveLessons = sections.every((section) => (section.lessons?.length ?? 0) > 0);
 
     if (!hasSections) {
       toast.error("Khóa học phải có ít nhất một chương trước khi gửi duyệt.");
@@ -117,6 +109,18 @@ export default function CourseDetailLayout() {
       setConfirmSubmit(false);
     }
   };
+
+  if (isError) {
+    return (
+      <section className="m-4 space-y-3 rounded-xl border bg-card p-5 sm:m-6">
+        <h2 className="text-lg font-semibold">Không mở được khóa học</h2>
+        <p className="text-sm text-muted-foreground">{getErrorMessage(error)}</p>
+        <Button variant="outline" onClick={() => navigate("/courses")}>
+          Về danh sách khóa học
+        </Button>
+      </section>
+    );
+  }
 
   return (
     <div className="px-6 py-4 space-y-4">
@@ -164,10 +168,11 @@ export default function CourseDetailLayout() {
                 onClick={() => setConfirmSubmit(true)}
                 disabled={isSubmitting}
             >
-              Gửi duyệt
+              {isRejected ? "Gửi duyệt lại" : "Gửi duyệt"}
             </Button>
         )}
         </div>
+      {isRejected && <CourseRejectionFeedback reason={course?.rejectReason} />}
       {/* Tabs */}
       <div className="border-b">
         <nav className="flex gap-0 -mb-px">

@@ -31,11 +31,41 @@ export class BookingPaymentOrmEntity {
   @Column({ length: 8, default: 'VND' })
   currency: string;
 
-  @Column({ name: 'transaction_id', type: 'varchar', length: 100, nullable: true })
+  @Column({
+    name: 'transaction_id',
+    type: 'varchar',
+    length: 100,
+    nullable: true,
+  })
   transactionId: string | null;
 
   @Column({ name: 'gateway_response', type: 'jsonb', nullable: true })
   gatewayResponse: Record<string, unknown> | null;
+
+  @Column({ name: 'checkout_url', type: 'text', nullable: true })
+  checkoutUrl: string | null;
+
+  @Column({ name: 'checkout_expires_at', type: 'timestamptz', nullable: true })
+  checkoutExpiresAt: Date | null;
+
+  @Column({
+    name: 'vnpay_reference',
+    type: 'varchar',
+    length: 100,
+    nullable: true,
+  })
+  vnpayReference: string | null;
+
+  @Column({
+    name: 'vnpay_created_date',
+    type: 'char',
+    length: 14,
+    nullable: true,
+  })
+  vnpayCreatedDate: string | null;
+
+  @Column({ name: 'reconcile_after', type: 'timestamptz', nullable: true })
+  reconcileAfter: Date | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

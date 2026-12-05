@@ -5,13 +5,15 @@ import { CourseStatus } from '@/modules/courses/domain/enum/course-status.enum';
 
 describe('CreateOrderHandler pricing', () => {
   const orders = { create: jest.fn() };
-  const enrollments = { existsActiveByUserAndCourse: jest.fn(), create: jest.fn() };
+  const manager = { query: jest.fn().mockResolvedValue([]) };
+  const checkout = { run: (work) => work(manager), once: (_m, _o, _u, _k, _p, work) => work() };
   const coupons = { validate: jest.fn(), recordUsage: jest.fn() };
   const courses = { find: jest.fn() };
-  const handler = new CreateOrderHandler(orders as never, enrollments as never, coupons as never, courses as never);
+  const handler = new CreateOrderHandler(orders as never, coupons as never, courses as never, checkout as never);
 
   beforeEach(() => {
     jest.resetAllMocks();
+    manager.query.mockResolvedValue([]);
     courses.find.mockResolvedValue([{ id: '12', instructorId: '9', price: '250000.00', status: CourseStatus.PUBLISHED }]);
     orders.create.mockImplementation(async (order) => ({ ...order, id: 4 }));
   });
@@ -22,16 +24,15 @@ describe('CreateOrderHandler pricing', () => {
     expect(orders.create).toHaveBeenCalledWith(expect.objectContaining({ subtotal: 250000, total: 250000 }), [
       { courseId: 12, instructorId: 9, unitPrice: 250000, finalPrice: 250000 },
     ]);
-    expect(enrollments.create).not.toHaveBeenCalled();
+    expect(manager.query.mock.calls.some(([sql]) => sql.includes('INSERT INTO enrollments'))).toBe(false);
   });
 
   it('calculates a 100 percent coupon on the trusted price', async () => {
     coupons.validate.mockResolvedValue({ coupon: { id: 1, code: 'FREE' }, discountAmount: 250000 });
-    enrollments.existsActiveByUserAndCourse.mockResolvedValue(false);
     await handler.execute(new CreateOrderCommand({ userId: 1, couponId: 1, items: [{ courseId: 12 }] }));
     expect(coupons.validate).toHaveBeenCalledWith(expect.objectContaining({ amount: 250000 }));
     expect(orders.create).toHaveBeenCalledWith(expect.objectContaining({ subtotal: 250000, total: 0 }), expect.any(Array));
-    expect(enrollments.create).toHaveBeenCalledTimes(1);
+    expect(manager.query.mock.calls.filter(([sql]) => sql.includes('INSERT INTO enrollments'))).toHaveLength(1);
   });
 
   it('rejects an unpublished course and duplicate items', async () => {

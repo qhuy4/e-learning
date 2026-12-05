@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react"
 
-export function useListPage() {
+export function useListPage(initialSort?: { sortBy: string; sortOrder: "asc" | "desc" }) {
     const [page, setPage] = useState(1)
     const [limit, setLimitState] = useState(10)
 
     const [search, setSearch] = useState("")
     const [debouncedSearch, setDebouncedSearch] = useState("")
 
-    const [sortBy, setSortBy] = useState("id")
+    const [sortBy, setSortBy] = useState(initialSort?.sortBy ?? "id")
     const [sortOrder, setSortOrder] =
-        useState<"asc" | "desc">("asc")
+        useState<"asc" | "desc">(initialSort?.sortOrder ?? "asc")
 
     // Search debounce
     useEffect(() => {

@@ -74,8 +74,8 @@ export const checkoutService = {
     items: {
       courseId: number;
     }[];
-  }) => {
-    const { data: res } = await api.post("/orders", payload);
+  }, key: string) => {
+    const { data: res } = await api.post("/orders", payload, { headers: { "Idempotency-Key": key } });
     return res.data;
   },
 
@@ -83,8 +83,8 @@ export const checkoutService = {
     orderId: number;
     gateway: string;
     description?: string;
-  }) => {
-    const { data: res } = await api.post("/payments", payload);
+  }, key: string) => {
+    const { data: res } = await api.post("/payments", payload, { headers: { "Idempotency-Key": key } });
     return res.data;
   },
 

@@ -6,6 +6,7 @@ import { RejectCourseCommand } from '../command/reject-course.command';
 import { CourseRejectedEvent } from '../event/course-rejected.event';
 import { CourseRepository } from '../../infrastructure/repository/course.repository';
 import { CourseStatus } from '../../domain/enum/course-status.enum';
+import { requireCourseRejectionReason } from '../course-review-reason';
 
 @CommandHandler(RejectCourseCommand)
 @Injectable()
@@ -27,7 +28,7 @@ export class RejectCourseHandler
     course.status = CourseStatus.REJECTED;
     course.reviewedAt = new Date();
     course.reviewedBy = command.reviewerId;
-    course.rejectReason = command.reason || null;
+    course.rejectReason = requireCourseRejectionReason(command.reason);
 
     await this.courseRepository.update(course);
 

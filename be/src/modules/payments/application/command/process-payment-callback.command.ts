@@ -6,6 +6,7 @@ export class ProcessPaymentCallbackCommand {
       gateway: PaymentGateway;
       transactionId: string;
       orderId: number;
+      paymentId?: number;
       amount: number;
       status: string;
       rawResponse: Record<string, any>;

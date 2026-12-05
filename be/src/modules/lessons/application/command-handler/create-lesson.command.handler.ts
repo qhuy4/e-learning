@@ -120,7 +120,7 @@ export class CreateLessonHandler implements ICommandHandler<CreateLessonCommand>
         isPreview: command.isPreview,
       });
 
-      return await this.lessonRepository.create(lesson);
+      return await this.lessonRepository.create(lesson, command.position == null);
     } catch (error) {
       if (command.video && videoSource) {
         await this.storage.delete(videoSource);

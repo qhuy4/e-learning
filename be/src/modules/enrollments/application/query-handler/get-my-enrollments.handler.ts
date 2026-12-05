@@ -38,13 +38,14 @@ export class GetMyEnrollmentsHandler
   ) {}
 
   async execute(query: GetMyEnrollmentsQuery) {
-    const { userId, page, limit, keyword, status, sortBy, sortOrder } = query.data;
+    const { userId, page, limit, keyword, status, completion, sortBy, sortOrder } = query.data;
 
     const { data, total } = await this.enrollmentRepository.findByUser(userId, {
       page,
       limit,
       keyword,
       status,
+      completion,
       sortBy,
       sortOrder,
     });

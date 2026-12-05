@@ -1,59 +1,73 @@
 import {
-  LayoutDashboard,
-  BookOpen,
-  Users,
-  DollarSign,
-  CreditCard,
-  Clock,
   Award,
-  UserCircle,
-  LogOut,
-  Trophy,
-  MessageCircleQuestion,
-  MessagesSquare,
+  Banknote,
+  BookOpen,
   CalendarClock,
   CalendarDays,
   ClipboardList,
+  Clock,
+  CreditCard,
+  DollarSign,
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  MessageCircleQuestion,
+  MessagesSquare,
   Sparkles,
-  Banknote,
+  Trophy,
+  UserCircle,
+  Users,
 } from "lucide-react";
-import type { NavGroup, NavItem } from "@/shared/types/navigation";
+import type { SidebarNavGroup } from "@fe/components/ui/grouped-sidebar";
+import type { NavItem } from "@/shared/types/navigation";
 
-type Navigation = {
-  main: NavGroup[];
-  secondary: NavItem[];
-};
-
-export const navigation: Navigation = {
+export const navigation: { main: SidebarNavGroup[]; secondary: NavItem[] } = {
   main: [
+    { items: [{ title: "Tổng quan", url: "/", icon: LayoutDashboard }] },
     {
-      label: "Tổng quan",
+      label: "Khóa học",
       items: [
+        { title: "Khóa học của tôi", url: "/courses", icon: BookOpen },
+        { title: "Học viên ghi danh", url: "/students", icon: Users },
+        { title: "Câu hỏi khóa học", url: "/qa", icon: MessageCircleQuestion },
         {
-          title: "Dashboard",
-          url: "/",
-          icon: LayoutDashboard,
+          title: "Thảo luận bài học",
+          url: "/lesson-comments",
+          icon: MessagesSquare,
         },
+        { title: "Thành tựu", url: "/achievements", icon: Trophy },
       ],
     },
     {
-      label: "Hồ sơ & năng lực",
+      label: "Đặt lịch 1:1",
       items: [
-        {
-          title: "Thông tin cá nhân",
-          url: "/profile",
-          icon: UserCircle,
-        },
+        { title: "Danh sách lịch hẹn", url: "/bookings", icon: CalendarClock },
+        { title: "Lịch tuần", url: "/schedule", icon: CalendarDays },
+        { title: "Khung giờ nhận lịch", url: "/availability", icon: Clock },
+        { title: "Học phí 1:1", url: "/session-pricing", icon: Banknote },
+      ],
+    },
+    {
+      label: "Nội dung",
+      items: [{ title: "Bài viết", url: "/blog", icon: FileText }],
+    },
+    {
+      label: "Tài chính",
+      items: [
+        { title: "Doanh thu", url: "/revenue", icon: DollarSign },
+        { title: "Thanh toán", url: "/payments", icon: CreditCard },
+      ],
+    },
+    {
+      label: "Hồ sơ giảng viên",
+      items: [
+        { title: "Thông tin cá nhân", url: "/profile", icon: UserCircle },
         {
           title: "Thông tin giảng dạy",
           url: "/teaching-profile",
           icon: ClipboardList,
         },
-        {
-          title: "Chứng chỉ (nguồn dữ liệu)",
-          url: "/certificates",
-          icon: Award,
-        },
+        { title: "Chứng chỉ giảng viên", url: "/certificates", icon: Award },
         {
           title: "Kết quả đánh giá năng lực",
           url: "/skill-profile",
@@ -61,72 +75,6 @@ export const navigation: Navigation = {
         },
       ],
     },
-    {
-      label: "Quản lý",
-      items: [
-        {
-          title: "Khóa học",
-          url: "/courses",
-          icon: BookOpen,
-        },
-        {
-          title: "Học viên",
-          url: "/students",
-          icon: Users,
-        },
-        {
-          title: "Lịch tuần",
-          url: "/schedule",
-          icon: CalendarDays,
-        },
-        {
-          title: "Đặt lịch",
-          url: "/bookings",
-          icon: CalendarClock,
-        },
-        {
-          title: "Học phí 1:1",
-          url: "/session-pricing",
-          icon: Banknote,
-        },
-        {
-          title: "Doanh thu",
-          url: "/revenue",
-          icon: DollarSign,
-        },
-        {
-          title: "Thanh toán",
-          url: "/payments",
-          icon: CreditCard,
-        },
-        {
-          title: "Lịch giảng dạy",
-          url: "/availability",
-          icon: Clock,
-        },
-        {
-          title: "Thành tựu",
-          url: "/achievements",
-          icon: Trophy,
-        },
-        {
-          title: "Câu hỏi khóa học",
-          url: "/qa",
-          icon: MessageCircleQuestion,
-        },
-        {
-          title: "Thảo luận bài học",
-          url: "/lesson-comments",
-          icon: MessagesSquare,
-        },
-      ],
-    },
   ],
-  secondary: [
-    {
-      title: "Đăng xuất",
-      url: "/logout",
-      icon: LogOut,
-    },
-  ],
+  secondary: [{ title: "Đăng xuất", url: "/logout", icon: LogOut }],
 };

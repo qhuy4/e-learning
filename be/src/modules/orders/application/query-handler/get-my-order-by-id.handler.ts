@@ -1,5 +1,6 @@
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import { Inject, HttpStatus } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 
 import { GetMyOrderByIdQuery } from '@/modules/orders/application/query/get-my-order-by-id.query';
 import {
@@ -16,6 +17,7 @@ export class GetMyOrderByIdHandler
   constructor(
     @Inject(ORDER_REPOSITORY)
     private readonly orderRepository: IOrderRepository,
+    private readonly dataSource: DataSource,
   ) {}
 
   async execute(query: GetMyOrderByIdQuery) {
@@ -25,6 +27,10 @@ export class GetMyOrderByIdHandler
       throw new AppException(ErrorCode.ORDER_NOT_FOUND, HttpStatus.NOT_FOUND);
     }
 
+    const [payment] = await this.dataSource.query(
+      'SELECT status FROM payments WHERE order_id=$1 ORDER BY id DESC LIMIT 1',
+      [order.id],
+    );
     return {
       id: order.id,
       orderCode: order.orderCode,
@@ -33,6 +39,7 @@ export class GetMyOrderByIdHandler
       total: order.total,
       currency: order.currency,
       status: order.status,
+      paymentStatus: payment ? Number(payment.status) : null,
       paidAt: order.paidAt,
       createdAt: order.createdAt,
       items: (order.items ?? []).map((item: any) => ({

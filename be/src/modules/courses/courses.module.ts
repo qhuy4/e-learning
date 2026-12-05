@@ -48,6 +48,7 @@ import { GetCourseByIdHandler } from '@/modules/courses/application/query-handle
 import { GetAdminCourseByIdHandler } from '@/modules/courses/application/query-handler/get-admin-course-by-id.handler';
 import { PreviewCourseQueryHandler } from '@/modules/courses/application/query-handler/preview-course-query.hanlder';
 import { GetCatalogCoursesHandler } from '@/modules/courses/application/query-handler/get-catalog-courses.handler';
+import { GetHomeLearningHighlightsHandler } from '@/modules/courses/application/query-handler/get-home-learning-highlights.handler';
 import { GetRelatedCoursesHandler } from '@/modules/courses/application/query-handler/get-related-courses.handler';
 
 import { EnrollmentOrmEntity } from '@/modules/enrollments/infrastructure/entity/enrollment.orm-entity';
@@ -121,6 +122,7 @@ import { QuizOptionOrmEntity } from '@/modules/quizzes/infrastructure/entity/qui
     GetCourseByIdHandler,
     PreviewCourseQueryHandler,
     GetCatalogCoursesHandler,
+    GetHomeLearningHighlightsHandler,
     GetRelatedCoursesHandler,
   ],
   exports: [COURSE_REPOSITORY],

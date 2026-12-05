@@ -19,7 +19,7 @@ export function CreateLessonPage() {
   const courseId = searchParams.get("courseId");
   const isEditing = !!id;
 
-  const { data: lessonData, isLoading } = useGetLesson(isEditing ? Number(id) : 0);
+  const { data: lessonData, isLoading, isError, refetch } = useGetLesson(isEditing ? Number(id) : 0);
   const { data: courseData } = useGetCourseDetail(courseId ?? undefined);
   const { mutate: createLesson, isPending: isCreating } = useCreateLesson();
   const { mutate: updateLesson, isPending: isUpdating } = useUpdateLesson();
@@ -27,9 +27,12 @@ export function CreateLessonPage() {
 
   const course = courseData?.data;
   const sections = course?.sections ?? [];
-  const section = sections.find((s: any) => String(s.id) === String(sectionId));
+  const resolvedSectionId = sectionId ?? lessonData?.data?.sectionId;
+  const section = sections.find((s: any) => String(s.id) === String(resolvedSectionId));
 
-  const toCourse = () => navigate(`/courses/${courseId}`, { state: { refresh: Date.now() } });
+  const toCourse = () => courseId
+    ? navigate(`/courses/${courseId}/content`, { state: { refresh: Date.now() } })
+    : navigate(-1);
 
   const handleSave = (data: { title: string; type: LessonType; duration?: number; position?: number; content?: string; isPreview: boolean; videoSource?: File | string; thumbnail?: File | string; materials?: File[] }) => {
     if (isEditing) {
@@ -99,6 +102,18 @@ export function CreateLessonPage() {
     return (
       <div className="container mx-auto py-8 max-w-6xl">
         <p>Đang tải dữ liệu bài học...</p>
+      </div>
+    );
+  }
+
+  if (isEditing && (isError || !lessonData?.data)) {
+    return (
+      <div role="alert" className="container mx-auto max-w-6xl space-y-4 py-8">
+        <p className="text-sm text-destructive">Không thể tải bài học. Vui lòng kiểm tra quyền truy cập hoặc thử lại.</p>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => refetch()}>Thử lại</Button>
+          <Button variant="ghost" onClick={() => navigate(-1)}>Quay lại</Button>
+        </div>
       </div>
     );
   }

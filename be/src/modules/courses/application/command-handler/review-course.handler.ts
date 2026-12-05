@@ -14,6 +14,7 @@ import { CourseApprovedEvent } from '@/modules/courses/application/event/course-
 import { CourseRejectedEvent } from '@/modules/courses/application/event/course-rejected.event';
 import { AdminCourseRepository } from '@/modules/courses/infrastructure/repository/admin-course.repository';
 import { CourseRepository } from '@/modules/courses/infrastructure/repository/course.repository';
+import { requireCourseRejectionReason } from '../course-review-reason';
 
 @CommandHandler(ReviewCourseCommand)
 export class ReviewCourseHandler implements ICommandHandler<ReviewCourseCommand> {
@@ -28,7 +29,8 @@ export class ReviewCourseHandler implements ICommandHandler<ReviewCourseCommand>
   ) {}
 
   async execute(command: ReviewCourseCommand) {
-    const { id, status, rejectReason } = command.data;
+    const { id, rejectReason } = command.data;
+    const status = Number(command.data.status);
     const course = await this.adminCourseRepository.findById(id);
     if (!course) {
       throw new AppException(ErrorCode.COURSE_NOT_FOUND, HttpStatus.NOT_FOUND);
@@ -53,7 +55,11 @@ export class ReviewCourseHandler implements ICommandHandler<ReviewCourseCommand>
         await this.courseRepository.archiveAncestorChain(domainCourse.parentId ?? null);
       }
     }
-    const result = await this.adminCourseRepository.review(id, status, rejectReason);
+    const reason =
+      status === CourseStatus.REJECTED
+        ? requireCourseRejectionReason(rejectReason)
+        : undefined;
+    const result = await this.adminCourseRepository.review(id, status, reason);
 
     const courseId = Number(course.id);
     const courseTitle = course.title;
@@ -71,7 +77,7 @@ export class ReviewCourseHandler implements ICommandHandler<ReviewCourseCommand>
           courseTitle,
           instructorId,
           reviewerId,
-          rejectReason ?? null,
+          reason ?? null,
         ),
       );
     }

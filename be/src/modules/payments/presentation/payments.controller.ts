@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   ParseIntPipe,
   Patch,
@@ -38,11 +39,12 @@ export class PaymentsController {
   ) {}
 
   @Post()
-  processPayment(@CurrentUser('id') userId: number, @Body() dto: CreatePaymentDto) {
+  processPayment(@CurrentUser('id') userId: number, @Body() dto: CreatePaymentDto, @Headers('idempotency-key') key?: string) {
     return this.commandBus.execute(
       new ProcessPaymentCommand({
         orderId: dto.orderId,
         userId,
+        idempotencyKey: key,
         gateway: dto.gateway,
         description: dto.description,
       }),

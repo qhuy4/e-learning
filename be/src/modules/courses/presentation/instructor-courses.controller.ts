@@ -49,6 +49,8 @@ export class InstructorCoursesController {
     @Query('level') level?: number,
     @Query('keyword') keyword?: string,
     @Query('status') status?: number,
+    @Query('sortBy') sortBy?: string,
+    @Query('sortOrder') sortOrder?: 'asc' | 'desc',
   ) {
     return this.queryBus.execute(
       new GetInstructorCoursesQuery(
@@ -58,6 +60,8 @@ export class InstructorCoursesController {
         level,
         keyword,
         status,
+        sortBy,
+        sortOrder,
       ),
     );
   }

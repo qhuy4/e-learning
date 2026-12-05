@@ -110,7 +110,7 @@ export const LearningPage = () => {
   });
 
   const currentLessonProgress = lessonData
-    ? lessonProgressMap.get(lessonData.id)
+    ? lessonProgressMap.get(Number(lessonData.id))
     : undefined;
 
   // Khóa tuần tự: bài sau mở khi bài đứng trước đã xem >= 90% (đồng bộ backend).
@@ -129,7 +129,7 @@ export const LearningPage = () => {
   const { handleProgressUpdate, handleVideoEnd } = useVideoProgress({
     courseId: courseData?.id ?? 0,
     lessonId: lessonData?.id ?? 0,
-    enabled: isEnrolled && !!lessonData && !lessonData.isLocked,
+    enabled: isEnrolled && !previewToken && !!lessonData && !lessonData.isLocked,
   });
 
   // Ref player → panel Ghi chú tua video về mốc của note và đọc thời điểm hiện tại.
@@ -147,20 +147,7 @@ export const LearningPage = () => {
 
   const totalLessons = allLessons.length;
   const completedLessons = courseProgress?.completedLessons ?? 0;
-  // Cùng công thức BE (giây đã xem / tổng giây) — tính từ cache để chip % chạy theo
-  // heartbeat 15s mà không cần refetch mạng.
-  const totalCourseSeconds = allLessons.reduce((sum: number, l: any) => sum + (l.duration || 0), 0);
-  // Cache cũ còn dòng trùng (lessonId string/number) → dedupe lấy max như BE Math.max.
-  const watchedByLesson = new Map<number, number>();
-  (courseProgress?.lessons ?? []).forEach((lp) => {
-    const id = Number(lp.lessonId);
-    watchedByLesson.set(id, Math.max(watchedByLesson.get(id) ?? 0, lp.watchSeconds || 0));
-  });
-  const totalWatchedSeconds = [...watchedByLesson.values()].reduce((sum, s) => sum + s, 0);
-  const progressPercent =
-    totalCourseSeconds > 0
-      ? Math.min(Math.round((totalWatchedSeconds / totalCourseSeconds) * 100), 100)
-      : (courseProgress?.totalProgress ?? 0);
+  const progressPercent = courseProgress?.totalProgress ?? 0;
   const remainingMinutes = Math.round(
     allLessons
       .filter((l: any) => !lessonProgressMap.get(Number(l.id))?.isCompleted)
@@ -287,7 +274,7 @@ export const LearningPage = () => {
               videoSource={lessonData.videoSource}
               posterUrl={lessonData.thumbnail}
               title={lessonData.title}
-              initialPosition={currentLessonProgress?.isCompleted ? 0 : currentLessonProgress?.watchSeconds}
+              initialPosition={currentLessonProgress?.progressPercent === 100 ? 0 : currentLessonProgress?.watchSeconds}
               watchedSeconds={currentLessonProgress?.watchSeconds}
               onProgressUpdate={handleProgressUpdate}
               onVideoEnd={handleVideoEnd}
@@ -341,9 +328,9 @@ export const LearningPage = () => {
                     {Math.floor(lessonData.duration / 60)} phút
                   </span>
                 ) : null}
-                {currentLessonProgress && !currentLessonProgress.isCompleted && currentLessonProgress.progressPercent > 0 && (
+                {lessonData.type === 'video' && currentLessonProgress && currentLessonProgress.progressPercent > 0 && currentLessonProgress.progressPercent < 100 && (
                   <span className="rounded-full border border-piemind-pink/30 bg-piemind-pink/10 px-2.5 py-1 text-piemind-pink">
-                    Đã xem {Math.round(currentLessonProgress.progressPercent)}%
+                    Đã xem {currentLessonProgress.progressPercent}%
                   </span>
                 )}
               </div>

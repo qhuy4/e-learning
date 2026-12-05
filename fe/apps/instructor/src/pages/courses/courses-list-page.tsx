@@ -11,8 +11,12 @@ import {
 import { courseService } from "@/features/courses/services/course.service";
 import { DataTable } from "@/components/common/data-table/data-table";
 import type { DataTableFeatures } from "@/components/common/data-table/data-table-features";
-import { LEVEL_LABELS, COURSE_STATUS_CONFIG } from "@/features/courses/types/course.constants";
+import {
+  LEVEL_LABELS,
+  COURSE_STATUS_CONFIG,
+} from "@/features/courses/types/course.constants";
 import { getErrorMessage } from "@/shared/utils/error";
+import { CourseStatus } from "@/features/courses/types/course.types";
 
 const STATUS_LABELS: Record<number, string> = {
   1: "Bản nháp",
@@ -25,6 +29,7 @@ const STATUS_LABELS: Record<number, string> = {
 
 import { Button } from "@fe/components/ui/button";
 import { Badge } from "@fe/components/ui/badge";
+import { CourseSortSelect } from "@fe/components/common/CourseSortSelect";
 import {
   Select,
   SelectContent,
@@ -32,6 +37,14 @@ import {
   SelectTrigger,
 } from "@fe/components/ui/select";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
+
+const courseSortOptions = [
+  { value: "createdAt:desc", label: "Mới tạo nhất" },
+  { value: "createdAt:asc", label: "Cũ nhất" },
+  { value: "updatedAt:desc", label: "Mới cập nhật" },
+  { value: "title:asc", label: "Tên A–Z" },
+  { value: "title:desc", label: "Tên Z–A" },
+];
 
 interface CourseRow {
   id: string;
@@ -42,6 +55,7 @@ interface CourseRow {
   price: number;
   status: number;
   version: number | null;
+  publishedAt: string | null;
 }
 
 export default function CoursesListPage() {
@@ -49,16 +63,25 @@ export default function CoursesListPage() {
   const [keyword, setKeyword] = useState("");
   const [level, setLevel] = useState<string>("");
   const [status, setStatus] = useState<string>("");
+  const [sort, setSort] = useState(courseSortOptions[0].value);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const { data: coursesData, isLoading, isFetching, refetch } = useGetCourses({
+  const [sortBy, sortOrder] = sort.split(":");
+  const {
+    data: coursesData,
+    isLoading,
+    isFetching,
+    refetch,
+  } = useGetCourses({
     page,
     limit: pageSize,
     keyword: keyword || undefined,
     level: level ? Number(level) : undefined,
     status: status ? Number(status) : undefined,
+    sortBy,
+    sortOrder: sortOrder === "asc" ? "asc" : "desc",
   });
 
   const courses = (coursesData?.data ?? []) as CourseRow[];
@@ -119,14 +142,18 @@ export default function CoursesListPage() {
       accessorKey: "title",
       header: "Tên khóa học",
       cell: ({ row }) => (
-        <span className="font-medium line-clamp-1 max-w-[280px]">{row.original.title}</span>
+        <span className="font-medium line-clamp-1 max-w-[280px]">
+          {row.original.title}
+        </span>
       ),
     },
     {
       accessorKey: "level",
       header: "Cấp độ",
       cell: ({ row }) => (
-        <span className="text-sm">{LEVEL_LABELS[row.original.level] ?? "—"}</span>
+        <span className="text-sm">
+          {LEVEL_LABELS[row.original.level] ?? "—"}
+        </span>
       ),
     },
     {
@@ -182,25 +209,37 @@ export default function CoursesListPage() {
             <Button
               variant="ghost"
               size="icon"
-              onClick={(e) => { e.stopPropagation(); handleClone(course.id); }}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleClone(course.id);
+              }}
               disabled={course.status === 6}
               className="h-8 w-8 text-muted-foreground hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 rounded-lg disabled:opacity-40"
-              title={course.status === 6 ? "Version cũ đã lưu trữ, không sao chép được" : "Nhân bản"}
+              title={
+                course.status === 6
+                  ? "Version cũ đã lưu trữ, không sao chép được"
+                  : "Nhân bản"
+              }
             >
               <Copy className="h-4 w-4" />
             </Button>
-            {course.status === 1 && (
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={(e) => { e.stopPropagation(); handleDelete(course.id); }}
-                disabled={isDeleting}
-                className="h-8 w-8 text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-lg"
-                title="Xóa"
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            )}
+            {(course.status === CourseStatus.DRAFT ||
+              course.status === CourseStatus.REJECTED) &&
+              !course.publishedAt && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDelete(course.id);
+                  }}
+                  disabled={isDeleting}
+                  className="h-8 w-8 text-muted-foreground hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-lg"
+                  title="Xóa"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              )}
           </div>
         );
       },
@@ -211,8 +250,12 @@ export default function CoursesListPage() {
     <div className="space-y-6  mx-auto p-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Khóa học của tôi</h1>
-          <p className="text-sm text-muted-foreground mt-1">Quản lý và cập nhật các khóa học của bạn</p>
+          <h1 className="text-3xl font-bold tracking-tight">
+            Khóa học của tôi
+          </h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Quản lý và cập nhật các khóa học của bạn
+          </p>
         </div>
         <Button
           onClick={() => navigate("/courses/create")}
@@ -223,33 +266,63 @@ export default function CoursesListPage() {
         </Button>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
-        <Select value={level || "all"} onValueChange={(v) => { const next = v ?? "all"; setLevel(next === "all" ? "" : next); setPage(1); }}>
-          <SelectTrigger className="h-9 min-w-[160px]">
-            {level ? LEVEL_LABELS[Number(level)] : "Tất cả cấp độ"}
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Tất cả cấp độ</SelectItem>
-            <SelectItem value="1">Cơ bản</SelectItem>
-            <SelectItem value="2">Trung bình</SelectItem>
-            <SelectItem value="3">Nâng cao</SelectItem>
-          </SelectContent>
-        </Select>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            value={level || "all"}
+            onValueChange={(v) => {
+              const next = v ?? "all";
+              setLevel(next === "all" ? "" : next);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger
+              aria-label="Lọc theo cấp độ"
+              className="h-9 min-w-[160px]"
+            >
+              {level ? LEVEL_LABELS[Number(level)] : "Tất cả cấp độ"}
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Tất cả cấp độ</SelectItem>
+              <SelectItem value="1">Cơ bản</SelectItem>
+              <SelectItem value="2">Trung bình</SelectItem>
+              <SelectItem value="3">Nâng cao</SelectItem>
+            </SelectContent>
+          </Select>
 
-        <Select value={status || "all"} onValueChange={(v) => { const next = v ?? "all"; setStatus(next === "all" ? "" : next); setPage(1); }}>
-          <SelectTrigger className="h-9 min-w-[160px]">
-            {status ? STATUS_LABELS[Number(status)] : "Tất cả trạng thái"}
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Tất cả trạng thái</SelectItem>
-            <SelectItem value="1">Bản nháp</SelectItem>
-            <SelectItem value="2">Chờ duyệt</SelectItem>
-            <SelectItem value="3">Đã duyệt</SelectItem>
-            <SelectItem value="4">Bị từ chối</SelectItem>
-            <SelectItem value="5">Đã xuất bản</SelectItem>
-            <SelectItem value="6">Lưu trữ</SelectItem>
-          </SelectContent>
-        </Select>
+          <Select
+            value={status || "all"}
+            onValueChange={(v) => {
+              const next = v ?? "all";
+              setStatus(next === "all" ? "" : next);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger
+              aria-label="Lọc theo trạng thái"
+              className="h-9 min-w-[160px]"
+            >
+              {status ? STATUS_LABELS[Number(status)] : "Tất cả trạng thái"}
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Tất cả trạng thái</SelectItem>
+              <SelectItem value="1">Bản nháp</SelectItem>
+              <SelectItem value="2">Chờ duyệt</SelectItem>
+              <SelectItem value="3">Đã duyệt</SelectItem>
+              <SelectItem value="4">Bị từ chối</SelectItem>
+              <SelectItem value="5">Đã xuất bản</SelectItem>
+              <SelectItem value="6">Lưu trữ</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <CourseSortSelect
+          value={sort}
+          options={courseSortOptions}
+          onChange={(value) => {
+            setSort(value);
+            setPage(1);
+          }}
+        />
       </div>
 
       <DataTable
@@ -263,8 +336,14 @@ export default function CoursesListPage() {
         refetch={refetch}
         isFetching={isFetching}
         search={keyword}
-        onSearchChange={(v) => { setKeyword(v); setPage(1); }}
-        onPageSizeChange={(v) => { setPageSize(v); setPage(1); }}
+        onSearchChange={(v) => {
+          setKeyword(v);
+          setPage(1);
+        }}
+        onPageSizeChange={(v) => {
+          setPageSize(v);
+          setPage(1);
+        }}
         onRowClick={(row) => navigate(`/courses/${row.id}`)}
         text={{
           searchPlaceholder: "Tìm kiếm theo tên khóa học...",
@@ -277,7 +356,9 @@ export default function CoursesListPage() {
 
       <ConfirmDialog
         open={!!deletingId}
-        onOpenChange={(open) => { if (!open) setDeletingId(null); }}
+        onOpenChange={(open) => {
+          if (!open) setDeletingId(null);
+        }}
         title="Xóa khóa học?"
         description="Bạn có chắc chắn muốn xóa khóa học này? Hành động này không thể hoàn tác."
         confirmLabel="Xóa"
