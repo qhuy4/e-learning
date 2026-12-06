@@ -1,3 +1,5 @@
+import { CourseSuspensionNotice } from '@/features/courses/components/CourseSuspensionNotice';
+import { CourseStatus } from '@/features/courses/types/course.enums';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -225,6 +227,7 @@ export const LearningPage = () => {
 
       <div className="flex flex-1 flex-col lg:flex-row h-[calc(100vh-64px)]">
         <div className="flex-1 overflow-y-auto min-w-0 custom-scrollbar flex flex-col bg-slate-50">
+          {!previewToken && Number(courseData.status) === CourseStatus.SUSPENDED && <div className="px-4 pt-4 md:px-6"><CourseSuspensionNotice /></div>}
           {/* Bài đang khóa → màn hình khóa (không tải player/quiz) */}
           {lessonData.isLocked || purchaseLocked ? (
             <div className="w-full p-4 md:p-6">

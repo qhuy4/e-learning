@@ -32,7 +32,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LessonQuizList } from "./lesson-quiz-list";
 
 function canEditCourse(status?: number): boolean {
-  return status !== 2 && status !== 6;
+  return status !== 2 && status !== 6 && status !== 7;
 }
 
 const LESSON_TYPE_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {

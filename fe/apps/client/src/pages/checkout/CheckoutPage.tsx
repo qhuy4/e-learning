@@ -1,3 +1,4 @@
+import { CourseStatus } from '@/features/courses/types/course.enums';
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -128,6 +129,10 @@ export const CheckoutPage = () => {
         <Loader2 className="w-8 h-8 animate-spin text-piemind-pink" />
       </div>
     );
+  }
+
+  if (Number(course?.status) === CourseStatus.SUSPENDED) {
+    return <p className="mx-auto max-w-5xl p-6 text-sm text-muted-foreground">Khóa học hiện đã ngừng mở bán.</p>;
   }
 
   if (!course) {

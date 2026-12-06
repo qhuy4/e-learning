@@ -1,3 +1,6 @@
+import { requireSuspendedCourseAccess } from '@/modules/courses/application/require-course-visibility';
+import { DataSource } from 'typeorm';
+import { JwtOptionalAuthGuard } from '@/common/guards/jwt-optional.guard';
 import {
   BadRequestException,
   Body,
@@ -55,6 +58,7 @@ export class StudentReviewsController {
   constructor(
     private readonly commandBus: CommandBus,
     private readonly queryBus: QueryBus,
+    private readonly db: DataSource,
     @Inject(FILE_STORAGE)
     private readonly fileStorage: FileStorage,
   ) {}
@@ -156,7 +160,9 @@ export class StudentReviewsController {
   }
 
   @Get('course/:courseId')
+  @UseGuards(JwtOptionalAuthGuard)
   async getCourseReviews(
+    @CurrentUser('id') userId: number | undefined,
     @Param('courseId') courseId: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
@@ -164,6 +170,7 @@ export class StudentReviewsController {
     @Query('sortOrder') sortOrder?: 'asc' | 'desc',
     @Query('hasImage') hasImage?: string,
   ) {
+    await requireSuspendedCourseAccess(this.db, courseId, userId);
     return this.queryBus.execute<
       GetCourseReviewsQuery,
       {

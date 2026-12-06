@@ -19,6 +19,7 @@ import { NotificationsGateway } from '@/modules/notifications/presentation/notif
 import { NotificationsController } from '@/modules/notifications/presentation/notifications.controller';
 import { AdminNotificationsController } from '@/modules/notifications/presentation/admin-notifications.controller';
 
+import { CourseSuspendedNotificationHandler } from './application/event-handler/course-suspended.handler';
 import { CourseApprovedNotificationHandler } from '@/modules/notifications/application/event-handler/course-approved.handler';
 import { CourseRejectedNotificationHandler } from '@/modules/notifications/application/event-handler/course-rejected.handler';
 import { CourseApprovedMailHandler } from '@/modules/notifications/application/event-handler/course-approved.mail.handler';
@@ -90,6 +91,7 @@ import { NotificationRemindersTask } from '@/modules/notifications/application/t
 
 const EventHandlers = [
   CourseApprovedNotificationHandler,
+  CourseSuspendedNotificationHandler,
   CourseRejectedNotificationHandler,
   CourseApprovedMailHandler,
   CourseRejectedMailHandler,

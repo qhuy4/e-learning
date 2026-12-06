@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, Repository } from 'typeorm';
+import { IsNull, In, Brackets, Repository } from 'typeorm';
 import { EnrollmentOrmEntity } from '@/modules/enrollments/infrastructure/entity/enrollment.orm-entity';
 import { IEnrollmentRepository } from '@/modules/enrollments/domain/repository/enrollment.repository';
 import { EnrollmentMapper } from '@/modules/enrollments/infrastructure/mapper/enrollment.mapper';
@@ -233,7 +233,8 @@ export class EnrollmentRepository implements IEnrollmentRepository {
       where: {
         userId: userId.toString(),
         courseId: courseId.toString(),
-        status: 1,
+        status: In([1, 2]),
+        deletedAt: IsNull(),
       },
     });
     return count > 0;
@@ -244,7 +245,8 @@ export class EnrollmentRepository implements IEnrollmentRepository {
       .createQueryBuilder('enrollment')
       .innerJoin('enrollment.course', 'course')
       .where('enrollment.userId = :userId', { userId: userId.toString() })
-      .andWhere('enrollment.status = :status', { status: 1 })
+      .andWhere('enrollment.status IN (1, 2)')
+      .andWhere('enrollment.deletedAt IS NULL')
       .andWhere('course.slug = :courseSlug', { courseSlug })
       .getCount();
 

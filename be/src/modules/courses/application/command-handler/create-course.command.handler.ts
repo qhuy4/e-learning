@@ -47,6 +47,9 @@ export class CreateCourseHandler implements ICommandHandler<CreateCourseCommand>
         'CEFR đầu vào không được cao hơn CEFR đầu ra.',
       );
     }
+    if (command.parentId != null) {
+      throw new BadRequestException('Dùng chức năng sao chép để tạo phiên bản của khóa học.');
+    }
     const slug = SlugUtil.generate(command.title);
 
     const existingCourse = await this.courseRepository.findBySlug(slug);

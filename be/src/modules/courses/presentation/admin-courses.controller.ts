@@ -1,4 +1,13 @@
-import { Controller, Get, Param, Patch, Query, Body, UseGuards } from '@nestjs/common';
+import { ModerateCourseCommand } from '../application/command-handler/moderate-course.handler';
+import {
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Query,
+  Body,
+  UseGuards,
+} from '@nestjs/common';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
 import { RolesGuard } from '@/common/guards/roles.guard';
 import { Roles } from '@/common/decorators/roles.decorator';
@@ -43,6 +52,28 @@ export class AdminCoursesController {
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.queryBus.execute(new GetAdminCourseByIdQuery({ id }));
+  }
+
+  @Patch(':id/suspend')
+  suspend(
+    @Param('id') id: string,
+    @CurrentUser('id') actorId: number,
+    @Body('reason') reason: string,
+  ) {
+    return this.commandBus.execute(
+      new ModerateCourseCommand(id, actorId, 'suspended', reason),
+    );
+  }
+
+  @Patch(':id/restore')
+  restore(
+    @Param('id') id: string,
+    @CurrentUser('id') actorId: number,
+    @Body('reason') reason: string,
+  ) {
+    return this.commandBus.execute(
+      new ModerateCourseCommand(id, actorId, 'restored', reason),
+    );
   }
 
   @Patch(':id/review')

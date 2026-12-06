@@ -1,3 +1,5 @@
+import { DataSource } from 'typeorm';
+import { deleteUnusedCourseAsset } from '@/common/storage/application/delete-unused-course-asset';
 import {
   ConflictException,
   BadRequestException,
@@ -43,6 +45,7 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
   private readonly logger = new Logger(UpdateCourseHandler.name);
 
   constructor(
+    private readonly db: DataSource,
     @Inject(COURSE_REPOSITORY)
     private readonly courseRepository: ICourseRepository,
 
@@ -74,6 +77,13 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
       throw new AppException(ErrorCode.COURSE_NOT_FOUND, HttpStatus.NOT_FOUND);
     }
 
+    if (course.status === CourseStatus.SUSPENDED) {
+      throw new ConflictException('Hãy sao chép khóa học bị đình chỉ trước khi chỉnh sửa.');
+    }
+    if (command.data.parentId !== undefined && command.data.parentId !== course.parentId) {
+      throw new ConflictException('Không thể đổi phiên bản gốc của khóa học.');
+    }
+
     const cefrStart = command.data.cefrLevelStart ?? course.cefrLevelStart;
     const cefrEnd = command.data.cefrLevelEnd ?? course.cefrLevelEnd;
     if (cefrStart && cefrEnd && cefrIndex(cefrStart) > cefrIndex(cefrEnd)) {
@@ -96,12 +106,11 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
         : null;
 
     if (
-      owner?.role !== UserRole.ADMIN &&
       newStatus !== undefined &&
       ![1, PENDING_REVIEW_STATUS].includes(newStatus)
     ) {
       throw new ForbiddenException(
-        'Giảng viên chỉ có thể lưu bản nháp hoặc gửi khóa học xét duyệt.',
+        'Chỉ có thể lưu bản nháp hoặc gửi khóa học xét duyệt qua thao tác chỉnh sửa.',
       );
     }
 
@@ -243,8 +252,7 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
       }
 
       if (oldThumbnail) {
-        this.storage
-          .delete(oldThumbnail)
+        void deleteUnusedCourseAsset(this.db, this.storage, oldThumbnail)
           .catch((err) =>
             this.logger.warn(`Failed to delete old thumbnail: ${err.message}`),
           );

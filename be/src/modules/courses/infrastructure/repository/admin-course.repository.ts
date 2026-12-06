@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
 import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
@@ -97,12 +97,24 @@ export class AdminCourseRepository {
     });
   }
 
-  async review(id: string, status: number, rejectReason?: string) {
-    await this.repository.update(id, {
-      status,
-      rejectReason: rejectReason ?? null,
-      reviewedAt: new Date(),
-    });
+  async review(
+    id: string,
+    status: number,
+    expected: number,
+    rejectReason?: string,
+  ) {
+    const result = await this.repository.update(
+      { id, status: expected },
+      {
+        status,
+        rejectReason: rejectReason ?? null,
+        reviewedAt: new Date(),
+      },
+    );
+    if (!result.affected)
+      throw new ConflictException(
+        'Trạng thái khóa học đã thay đổi. Vui lòng tải lại.',
+      );
     return this.repository.findOne({
       where: { id },
       relations: { sections: { lessons: true } },

@@ -1,3 +1,4 @@
+import { deleteUnusedCourseAsset } from '@/common/storage/application/delete-unused-course-asset';
 import {
   BadRequestException,
   Body,
@@ -229,7 +230,7 @@ export class InstructorLessonMaterialController {
 
     await this.materialRepo.remove(material);
     try {
-      await this.storage.delete(material.fileKey);
+      await deleteUnusedCourseAsset(this.materialRepo.manager, this.storage, material.fileKey);
     } catch {
       // File đã mất trên R2 → bỏ qua, DB đã sạch
     }

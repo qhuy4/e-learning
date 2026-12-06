@@ -1,3 +1,5 @@
+import { Header } from '@nestjs/common';
+import { JwtOptionalAuthGuard } from '@/common/guards/jwt-optional.guard';
 import {
   Body,
   Controller,
@@ -95,6 +97,7 @@ export class CoursesController {
   ): Promise<CourseResponseDto[]> {
     return this.queryBus.execute<GetAdminCoursesQuery, CourseResponseDto[]>(
       new GetAdminCoursesQuery({
+        includeContent: true,
         page: query.page ?? 1,
         limit: query.limit ?? 12,
         level: query.level,
@@ -180,11 +183,14 @@ export class CoursesController {
   }
 
   @Get(':slug')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(JwtOptionalAuthGuard)
   async findBySlug(
     @Param('slug') slug: string,
+    @CurrentUser('id') userId?: number,
   ): Promise<CourseDetailResponseDto> {
     return this.queryBus.execute<GetCourseBySlugQuery, CourseDetailResponseDto>(
-      new GetCourseBySlugQuery(slug),
+      new GetCourseBySlugQuery(slug, userId),
     );
   }
 

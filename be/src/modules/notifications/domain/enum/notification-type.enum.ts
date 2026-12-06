@@ -2,6 +2,7 @@ export const NotificationType = {
   // Course
   COURSE_APPROVED: 'course.approved',
   COURSE_REJECTED: 'course.rejected',
+  COURSE_SUSPENDED: 'course.suspended',
   COURSE_PENDING_REVIEW: 'course.pending_review',
   COURSE_REVIEW_CANCELLED: 'course.review_cancelled',
 

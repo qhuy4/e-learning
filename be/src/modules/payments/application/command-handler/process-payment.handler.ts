@@ -1,3 +1,4 @@
+import { CourseStatus } from '@/modules/courses/domain/enum/course-status.enum';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import {
   BadRequestException,
@@ -65,6 +66,14 @@ export class ProcessPaymentHandler implements ICommandHandler<ProcessPaymentComm
         throw new ForbiddenException(
           'Bạn không có quyền thanh toán đơn hàng này.',
         );
+      if (order.status === OrderStatus.PENDING) {
+        const courses = await manager.query(
+          `SELECT c.status, c.deleted_at FROM courses c JOIN order_items oi ON oi.course_id=c.id
+           WHERE oi.order_id=$1 ORDER BY c.id FOR SHARE OF c`, [orderId],
+        );
+        if (courses.some((course) => Number(course.status) !== CourseStatus.PUBLISHED || course.deleted_at))
+          throw new ConflictException('Đơn hàng có khóa học không còn mở bán.');
+      }
       const gatewayService = this.getGatewayService(gateway);
       const result = await this.checkout.once(
         manager,

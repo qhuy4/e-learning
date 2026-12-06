@@ -8,6 +8,7 @@ export interface CheckoutCourse {
   description: string | null;
   thumbnail: string | null;
   price: number;
+  status?: number;
   level?: number;
   instructor?: {
     id: number;

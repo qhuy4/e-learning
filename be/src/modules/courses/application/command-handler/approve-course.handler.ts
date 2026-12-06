@@ -1,3 +1,4 @@
+import { CourseModerationRepository } from '../../infrastructure/repository/course-moderation.repository';
 import {
   ConflictException,
   ForbiddenException,
@@ -25,6 +26,7 @@ export class ApproveCourseHandler
 {
   constructor(
     private readonly courseRepository: CourseRepository,
+    private readonly moderation: CourseModerationRepository,
     @InjectRepository(InstructorProfileTypeOrmEntity)
     private readonly profileRepo: Repository<InstructorProfileTypeOrmEntity>,
     @InjectRepository(UserOrmEntity)
@@ -55,15 +57,7 @@ export class ApproveCourseHandler
       throw new ForbiddenException('Hồ sơ giảng viên chưa được duyệt để xuất bản khóa học.');
     }
 
-    course.status = CourseStatus.PUBLISHED;
-    course.publishedAt = new Date();
-    course.reviewedAt = new Date();
-    course.reviewedBy = command.reviewerId;
-    course.rejectReason = null;
-
-    await this.courseRepository.archiveAncestorChain(course.parentId ?? null);
-
-    await this.courseRepository.update(course);
+    await this.moderation.publish(String(course.id), command.reviewerId);
 
     this.eventBus.publish(
       new CourseApprovedEvent(

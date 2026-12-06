@@ -1,3 +1,4 @@
+import { useAuth } from '@/features/auth/hooks/use-auth';
 import { useQuery } from '@tanstack/react-query';
 import { courseService } from '../services/course.service';
 import type { GetCoursesParams } from '../types/course.type';
@@ -10,8 +11,9 @@ export const useCourses = (params?: GetCoursesParams) => {
 };
 
 export const useCourseBySlug = (slug: string) => {
+  const { user } = useAuth();
   return useQuery({
-    queryKey: ['course', slug],
+    queryKey: ['course', slug, user?.id],
     queryFn: () => courseService.getCourseBySlug(slug),
     enabled: !!slug,
   });

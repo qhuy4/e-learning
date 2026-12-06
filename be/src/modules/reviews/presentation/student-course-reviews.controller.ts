@@ -1,3 +1,6 @@
+import { requireSuspendedCourseAccess } from '@/modules/courses/application/require-course-visibility';
+import { DataSource } from 'typeorm';
+import { JwtOptionalAuthGuard } from '@/common/guards/jwt-optional.guard';
 import {
   Body,
   Controller,
@@ -37,18 +40,22 @@ export class StudentCourseReviewsController {
   constructor(
     private readonly commandBus: CommandBus,
     private readonly queryBus: QueryBus,
+    private readonly db: DataSource,
     @Inject(FILE_STORAGE)
     private readonly fileStorage: FileStorage,
   ) {}
 
   @Get(':courseId/reviews')
+  @UseGuards(JwtOptionalAuthGuard)
   async getCourseReviews(
+    @CurrentUser('id') userId: number | undefined,
     @Param('courseId') courseId: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
     @Query('rating') rating?: string,
     @Query('sortOrder') sortOrder?: 'asc' | 'desc',
   ) {
+    await requireSuspendedCourseAccess(this.db, courseId, userId);
     return this.queryBus.execute(
       new GetCourseReviewsQuery(
         courseId,

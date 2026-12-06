@@ -66,18 +66,6 @@ export class CreateOrderHandler implements ICommandHandler<CreateOrderCommand> {
     );
     if (enrolled) throw new BadRequestException('Bạn đã ghi danh một khóa học trong đơn.');
 
-    const [pending] = await manager.query(
-      `SELECT o.id FROM orders o JOIN order_items oi ON oi.order_id=o.id
-       WHERE o.user_id=$1 AND o.status='1' AND o.coupon_id IS NOT DISTINCT FROM $2::bigint
-       GROUP BY o.id HAVING array_agg(oi.course_id ORDER BY oi.id)=$3::bigint[]
-       ORDER BY o.id DESC LIMIT 1`,
-      [userId, couponId ?? null, courseIds],
-    );
-    if (pending) {
-      const existing = await this.orderRepository.findById(Number(pending.id));
-      if (existing) return existing;
-    }
-
     // Chỉ bán version đang xuất bản; bản đã lưu trữ hoặc đã xóa không mua mới được
     const courses = await checkoutRepository(this.courseRepo).find({
       where: { id: In(courseIds.map(String)) },
@@ -89,6 +77,18 @@ export class CreateOrderHandler implements ICommandHandler<CreateOrderCommand> {
       throw new BadRequestException(
         'Một số khóa học không còn khả dụng để mua.',
       );
+    }
+
+    const [pending] = await manager.query(
+      `SELECT o.id FROM orders o JOIN order_items oi ON oi.order_id=o.id
+       WHERE o.user_id=$1 AND o.status='1' AND o.coupon_id IS NOT DISTINCT FROM $2::bigint
+       GROUP BY o.id HAVING array_agg(oi.course_id ORDER BY oi.id)=$3::bigint[]
+       ORDER BY o.id DESC LIMIT 1`,
+      [userId, couponId ?? null, courseIds],
+    );
+    if (pending) {
+      const existing = await this.orderRepository.findById(Number(pending.id));
+      if (existing) return existing;
     }
 
     const coursesById = new Map(courses.map((course) => [Number(course.id), course]));
