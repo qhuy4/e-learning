@@ -14,6 +14,7 @@ import type { VerifyCallbackOutput } from '@/modules/payments/domain/gateway/pay
 import { VnpayService } from '@/modules/payments/infrastructure/gateway/vnpay/vnpay.service';
 import { CouponRedemptionService } from '@/modules/coupons/application/coupon-redemption.service';
 import { Coupon } from '@/modules/coupons/domain/entity/coupon.entity';
+import { assertVnpayPaymentAmount } from '@/common/pricing/vnd-pricing';
 
 function durationMinutes(startTime: string, endTime: string): number {
   const toMinutes = (value: string) => {
@@ -82,6 +83,7 @@ export class BookingCheckoutService {
         payment.status === BookingPaymentStatus.PENDING &&
         payment.checkoutExpiresAt &&
         payment.checkoutExpiresAt.getTime() > Date.now();
+      if (active) assertVnpayPaymentAmount(Number(payment.amount));
       return {
         ...result,
         status: payment.status,
@@ -142,6 +144,7 @@ export class BookingCheckoutService {
           bookingId: booking.id,
           amount: 0,
           currency: 'VND',
+          gateway: 'INTERNAL',
           status: BookingPaymentStatus.PAID,
         }),
       );
@@ -151,15 +154,17 @@ export class BookingCheckoutService {
         payment_status: BookingPaymentStatus.PAID,
         payment_reference: String(payment.id),
       });
-      await this.recordBookingRevenue(
-        manager,
-        {
-          id: booking.id,
-          instructor_id: booking.instructorId,
-          total_amount: booking.totalAmount,
-        } as BookingOrmEntity,
-        couponDiscount,
-      );
+      if (Number(booking.totalAmount) > 0) {
+        await this.recordBookingRevenue(
+          manager,
+          {
+            id: booking.id,
+            instructor_id: booking.instructorId,
+            total_amount: booking.totalAmount,
+          } as BookingOrmEntity,
+          couponDiscount,
+        );
+      }
       await this.meetingRooms.create(
         {
           bookingId: booking.id,
@@ -183,6 +188,7 @@ export class BookingCheckoutService {
       };
     }
 
+    assertVnpayPaymentAmount(payableAmount);
     const payment = await payments.save(
       payments.create({
         bookingId: booking.id,

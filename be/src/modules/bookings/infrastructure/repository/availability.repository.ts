@@ -339,6 +339,9 @@ export class AvailabilityRepository {
 
     const dayOfWeek = targetDate.getDay();
     const today = getVNDateTimeParts().dateStr;
+    if (date < today) {
+      return { available: false, start: null, end: null, busy: [] };
+    }
 
     const [recurring, exceptions, bookings] = await Promise.all([
       checkoutRepository(this.userRepository).manager.find(
@@ -377,24 +380,29 @@ export class AvailabilityRepository {
     );
     const fullDayOff = blockingExceptions.some((e) => e.is_unavailable);
 
-    // Window = span của recurring ∪ extra exceptions trong ngày.
-    const starts = [
-      ...activeRecurring.map((r) => toMinutes(r.start_time)),
-      ...extraExceptions.map((e) => toMinutes(e.start_time!)),
-    ];
-    const ends = [
-      ...activeRecurring.map((r) => toMinutes(r.end_time)),
-      ...extraExceptions.map((e) => toMinutes(e.end_time!)),
-    ];
+    const windows = [...activeRecurring, ...extraExceptions]
+      .map((entry) => ({
+        start: toMinutes(entry.start_time!),
+        end: toMinutes(entry.end_time!),
+      }))
+      .filter(({ start, end }) => start < end)
+      .sort((a, b) => a.start - b.start);
 
-    if (fullDayOff || starts.length === 0) {
+    if (fullDayOff || windows.length === 0) {
       return { available: false, start: null, end: null, busy: [] };
     }
 
-    let windowStart = Math.min(...starts);
-    const windowEnd = Math.max(...ends);
-
+    let windowStart = windows[0].start;
+    let windowEnd = windows[0].end;
+    const fmt = (m: number) =>
+      `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
     const busy: { start: string; end: string }[] = [];
+    for (const window of windows.slice(1)) {
+      if (window.start > windowEnd) {
+        busy.push({ start: fmt(windowEnd), end: fmt(window.start) });
+      }
+      windowEnd = Math.max(windowEnd, window.end);
+    }
 
     for (const e of blockingExceptions) {
       if (!e.is_unavailable && e.start_time && e.end_time) {
@@ -406,9 +414,6 @@ export class AvailabilityRepository {
       if (!blocksSlot(b)) continue;
       busy.push({ start: b.start_time, end: b.end_time });
     }
-
-    const fmt = (m: number) =>
-      `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
     if (date === today) {
       const nowMin = toMinutes(getVNDateTimeParts().timeStr);

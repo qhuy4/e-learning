@@ -7,13 +7,17 @@ import {
 } from '@nestjs/common';
 import { DataSource, EntityManager, ObjectLiteral, Repository } from 'typeorm';
 
-const checkoutContext = new AsyncLocalStorage<EntityManager>();
+const checkoutContext = new AsyncLocalStorage<{
+  manager: EntityManager;
+  onCommit: (() => void)[];
+}>();
 
 export function checkoutRepository<T extends ObjectLiteral>(
   repository: Repository<T>,
 ): Repository<T> {
   return (
-    checkoutContext.getStore()?.getRepository(repository.target) ?? repository
+    checkoutContext.getStore()?.manager.getRepository(repository.target) ??
+    repository
   );
 }
 
@@ -21,12 +25,21 @@ export function checkoutRepository<T extends ObjectLiteral>(
 export class CheckoutTransaction {
   constructor(private readonly dataSource: DataSource) {}
 
-  run<T>(work: (manager: EntityManager) => Promise<T>): Promise<T> {
+  async run<T>(work: (manager: EntityManager) => Promise<T>): Promise<T> {
     const existing = checkoutContext.getStore();
-    if (existing) return work(existing);
-    return this.dataSource.transaction((manager) =>
-      checkoutContext.run(manager, () => work(manager)),
+    if (existing) return work(existing.manager);
+    const onCommit: (() => void)[] = [];
+    const result = await this.dataSource.transaction((manager) =>
+      checkoutContext.run({ manager, onCommit }, () => work(manager)),
     );
+    for (const callback of onCommit) callback();
+    return result;
+  }
+
+  afterCommit(callback: () => void): void {
+    const context = checkoutContext.getStore();
+    if (context) context.onCommit.push(callback);
+    else callback();
   }
 
   async once<T>(

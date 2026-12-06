@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import {
     DURATION_OPTIONS,
+    addMinutesToTime,
     type DurationMinutes,
     formatSlotLabel,
     formatTimeLabel,
@@ -34,16 +35,6 @@ interface DateSlotPickerProps {
     startTimes: string[];
     activeTime: string;
     onSelectTime: (slot: string) => void;
-}
-function addMinutesToTime(timeStr: string, minutesToAdd: number): string {
-    const [h, m] = timeStr.split(":").map(Number);
-    if (isNaN(h) || isNaN(m)) return "";
-
-    const totalMinutes = h * 60 + m + minutesToAdd;
-    const endH = Math.floor(totalMinutes / 60) % 24;
-    const endM = totalMinutes % 60;
-
-    return `${String(endH).padStart(2, "0")}:${String(endM).padStart(2, "0")}`;
 }
 export function DateSlotPicker({
     daysList,
