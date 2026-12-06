@@ -37,6 +37,7 @@ import { UserRole } from '@/modules/users/domain/enum/user.role';
 import { CourseSubmittedForReviewEvent } from '@/modules/courses/application/event/course-submitted-for-review.event';
 import { CourseStatus } from '@/modules/courses/domain/enum/course-status.enum';
 import { cefrIndex } from '@/modules/student-assessment/domain/cefr';
+import { assertCoursePrice } from '@/common/pricing/vnd-pricing';
 
 const PENDING_REVIEW_STATUS = CourseStatus.PENDING_REVIEW;
 
@@ -98,6 +99,9 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
     const submittedForReview =
       newStatus === PENDING_REVIEW_STATUS &&
       previousStatus !== PENDING_REVIEW_STATUS;
+    if (command.data.price != null || submittedForReview) {
+      assertCoursePrice(command.data.price ?? course.price);
+    }
     const owner =
       newStatus !== undefined
         ? await this.userRepo.findOne({

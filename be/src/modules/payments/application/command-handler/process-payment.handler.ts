@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { CheckoutTransaction } from '@/common/database/checkout-transaction';
+import { assertVnpayPaymentAmount } from '@/common/pricing/vnd-pricing';
 
 import { ProcessPaymentCommand } from '@/modules/payments/application/command/process-payment.command';
 import { Payment } from '@/modules/payments/domain/entity/payment.entity';
@@ -67,6 +68,7 @@ export class ProcessPaymentHandler implements ICommandHandler<ProcessPaymentComm
           'Bạn không có quyền thanh toán đơn hàng này.',
         );
       if (order.status === OrderStatus.PENDING) {
+        if (gateway === PaymentGateway.VNPAY) assertVnpayPaymentAmount(order.total);
         const courses = await manager.query(
           `SELECT c.status, c.deleted_at FROM courses c JOIN order_items oi ON oi.course_id=c.id
            WHERE oi.order_id=$1 ORDER BY c.id FOR SHARE OF c`, [orderId],
@@ -128,10 +130,10 @@ export class ProcessPaymentHandler implements ICommandHandler<ProcessPaymentComm
 
           const amount = order.total;
           const currency = order.currency;
+          const isVnpay = gateway === PaymentGateway.VNPAY;
           const created = await this.paymentRepository.create(
             Payment.create({ orderId, gateway, amount, currency }),
           );
-          const isVnpay = gateway === PaymentGateway.VNPAY;
           const reference = isVnpay ? `C${orderId}P${created.id}` : undefined;
           const checkoutDate = new Date();
           const stripeKey =

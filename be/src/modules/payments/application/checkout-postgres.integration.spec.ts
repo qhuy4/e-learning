@@ -302,10 +302,10 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
 
     it('uses one QueryDR worker claim then grants access after a missing IPN', async () => {
       const [order] = await db.query(
-        "INSERT INTO orders (user_id,status,total,currency) VALUES (7,'1',100,'VND') RETURNING id",
+        "INSERT INTO orders (user_id,status,total,currency) VALUES (7,'1',10000,'VND') RETURNING id",
       );
       await db.query(
-        'INSERT INTO order_items (order_id,course_id,instructor_id,final_price,discount_amount) VALUES ($1,13,9,100,0)',
+        'INSERT INTO order_items (order_id,course_id,instructor_id,final_price,discount_amount) VALUES ($1,13,9,10000,0)',
         [order.id],
       );
       const payment = await start.execute({
@@ -318,7 +318,7 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
       const vnpay = {
         queryTransaction: jest.fn().mockRejectedValueOnce(new Error('provider timeout')).mockResolvedValue({
           orderId: order.id,
-          amount: 100,
+          amount: 10_000,
           status: 'success',
           transactionId: 'sandbox-verified-2',
           rawResponse: {},

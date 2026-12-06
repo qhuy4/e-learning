@@ -20,6 +20,7 @@ import { CategoryCourseOrmEntity } from '@/modules/categories/infrastructure/ent
 
 import { BadRequestException, Inject, ConflictException } from '@nestjs/common';
 import { cefrIndex } from '@/modules/student-assessment/domain/cefr';
+import { assertCoursePrice } from '@/common/pricing/vnd-pricing';
 
 @CommandHandler(CreateCourseCommand)
 export class CreateCourseHandler implements ICommandHandler<CreateCourseCommand> {
@@ -38,6 +39,7 @@ export class CreateCourseHandler implements ICommandHandler<CreateCourseCommand>
   ) {}
 
   async execute(command: CreateCourseCommand) {
+    assertCoursePrice(command.price ?? 0);
     if (
       command.cefrLevelStart &&
       command.cefrLevelEnd &&

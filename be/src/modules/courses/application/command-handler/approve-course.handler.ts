@@ -1,4 +1,5 @@
 import { CourseModerationRepository } from '../../infrastructure/repository/course-moderation.repository';
+import { assertCoursePrice } from '@/common/pricing/vnd-pricing';
 import {
   ConflictException,
   ForbiddenException,
@@ -57,6 +58,7 @@ export class ApproveCourseHandler
       throw new ForbiddenException('Hồ sơ giảng viên chưa được duyệt để xuất bản khóa học.');
     }
 
+    assertCoursePrice(course.price);
     await this.moderation.publish(String(course.id), command.reviewerId);
 
     this.eventBus.publish(

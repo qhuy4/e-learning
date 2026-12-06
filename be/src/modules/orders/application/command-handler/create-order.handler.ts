@@ -12,6 +12,7 @@ import {
 import { OrderStatus } from '@/modules/orders/domain/enum/order-status.enum';
 import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
 import { CourseStatus } from '@/modules/courses/domain/enum/course-status.enum';
+import { assertCoursePrice } from '@/common/pricing/vnd-pricing';
 
 import { grantCheckoutEnrollment } from '@/modules/enrollments/infrastructure/repository/checkout-enrollment';
 import { CouponRedemptionService } from '@/modules/coupons/application/coupon-redemption.service';
@@ -78,6 +79,8 @@ export class CreateOrderHandler implements ICommandHandler<CreateOrderCommand> {
         'Một số khóa học không còn khả dụng để mua.',
       );
     }
+
+    for (const course of courses) assertCoursePrice(Number(course.price));
 
     const [pending] = await manager.query(
       `SELECT o.id FROM orders o JOIN order_items oi ON oi.order_id=o.id

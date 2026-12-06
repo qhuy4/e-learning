@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Input } from "@fe/components/ui/input";
 import { Label } from "@fe/components/ui/label";
 import { Button } from "@fe/components/ui/button";
+import { COURSE_PRICE_MESSAGE, isValidCoursePrice } from "@fe/lib/vnd-pricing";
 import {ImagePlus,Type,DollarSign,AlignLeft,CheckCircle2,Plus,Trash2,X,Tag,ChevronDown,ChevronRight,} from "lucide-react";
 import {Card,CardContent,CardHeader,CardTitle,CardDescription,
 } from "@fe/components/ui/card";
@@ -16,6 +17,7 @@ interface CourseInfoStepProps {
 }
 
 export function CourseInfoStep({ data, updateData }: CourseInfoStepProps) {
+  const invalidPrice = !isValidCoursePrice(Number(data.price ?? 0));
   const benefits = data.benefits || [""];
   const { data: categoriesData } = useGetCategories();
   const selectedCategories = data.categories || [];
@@ -440,6 +442,9 @@ export function CourseInfoStep({ data, updateData }: CourseInfoStepProps) {
                   id="price"
                   type="number"
                   min="0"
+                  step="1"
+                  aria-invalid={invalidPrice}
+                  aria-describedby="course-price-help"
                   placeholder="500000"
                   value={data.price ?? ""}
                   onChange={(e) =>
@@ -450,6 +455,12 @@ export function CourseInfoStep({ data, updateData }: CourseInfoStepProps) {
                   className="h-11 pl-10 rounded-sm"
                 />
               </div>
+              <p
+                id="course-price-help"
+                className={invalidPrice ? "text-xs text-destructive" : "text-xs text-muted-foreground"}
+              >
+                {COURSE_PRICE_MESSAGE} Giá tính theo số đồng nguyên.
+              </p>
             </div>
 
             <div className="space-y-2 pt-4 border-t border-border">

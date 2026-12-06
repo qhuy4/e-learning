@@ -25,6 +25,7 @@ import {
   TabsContent,
 } from "@fe/components/ui/tabs";
 import { Separator } from "@fe/components/ui/separator";
+import { COURSE_PRICE_MESSAGE, isValidCoursePrice } from "@fe/lib/vnd-pricing";
 
 function isEditable(status: number) {
   return status === 1 || status === 4;
@@ -79,6 +80,12 @@ export default function CreateCoursePage() {
   const statusCfg = COURSE_STATUS_CONFIG[currentStatus];
   const canEdit = !isEditMode || isEditable(currentStatus);
 
+  const validatePrice = () => {
+    if (isValidCoursePrice(Number(courseData.price ?? 0))) return true;
+    toast.error(COURSE_PRICE_MESSAGE);
+    return false;
+  };
+
   const createFormData = (data: Course, status?: number): FormData => {
     const formData = new FormData();
     formData.append("title", data.title);
@@ -109,6 +116,7 @@ export default function CreateCoursePage() {
   };
 
   const handleCreateDraft = () => {
+    if (!validatePrice()) return;
     if (!courseData.title.trim()) {
       toast.error("Vui lòng nhập tên khóa học!");
       return;
@@ -125,6 +133,7 @@ export default function CreateCoursePage() {
   };
 
   const handleSaveChanges = () => {
+    if (!validatePrice()) return;
     const tid = toast.loading("Đang lưu thay đổi...");
     const formData = createFormData(courseData);
     updateCourse(
@@ -137,6 +146,7 @@ export default function CreateCoursePage() {
   };
 
   const handleSubmitForReview = () => {
+    if (!validatePrice()) return;
     const sections = courseData.sections ?? [];
     const hasSections = sections.length > 0;
     const hasLessons = sections.some((s) => (s.lessons ?? []).length > 0);
@@ -192,6 +202,7 @@ export default function CreateCoursePage() {
   };
 
   const handlePreview = () => {
+    if (canEdit && !validatePrice()) return;
     if (!isEditMode && !courseData.title.trim()) {
       toast.error("Vui lòng nhập tên khóa học!");
       return;
