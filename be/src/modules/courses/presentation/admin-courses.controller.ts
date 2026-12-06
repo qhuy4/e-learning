@@ -1,5 +1,9 @@
 import { ModerateCourseCommand } from '../application/command-handler/moderate-course.handler';
 import {
+  AdminCourseStatsDto,
+  GetAdminCourseStatsQuery,
+} from '../application/query-handler/get-admin-course-stats.handler';
+import {
   Controller,
   Get,
   Param,
@@ -7,6 +11,7 @@ import {
   Query,
   Body,
   UseGuards,
+  ParseEnumPipe,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
 import { RolesGuard } from '@/common/guards/roles.guard';
@@ -15,7 +20,10 @@ import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { Role } from '@/common/enum/role.enum';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { PaginationDto } from '@/common/pagination/pagination.dto';
-import { GetAdminCoursesQuery } from '@/modules/courses/application/query/get-admin-courses.query';
+import {
+  CourseRatingFilter,
+  GetAdminCoursesQuery,
+} from '@/modules/courses/application/query/get-admin-courses.query';
 import { GetAdminCourseByIdQuery } from '@/modules/courses/application/query/get-admin-course-by-id.query';
 import { ReviewCourseCommand } from '@/modules/courses/application/command/review-course.command';
 import { UpdateLessonCommand } from '@/modules/lessons/application/command/update-lesson.command';
@@ -35,6 +43,8 @@ export class AdminCoursesController {
     @Query('keyword') keyword?: string,
     @Query('status') status?: number,
     @Query('instructorId') instructorId?: number,
+    @Query('rating', new ParseEnumPipe(CourseRatingFilter, { optional: true }))
+    rating?: CourseRatingFilter,
   ) {
     return this.queryBus.execute(
       new GetAdminCoursesQuery({
@@ -43,6 +53,7 @@ export class AdminCoursesController {
         keyword,
         status,
         instructorId,
+        rating,
         sortBy: query.sortBy,
         sortOrder: query.sortOrder,
       }),
@@ -52,6 +63,11 @@ export class AdminCoursesController {
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.queryBus.execute(new GetAdminCourseByIdQuery({ id }));
+  }
+
+  @Get(':id/statistics')
+  statistics(@Param('id') id: string, @Query() filters: AdminCourseStatsDto) {
+    return this.queryBus.execute(new GetAdminCourseStatsQuery(id, filters));
   }
 
   @Patch(':id/suspend')

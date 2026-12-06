@@ -7,16 +7,6 @@ export class GetAdminCoursesHandler implements IQueryHandler<GetAdminCoursesQuer
   constructor(private readonly adminCourseRepository: AdminCourseRepository) {}
 
   async execute(query: GetAdminCoursesQuery) {
-    const { page, limit, keyword, status, instructorId, sortBy, sortOrder } =
-      query.data;
-    return this.adminCourseRepository.findAll({
-      page,
-      limit,
-      keyword,
-      status,
-      instructorId,
-      sortBy,
-      sortOrder,
-    });
+    return this.adminCourseRepository.findAll(query.data);
   }
 }

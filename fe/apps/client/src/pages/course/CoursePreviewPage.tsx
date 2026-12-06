@@ -5,9 +5,7 @@ import { CourseContent } from "@/features/courses/components/CourseDetail/Course
 import { CourseLearningOutcomes } from "@/features/courses/components/CourseDetail/CourseLearningOutcomes";
 import { CourseSidebar } from "@/features/courses/components/CourseDetail/CourseSidebar";
 import { usePreviewCourse } from "@/features/courses/hooks/use-courses";
-
-const INSTRUCTOR_URL =
-  import.meta.env.VITE_INSTRUCTOR_URL ?? "http://localhost:5175";
+import { getPreviewReturnLink } from "@/features/courses/utils/preview-return-link";
 
 export const CoursePreviewPage = () => {
   const { token } = useParams<{ token: string }>();
@@ -21,6 +19,8 @@ export const CoursePreviewPage = () => {
   if (isError || !courseData) {
     return <div>Không tìm thấy khóa học hoặc không có quyền xem thử</div>;
   }
+
+  const returnLink = token ? getPreviewReturnLink(token, courseData.id) : undefined;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-6 flex flex-col gap-6">
@@ -39,13 +39,15 @@ export const CoursePreviewPage = () => {
           <Eye className="size-4" />
           Bạn đang xem trước khóa học
         </div>
-        <a
-          href={`${INSTRUCTOR_URL}/courses/${courseData.id}/edit`}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold text-amber-700 transition-colors hover:bg-amber-100"
-        >
-          Quay lại chỉnh sửa
-          <ExternalLink className="size-3.5" />
-        </a>
+        {returnLink && (
+          <a
+            href={returnLink.href}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold text-amber-700 transition-colors hover:bg-amber-100"
+          >
+            {returnLink.label}
+            <ExternalLink className="size-3.5" />
+          </a>
+        )}
       </div>
 
       {/* Course Header Hero */}

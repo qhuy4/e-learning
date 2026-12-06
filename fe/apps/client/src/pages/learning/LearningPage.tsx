@@ -1,5 +1,6 @@
 import { CourseSuspensionNotice } from '@/features/courses/components/CourseSuspensionNotice';
 import { CourseStatus } from '@/features/courses/types/course.enums';
+import { getPreviewReturnLink } from '@/features/courses/utils/preview-return-link';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -25,9 +26,6 @@ import {
   getLessonLockMessage,
   LOCK_MESSAGES,
 } from '../../features/learning/utils/lesson-lock';
-
-const INSTRUCTOR_URL =
-  import.meta.env.VITE_INSTRUCTOR_URL ?? 'http://localhost:5175';
 
 export const LearningPage = () => {
   const { courseSlug, lessonSlug } = useParams<{ courseSlug: string; lessonSlug?: string }>();
@@ -218,11 +216,7 @@ export const LearningPage = () => {
         previewMode={!!previewToken}
         isEnrolled={isEnrolled}
         previewToken={previewToken ?? undefined}
-        editUrl={
-          previewToken
-            ? `${INSTRUCTOR_URL}/courses/${courseData.id}/edit`
-            : undefined
-        }
+        previewReturnLink={previewToken ? getPreviewReturnLink(previewToken, courseData.id) : undefined}
       />
 
       <div className="flex flex-1 flex-col lg:flex-row h-[calc(100vh-64px)]">

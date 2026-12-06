@@ -1,11 +1,12 @@
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query"
+import type {CourseRatingFilter} from "@/features/courses/types/admin-course";
 import {adminCourseService} from "@/features/courses/services/admin-course.service"
 
 export const adminCourseKeys = {
     all: ["courses"] as const,
     lists: () => [...adminCourseKeys.all, "list"] as const,
-    list: (page: number, limit: number, search?: string, sortBy?: string, sortOrder?: string, status?: number) =>
-        [...adminCourseKeys.lists(), {page, limit, search, sortBy, sortOrder, status}] as const,
+    list: (page: number, limit: number, search?: string, sortBy?: string, sortOrder?: string, status?: number, rating?: CourseRatingFilter) =>
+        [...adminCourseKeys.lists(), {page, limit, search, sortBy, sortOrder, status, rating}] as const,
     details: () => [...adminCourseKeys.all, "detail"] as const,
     detail: (id: string) => [...adminCourseKeys.details(), id] as const,
 }
@@ -17,10 +18,11 @@ export function useAdminCourses(
     sortBy?: string,
     sortOrder?: "asc" | "desc",
     status?: number,
+    rating?: CourseRatingFilter,
 ) {
     return useQuery({
-        queryKey: adminCourseKeys.list(page, limit, search, sortBy, sortOrder, status),
-        queryFn: () => adminCourseService.getCourses(page, limit, search, sortBy, sortOrder, status),
+        queryKey: adminCourseKeys.list(page, limit, search, sortBy, sortOrder, status, rating),
+        queryFn: () => adminCourseService.getCourses(page, limit, search, sortBy, sortOrder, status, rating),
     })
 }
 

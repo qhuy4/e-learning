@@ -1,5 +1,6 @@
 import { CourseModerationRepository } from './infrastructure/repository/course-moderation.repository';
 import { ModerateCourseHandler } from './application/command-handler/moderate-course.handler';
+import { GetAdminCourseStatsHandler } from './application/query-handler/get-admin-course-stats.handler';
 import { forwardRef, Module } from '@nestjs/common';
 import { CourseOwnershipGuard } from '@/common/guards/course-ownership.guard';
 import { CqrsModule } from '@nestjs/cqrs';
@@ -95,6 +96,7 @@ import { QuizOptionOrmEntity } from '@/modules/quizzes/infrastructure/entity/qui
   providers: [
     CourseModerationRepository,
     ModerateCourseHandler,
+    GetAdminCourseStatsHandler,
     CourseOwnershipGuard,
     CourseRepository,
     AdminCourseRepository,
