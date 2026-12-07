@@ -8,6 +8,7 @@ import { io, type Socket } from "socket.io-client";
 export const NotificationType = {
   COURSE_APPROVED: "course.approved",
   COURSE_REJECTED: "course.rejected",
+  COURSE_SUSPENDED: "course.suspended",
   COURSE_PENDING_REVIEW: "course.pending_review",
   COURSE_REVIEW_CANCELLED: "course.review_cancelled",
 
@@ -57,6 +58,7 @@ export type NotificationTypeValue =
 export const NOTIFICATION_TYPE_LABELS: Record<string, string> = {
   [NotificationType.COURSE_APPROVED]: "Khoá học được duyệt",
   [NotificationType.COURSE_REJECTED]: "Khoá học bị từ chối",
+  [NotificationType.COURSE_SUSPENDED]: "Khóa học bị đình chỉ",
   [NotificationType.COURSE_PENDING_REVIEW]: "Khoá học chờ xét duyệt",
   [NotificationType.COURSE_REVIEW_CANCELLED]: "Rút yêu cầu xét duyệt",
 

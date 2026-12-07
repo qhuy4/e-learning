@@ -19,6 +19,7 @@ export interface Section {
 }
 
 export interface Course {
+  suspensionReason?: string | null;
   id?: string;
   title: string;
   description?: string;
@@ -54,6 +55,7 @@ export const CourseStatus = {
   REJECTED: 4,
   PUBLISHED: 5,
   ARCHIVED: 6,
+    SUSPENDED: 7,
 } as const;
 
 export type CourseStatus = (typeof CourseStatus)[keyof typeof CourseStatus];

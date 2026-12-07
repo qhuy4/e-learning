@@ -50,13 +50,18 @@ const local = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
       {
         VNP_TMN_CODE: 'TEST',
         VNP_HASH_SECRET: 'fixture-secret',
+        VNP_URL: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
         VNP_RETURN_URL: 'http://localhost/payments/webhook/vnpay',
       },
-      { skipProcessEnv: true },
     );
     const vnpay = new VnpayService(config);
     let service: BookingCheckoutService;
     let rooms: MeetingRoomRepositoryImpl;
+    let bookingAmount = 160_000;
+    const coupons = {
+      validate: jest.fn(),
+      recordUsage: jest.fn(),
+    };
     const input = {
       studentId: 10,
       instructorId: 20,
@@ -83,6 +88,7 @@ const local = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
         payment_reference varchar(64), coupon_id bigint, coupon_discount numeric DEFAULT 0,
         created_at timestamp DEFAULT now(), updated_at timestamp DEFAULT now()
       );
+      CREATE TABLE coupons (id bigint PRIMARY KEY, code text);
       CREATE TABLE booking_payments (
         id bigserial PRIMARY KEY, booking_id bigint UNIQUE REFERENCES bookings(id) ON DELETE CASCADE,
         gateway varchar(24) DEFAULT 'VNPAY', status smallint DEFAULT 1, amount numeric,
@@ -142,12 +148,12 @@ const local = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
               booking_date: command.bookingDate,
               start_time: command.startTime,
               end_time: command.endTime,
-              total_amount: 160000,
+              total_amount: bookingAmount,
             });
             return {
               id: Number(saved.id),
               instructorId: command.instructorId,
-              totalAmount: 160000,
+              totalAmount: bookingAmount,
             };
           }),
       };
@@ -157,11 +163,13 @@ const local = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
         checkout,
         vnpay,
         rooms,
-        {} as never,
+        coupons as never,
       );
     });
 
     beforeEach(async () => {
+      bookingAmount = 160_000;
+      jest.clearAllMocks();
       await db.query(
         'TRUNCATE checkout_requests, bookings, booking_payments, meeting_rooms, revenue_splits RESTART IDENTITY',
       );
@@ -233,6 +241,56 @@ const local = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
       expect(
         await db.query('SELECT request_key FROM checkout_requests'),
       ).toHaveLength(1);
+    });
+
+    it('confirms only one of two competing free bookings and replays the winner', async () => {
+      bookingAmount = 0;
+      const createVnpay = jest.spyOn(vnpay, 'createPaymentUrl');
+      try {
+        const requests = [
+          input,
+          { ...input, studentId: 11, idempotencyKey: 'competing-free-booking' },
+        ];
+        const outcomes = await Promise.allSettled(requests.map((request) => service.createCheckout(request)));
+        const winner = outcomes.findIndex((outcome) => outcome.status === 'fulfilled');
+        const result = outcomes[winner];
+        expect(result?.status).toBe('fulfilled');
+        if (result?.status !== 'fulfilled') throw new Error('Expected a successful booking');
+        const first = result.value;
+        expect(outcomes[1 - winner]).toMatchObject({ status: 'rejected', reason: new Error('slot occupied') });
+        await expect(service.createCheckout(requests[winner])).resolves.toEqual(first);
+        expect(first).toMatchObject({ amount: 0, status: 2 });
+        expect(first.paymentUrl).toContain('/payment/result?type=booking');
+        expect(createVnpay).not.toHaveBeenCalled();
+        expect(await db.query('SELECT status FROM bookings')).toEqual([{ status: 2 }]);
+        expect(await db.query('SELECT gateway FROM booking_payments')).toEqual([{ gateway: 'INTERNAL' }]);
+        expect(await db.query('SELECT id FROM meeting_rooms')).toHaveLength(1);
+        expect(await db.query('SELECT booking_id FROM revenue_splits')).toHaveLength(0);
+      } finally {
+        createVnpay.mockRestore();
+      }
+    });
+
+    it('rolls back a booking when its discounted total is below 10,000 VND', async () => {
+      coupons.validate.mockResolvedValueOnce({
+        coupon: { id: 12 },
+        discountAmount: bookingAmount - 9_999,
+      });
+      await expect(service.createCheckout({ ...input, couponId: 12 })).rejects.toThrow('10.000 ₫');
+      for (const table of ['bookings', 'booking_payments', 'checkout_requests']) {
+        expect(await db.query('SELECT * FROM ' + table)).toHaveLength(0);
+      }
+      expect(coupons.recordUsage).not.toHaveBeenCalled();
+    });
+
+    it('confirms a fully discounted booking without issuing a VNPay link', async () => {
+      const coupon = { id: 12 };
+      coupons.validate.mockResolvedValueOnce({ coupon, discountAmount: bookingAmount });
+      const result = await service.createCheckout({ ...input, couponId: 12 });
+      expect(result).toMatchObject({ amount: 0, status: 2 });
+      expect(result.paymentUrl).toContain('/payment/result?type=booking');
+      expect(coupons.recordUsage).toHaveBeenCalledTimes(1);
+      expect(await db.query('SELECT gateway FROM booking_payments')).toEqual([{ gateway: 'INTERNAL' }]);
     });
 
     it('rolls back booking, payment and key on checkout failure and allows the same key to retry', async () => {

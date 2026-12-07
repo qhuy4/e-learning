@@ -1,3 +1,5 @@
+import { requireSuspendedCourseAccess } from '@/modules/courses/application/require-course-visibility';
+import { DataSource } from 'typeorm';
 import {
   Controller,
   Get,
@@ -27,16 +29,19 @@ export class StudentCourseQuestionsController {
   constructor(
     private readonly commandBus: CommandBus,
     private readonly queryBus: QueryBus,
+    private readonly db: DataSource,
   ) {}
 
   @Get('courses/:courseId/questions')
   @UseGuards(JwtOptionalAuthGuard)
   async findCourseQuestions(
+    @CurrentUser('id') userId: number | undefined,
     @Param('courseId', ParseIntPipe) courseId: number,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
     @Query('status') status?: string,
   ) {
+    await requireSuspendedCourseAccess(this.db, courseId, userId);
     const result = await this.queryBus.execute<
       GetCourseQuestionsQuery,
       CourseQuestionsPage
@@ -76,11 +81,12 @@ export class StudentCourseQuestionsController {
 
   @Get('course-questions/:id')
   @UseGuards(JwtOptionalAuthGuard)
-  async findOne(@Param('id', ParseIntPipe) id: number) {
+  async findOne(@Param('id', ParseIntPipe) id: number, @CurrentUser('id') userId?: number) {
     const question = await this.queryBus.execute<
       GetAdminQuestionDetailQuery,
       CourseQuestion
     >(new GetAdminQuestionDetailQuery({ id }));
+    await requireSuspendedCourseAccess(this.db, question.courseId, userId);
     return AdminQuestionResponseMapper.toResponse(question);
   }
 

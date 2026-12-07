@@ -1,14 +1,17 @@
+import { courseService } from "@/features/courses/services/course.service";
 import { NavLink, Outlet, useParams, useNavigate } from "react-router";
-import { ChevronLeft, Eye, Undo2 } from "lucide-react";
+import { ChevronLeft, CopyPlus, Eye, Mail, TriangleAlert, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useGetCourseDetail, useCancelReview, useCreatePreviewToken, useUpdateCourse } from "@/features/courses/hook/use-courses";
 import { getErrorMessage } from "@/shared/utils/error";
-import { Button } from "@fe/components/ui/button";
+import { Button, buttonVariants } from "@fe/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { cn } from "@fe/lib/utils";
 import { CourseRejectionFeedback } from "@/features/courses/components/course-rejection-feedback";
 import { CourseStatus, type Course } from "@/features/courses/types/course.types";
+
+const suspensionActionClass = "h-10 w-full justify-center gap-2 px-3";
 
 const COURSE_TABS = [
   { label: "Tổng quan", to: "" },
@@ -25,6 +28,7 @@ export default function CourseDetailLayout() {
   const navigate = useNavigate();
   const { data: courseResponse, error, isError, refetch } = useGetCourseDetail(courseId);
   const course: Course | undefined = courseResponse?.data;
+  const [cloning, setCloning] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const { mutateAsync: cancelReview, isPending: isCanceling } = useCancelReview();
@@ -173,6 +177,61 @@ export default function CourseDetailLayout() {
         )}
         </div>
       {isRejected && <CourseRejectionFeedback reason={course?.rejectReason} />}
+      {course?.status === CourseStatus.SUSPENDED && (
+        <section
+          aria-labelledby="course-suspension-title"
+          className="rounded-xl border border-amber-300/80 bg-amber-50/70 p-4 dark:border-amber-800/60 dark:bg-amber-950/25 sm:p-5"
+        >
+          <div className="flex items-start gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-100 text-amber-800 dark:bg-amber-900/45 dark:text-amber-300">
+              <TriangleAlert className="size-4" aria-hidden />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <h2 id="course-suspension-title" className="font-semibold text-foreground">
+                Phiên bản này đã bị đình chỉ
+              </h2>
+              <p className="break-words whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
+                <span className="font-medium text-foreground">Lý do</span>
+                {" — "}
+                {course.suspensionReason?.trim() || "Chưa có lý do được ghi nhận."}
+              </p>
+            </div>
+          </div>
+          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+            Bạn có thể đề nghị quản trị viên xem xét gỡ đình chỉ hoặc sao chép phiên bản này để chỉnh sửa và gửi duyệt.
+          </p>
+          <div className="mt-4 grid w-full max-w-[28rem] grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <a
+              href={CLIENT_URL + "/contact"}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn(buttonVariants({ variant: "outline" }), suspensionActionClass)}
+            >
+              <Mail className="size-4" aria-hidden />
+              Liên hệ quản trị viên
+            </a>
+            <Button
+              type="button"
+              className={suspensionActionClass}
+              disabled={cloning}
+              onClick={async () => {
+                setCloning(true);
+                try {
+                  const result = await courseService.cloneCourse(String(course.id));
+                  navigate("/courses/" + result.data.id + "/edit");
+                } catch (error) {
+                  toast.error(getErrorMessage(error));
+                } finally {
+                  setCloning(false);
+                }
+              }}
+            >
+              <CopyPlus className="size-4" aria-hidden />
+              {cloning ? "Đang sao chép…" : "Sao chép thành bản nháp"}
+            </Button>
+          </div>
+        </section>
+      )}
       {/* Tabs */}
       <div className="border-b">
         <nav className="flex gap-0 -mb-px">

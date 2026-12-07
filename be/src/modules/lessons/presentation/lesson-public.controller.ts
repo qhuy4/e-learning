@@ -1,3 +1,8 @@
+import { requireSuspendedCourseAccess } from '@/modules/courses/application/require-course-visibility';
+import { DataSource } from 'typeorm';
+import { JwtOptionalAuthGuard } from '@/common/guards/jwt-optional.guard';
+import { CurrentUser } from '@/common/decorators/current-user.decorator';
+import { UseGuards } from '@nestjs/common';
 import { Controller, Get, Param, ParseIntPipe, Query, Req, Logger } from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 import { JwtService } from '@nestjs/jwt';
@@ -12,6 +17,7 @@ export class LessonPublicController {
 
   constructor(
     private readonly queryBus: QueryBus,
+    private readonly db: DataSource,
     private readonly jwtService: JwtService,
   ) {}
 
@@ -54,7 +60,12 @@ export class LessonPublicController {
   }
 
   @Get(':id')
-  getById(@Param('id', ParseIntPipe) id: number) {
+  @UseGuards(JwtOptionalAuthGuard)
+  async getById(@Param('id', ParseIntPipe) id: number, @CurrentUser('id') userId?: number) {
+    const [lesson] = await this.db.query(
+      'SELECT s.course_id FROM lessons l JOIN sections s ON s.id=l.section_id WHERE l.id=$1', [id],
+    );
+    if (lesson) await requireSuspendedCourseAccess(this.db, lesson.course_id, userId);
     return this.queryBus.execute(new GetLessonByIdQuery(id));
   }
 }

@@ -1,3 +1,5 @@
+import { DataSource } from 'typeorm';
+import { deleteUnusedCourseAsset } from '@/common/storage/application/delete-unused-course-asset';
 import { HttpStatus, Inject } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { AppException } from '@/common/exception/app.exception';
@@ -15,6 +17,7 @@ import { UpdateCourseThumbnailCommand } from '@/modules/courses/application/comm
 @CommandHandler(UpdateCourseThumbnailCommand)
 export class UpdateCourseThumbnailHandler implements ICommandHandler<UpdateCourseThumbnailCommand> {
   constructor(
+    private readonly db: DataSource,
     @Inject(COURSE_REPOSITORY)
     private readonly courseRepository: ICourseRepository,
 
@@ -42,7 +45,7 @@ export class UpdateCourseThumbnailHandler implements ICommandHandler<UpdateCours
     const updatedCourse = await this.courseRepository.update(course);
 
     if (oldThumbnail && oldThumbnail !== command.key) {
-      await this.storage.delete(oldThumbnail);
+      await deleteUnusedCourseAsset(this.db, this.storage, oldThumbnail).catch(() => undefined);
     }
 
     return updatedCourse;

@@ -36,6 +36,21 @@ describe('payment amount and ownership checks', () => {
     expect(vnpay.createPaymentUrl).toHaveBeenCalledWith(expect.objectContaining({ orderId: 5, amount: 250000, currency: 'VND' }));
   });
 
+  it.each([1, 9_999])('rejects a persisted VNPay total of %i before creating a payment', async (total) => {
+    orders.findById.mockResolvedValue({ userId: 7, total, status: OrderStatus.PENDING });
+    await expect(handler.execute(new ProcessPaymentCommand({
+      userId: 7, orderId: 5, gateway: PaymentGateway.VNPAY,
+    }))).rejects.toThrow('10.000 ₫');
+    expect(payments.create).not.toHaveBeenCalled();
+    expect(vnpay.createPaymentUrl).not.toHaveBeenCalled();
+  });
+
+  it('accepts the exact 10,000 VND VNPay minimum', async () => {
+    orders.findById.mockResolvedValue({ userId: 7, total: 10_000, currency: 'VND', status: OrderStatus.PENDING });
+    await handler.execute(new ProcessPaymentCommand({ userId: 7, orderId: 5, gateway: PaymentGateway.VNPAY }));
+    expect(vnpay.createPaymentUrl).toHaveBeenCalledWith(expect.objectContaining({ amount: 10_000 }));
+  });
+
   it('rejects payment for another user and unsupported gateways', async () => {
     await expect(handler.execute(new ProcessPaymentCommand({ userId: 8, orderId: 5, gateway: PaymentGateway.VNPAY }))).rejects.toBeInstanceOf(ForbiddenException);
     await expect(handler.execute(new ProcessPaymentCommand({ userId: 7, orderId: 5, gateway: PaymentGateway.MOMO }))).rejects.toBeInstanceOf(BadRequestException);

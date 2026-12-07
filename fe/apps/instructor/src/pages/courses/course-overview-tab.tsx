@@ -27,7 +27,7 @@ function formatPrice(price: number): string {
 }
 
 function canEditCourse(status?: number): boolean {
-  return status !== 2 && status !== 6;
+  return status !== 2 && status !== 6 && status !== 7;
 }
 
 function formatDuration(seconds: number): string {

@@ -5,6 +5,7 @@ import { InstructorProfileTypeOrmEntity } from '@/modules/instructors/infrastruc
 import { UpdateTeachingProfileDto } from '@/modules/instructors/presentation/dto/update-teaching-profile.dto';
 import { AppException } from '@/common/exception/app.exception';
 import { ErrorCode } from '@/common/enum/error-code.enum';
+import { assertBookingHourlyRate } from '@/common/pricing/vnd-pricing';
 
 interface TeachingProfileStats {
   courseCount: number;
@@ -78,7 +79,11 @@ export class TeachingProfileService {
     if ('experienceYears' in dto)
       patch.experienceYears = dto.experienceYears ?? null;
     if ('websiteUrl' in dto) patch.websiteUrl = dto.websiteUrl ?? null;
-    if ('hourlyRate' in dto) patch.hourlyRate = dto.hourlyRate ?? 0;
+    if ('hourlyRate' in dto) {
+      const rate = dto.hourlyRate ?? 0;
+      assertBookingHourlyRate(rate);
+      patch.hourlyRate = rate;
+    }
     if ('teachingLevels' in dto)
       patch.teachingLevels =
         dto.teachingLevels && dto.teachingLevels.length > 0

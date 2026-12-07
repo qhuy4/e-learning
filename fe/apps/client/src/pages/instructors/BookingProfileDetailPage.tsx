@@ -30,9 +30,10 @@ import {
     generateStartTimes,
 } from "@/features/instructors/config/slots";
 import { VoucherSelect } from "@/features/checkout/components/VoucherSelect";
-import type { CouponValidationResult } from "@/features/checkout/services/checkout.service";
+import { getApiErrorMessage, type CouponValidationResult } from "@/features/checkout/services/checkout.service";
 import { isAxiosError } from "axios";
 import { Button } from "@fe/components/ui/button";
+import { isValidBookingHourlyRate, isValidVnpayCheckoutAmount, VNPAY_AMOUNT_MESSAGE } from "@fe/lib/vnd-pricing";
 
 type BookingRequest = {
     key: string;
@@ -155,6 +156,15 @@ export const BookingProfileDetailPage = () => {
     if (isLoading) return <BookingLoading />;
     if (isError || !instructor) return <BookingNotFound />;
 
+    const subtotal = Math.round((instructor.hourlyRate * duration) / 60);
+    const amount = Math.max(0, subtotal - (appliedCoupon?.discountAmount ?? 0));
+    const priceError = !isValidBookingHourlyRate(instructor.hourlyRate)
+        ? "Học phí 1:1 của giảng viên hiện chưa hợp lệ. Bạn có thể đặt lịch khi học phí được cập nhật."
+        : !isValidVnpayCheckoutAmount(amount) ? VNPAY_AMOUNT_MESSAGE : null;
+    const submitError = booking.isError
+        ? getApiErrorMessage(booking.error, "Không thể đặt lịch. Vui lòng thử lại.")
+        : null;
+
     return (
         <main className="min-h-screen w-full bg-muted/30 pb-20 pt-8 text-foreground">
             <div className="relative w-full max-w-7xl mx-auto px-4 sm:px-6">
@@ -192,14 +202,16 @@ export const BookingProfileDetailPage = () => {
                             onNotesChange={setNotes}
                         />
 
-                        <div className="rounded-xl border bg-card p-5">
-                            <VoucherSelect
-                                bookingMinutes={duration}
-                                amount={Math.round((instructor.hourlyRate * duration) / 60)}
-                                selected={appliedCoupon}
-                                onSelect={setAppliedCoupon}
-                            />
-                        </div>
+                        {subtotal > 0 && (
+                            <div className="rounded-xl border bg-card p-5">
+                                <VoucherSelect
+                                    bookingMinutes={duration}
+                                    amount={subtotal}
+                                    selected={appliedCoupon}
+                                    onSelect={setAppliedCoupon}
+                                />
+                            </div>
+                        )}
 
                         {pendingRequest && (
                             <div className="rounded-xl border bg-card p-4 text-sm">
@@ -209,7 +221,7 @@ export const BookingProfileDetailPage = () => {
                                 </p>
                                 <div className="mt-3 flex flex-wrap gap-2">
                                     <Button disabled={booking.isPending} onClick={() => booking.mutate(pendingRequest)}>
-                                        Tiếp tục thanh toán
+                                        Tiếp tục yêu cầu
                                     </Button>
                                     <Button variant="outline" disabled={booking.isPending} onClick={() => saveBookingRequest(null)}>
                                         Chọn lịch khác
@@ -218,15 +230,10 @@ export const BookingProfileDetailPage = () => {
                             </div>
                         )}
                         <BookingSubmitSection
-                            isError={booking.isError}
+                            errorMessage={priceError ?? submitError}
                             isPending={booking.isPending}
-                            disabled={!activeTime || booking.isPending || !!pendingRequest || instructor.hourlyRate <= 0}
-                            amount={Math.max(
-                                0,
-                                Math.round((instructor.hourlyRate * duration) / 60) -
-                                    (appliedCoupon?.discountAmount ?? 0),
-                            )}
-                            isVoucherApplied={!!appliedCoupon}
+                            disabled={!activeTime || booking.isPending || !!pendingRequest || !!priceError}
+                            amount={amount}
                             userEmail={user?.email}
                             onConfirm={() => {
                                 const request = {
@@ -236,7 +243,7 @@ export const BookingProfileDetailPage = () => {
                                         startTime: `${activeTime}:00`,
                                         endTime: `${addMinutesToTime(activeTime, duration)}:00`,
                                         notes: [notes, "Múi giờ: ICT (GMT+7)"].filter(Boolean).join(" — "),
-                                        couponId: appliedCoupon?.id,
+                                        couponId: subtotal > 0 ? appliedCoupon?.id : undefined,
                                     },
                                 };
                                 saveBookingRequest(request);

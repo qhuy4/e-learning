@@ -1,3 +1,4 @@
+import { useAuth } from '@/features/auth/hooks/use-auth';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { learningService } from '../services/learning.service';
 import type { LessonNote } from '../types/learning.type';
@@ -9,9 +10,10 @@ export const useLessonBySlug = (
   lessonSlug: string | undefined,
   courseSlug?: string,
 ) => {
+  const { user } = useAuth();
   return useQuery({
     // Thêm courseSlug vào key tránh cache nhầm khi trùng slug giữa các version
-    queryKey: ['lesson', courseSlug, lessonSlug],
+    queryKey: ['lesson', courseSlug, lessonSlug, user?.id],
     queryFn: () => learningService.getLessonBySlug(lessonSlug!, courseSlug),
     enabled: !!lessonSlug,
     staleTime: STALE_TIME,
@@ -32,8 +34,9 @@ export const usePreviewLesson = (
 };
 
 export const useLearningCourse = (courseSlug: string | undefined) => {
+  const { user } = useAuth();
   return useQuery({
-    queryKey: ['learning-course', courseSlug],
+    queryKey: ['learning-course', courseSlug, user?.id],
     queryFn: () => learningService.getCourseBySlug(courseSlug!),
     enabled: !!courseSlug,
     staleTime: STALE_TIME,

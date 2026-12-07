@@ -25,6 +25,7 @@ const STATUS_LABELS: Record<number, string> = {
   4: "Bị từ chối",
   5: "Đã xuất bản",
   6: "Lưu trữ",
+  7: "Đã đình chỉ",
 };
 
 import { Button } from "@fe/components/ui/button";
@@ -312,6 +313,7 @@ export default function CoursesListPage() {
               <SelectItem value="4">Bị từ chối</SelectItem>
               <SelectItem value="5">Đã xuất bản</SelectItem>
               <SelectItem value="6">Lưu trữ</SelectItem>
+              <SelectItem value="7">Đã đình chỉ</SelectItem>
             </SelectContent>
           </Select>
         </div>

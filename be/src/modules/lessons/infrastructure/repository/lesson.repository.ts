@@ -196,7 +196,7 @@ export class LessonRepository implements ILessonRepository {
           'Không tìm thấy chương trong khóa học này.',
         );
       if (
-        [CourseStatus.PENDING_REVIEW, CourseStatus.ARCHIVED].includes(
+        [CourseStatus.PENDING_REVIEW, CourseStatus.ARCHIVED, CourseStatus.SUSPENDED].includes(
           course.status,
         )
       ) {

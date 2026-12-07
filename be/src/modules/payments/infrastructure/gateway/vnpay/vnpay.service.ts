@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
+import { assertVnpayPaymentAmount } from '@/common/pricing/vnd-pricing';
 
 import {
   PaymentGatewayService,
@@ -37,6 +38,7 @@ export class VnpayService implements PaymentGatewayService {
   }
 
   createPaymentUrl(input: CreatePaymentInput): Promise<CreatePaymentOutput> {
+    assertVnpayPaymentAmount(input.amount);
     const returnUrl = input.returnUrl ?? this.returnUrl;
     if (!this.tmnCode || !this.hashSecret || !returnUrl) {
       throw new Error(

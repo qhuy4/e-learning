@@ -85,6 +85,7 @@ export const PaymentResultPage = () => {
 
   if (String(lastBooking?.bookingId) !== bookingId) lastBooking = null;
   const bookingAmount = bookingQuery.data?.amount ?? null;
+  const isFreeBooking = isSuccess && isBooking && bookingAmount === 0;
   const bookingReference = bookingId;
 
   return (
@@ -109,7 +110,7 @@ export const PaymentResultPage = () => {
 
           {/* Tiêu đề + thông báo */}
           <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
-            {isSuccess ? "Thanh toán thành công!" : isPending ? "Đang xác nhận thanh toán" : isUnverified ? "Chưa xác minh được thanh toán" : "Thanh toán chưa hoàn tất"}
+            {isFreeBooking ? "Đặt lịch thành công!" : isSuccess ? "Thanh toán thành công!" : isPending ? "Đang xác nhận thanh toán" : isUnverified ? "Chưa xác minh được thanh toán" : "Thanh toán chưa hoàn tất"}
           </h1>
           <p className="mx-auto mt-2.5 max-w-sm text-sm leading-relaxed text-muted-foreground sm:text-base">
             {isSuccess
@@ -142,7 +143,7 @@ export const PaymentResultPage = () => {
                 <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                   <span className="text-muted-foreground">Số tiền</span>
                   <span className="font-bold text-foreground">
-                    {formatCurrency(isBooking ? bookingAmount! : displayAmount!)}
+                    {isFreeBooking ? "Miễn phí" : formatCurrency(isBooking ? bookingAmount! : displayAmount!)}
                   </span>
                 </div>
               )}

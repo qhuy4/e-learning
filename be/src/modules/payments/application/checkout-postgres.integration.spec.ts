@@ -7,6 +7,7 @@ import { CreateOrderHandler } from '@/modules/orders/application/command-handler
 import { CreateOrderCommand } from '@/modules/orders/application/command/create-order.command';
 import { CourseStatus } from '@/modules/courses/domain/enum/course-status.enum';
 import { ProcessPaymentHandler } from './command-handler/process-payment.handler';
+import { ProcessPaymentCommand } from './command/process-payment.command';
 import { ProcessPaymentCallbackHandler } from './command-handler/process-payment-callback.handler';
 import { VnpayReconciliationService } from './vnpay-reconciliation.service';
 import { Payment } from '../domain/entity/payment.entity';
@@ -152,6 +153,7 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
       payments as never,
       orders as never,
       transaction,
+      { publish: jest.fn() } as never,
     );
 
     beforeAll(async () => {
@@ -159,7 +161,7 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
       await db.query(`CREATE SCHEMA "${schema}"`);
       await db.query(`
       CREATE TABLE users (id bigint PRIMARY KEY);
-      CREATE TABLE courses (id bigint PRIMARY KEY, instructor_id bigint, price numeric, status int);
+      CREATE TABLE courses (id bigint PRIMARY KEY, instructor_id bigint, price numeric, status int, deleted_at timestamptz, title text);
       CREATE TABLE orders (id serial PRIMARY KEY, user_id bigint, coupon_id bigint, status varchar, total numeric, currency text, paid_at timestamptz, updated_at timestamptz);
       CREATE TABLE order_items (id serial PRIMARY KEY, order_id bigint, course_id bigint, instructor_id bigint, final_price numeric, discount_amount numeric);
       CREATE TABLE payments (id serial PRIMARY KEY, order_id bigint, gateway text, status varchar, amount numeric, currency text, transaction_id text, paid_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz);
@@ -283,12 +285,27 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
       });
     });
 
+    it('blocks a cached checkout link when a course is suspended', async () => {
+      await db.query('INSERT INTO courses (id,instructor_id,price,status) VALUES (14,9,250000,5)');
+      const order = await createOrder.execute(new CreateOrderCommand({
+        userId: 7, items: [{ courseId: 14 }], idempotencyKey: 'suspension-order',
+      }));
+      const checkout = () => start.execute(new ProcessPaymentCommand({
+        userId: 7, orderId: Number(order.id), gateway: PaymentGateway.VNPAY, idempotencyKey: 'suspension-payment',
+      }));
+      await checkout();
+      await db.query('UPDATE courses SET status=7 WHERE id=14');
+      await expect(checkout()).rejects.toThrow('không còn mở bán');
+      const [row] = await db.query('SELECT count(*)::int AS total FROM payments WHERE order_id=$1', [order.id]);
+      expect(row.total).toBe(1);
+    });
+
     it('uses one QueryDR worker claim then grants access after a missing IPN', async () => {
       const [order] = await db.query(
-        "INSERT INTO orders (user_id,status,total,currency) VALUES (7,'1',100,'VND') RETURNING id",
+        "INSERT INTO orders (user_id,status,total,currency) VALUES (7,'1',10000,'VND') RETURNING id",
       );
       await db.query(
-        'INSERT INTO order_items (order_id,course_id,instructor_id,final_price,discount_amount) VALUES ($1,13,9,100,0)',
+        'INSERT INTO order_items (order_id,course_id,instructor_id,final_price,discount_amount) VALUES ($1,13,9,10000,0)',
         [order.id],
       );
       const payment = await start.execute({
@@ -301,7 +318,7 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
       const vnpay = {
         queryTransaction: jest.fn().mockRejectedValueOnce(new Error('provider timeout')).mockResolvedValue({
           orderId: order.id,
-          amount: 100,
+          amount: 10_000,
           status: 'success',
           transactionId: 'sandbox-verified-2',
           rawResponse: {},

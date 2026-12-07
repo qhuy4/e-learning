@@ -1,3 +1,4 @@
+import { CourseModerationRepository } from '../../infrastructure/repository/course-moderation.repository';
 import { CommandHandler, EventBus, ICommandHandler } from '@nestjs/cqrs';
 import { ConflictException, ForbiddenException, HttpStatus } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -13,14 +14,13 @@ import { ReviewCourseCommand } from '@/modules/courses/application/command/revie
 import { CourseApprovedEvent } from '@/modules/courses/application/event/course-approved.event';
 import { CourseRejectedEvent } from '@/modules/courses/application/event/course-rejected.event';
 import { AdminCourseRepository } from '@/modules/courses/infrastructure/repository/admin-course.repository';
-import { CourseRepository } from '@/modules/courses/infrastructure/repository/course.repository';
 import { requireCourseRejectionReason } from '../course-review-reason';
 
 @CommandHandler(ReviewCourseCommand)
 export class ReviewCourseHandler implements ICommandHandler<ReviewCourseCommand> {
   constructor(
     private readonly adminCourseRepository: AdminCourseRepository,
-    private readonly courseRepository: CourseRepository,
+    private readonly moderation: CourseModerationRepository,
     @InjectRepository(InstructorProfileTypeOrmEntity)
     private readonly profileRepo: Repository<InstructorProfileTypeOrmEntity>,
     @InjectRepository(UserOrmEntity)
@@ -42,24 +42,22 @@ export class ReviewCourseHandler implements ICommandHandler<ReviewCourseCommand>
         throw new ForbiddenException('Hồ sơ giảng viên chưa được duyệt để xuất bản khóa học.');
       }
     }
-    if (status === CourseStatus.PUBLISHED) {
-      if (![CourseStatus.PENDING_REVIEW, CourseStatus.APPROVED].includes(course.status)) {
-        throw new ConflictException(
-          'Chỉ có thể xuất bản khóa học đang chờ duyệt hoặc đã duyệt.',
-        );
-      }
-      const domainCourse = await this.courseRepository.findById(Number(id));
-      if (domainCourse) {
-        domainCourse.publishedAt = new Date();
-        await this.courseRepository.update(domainCourse);
-        await this.courseRepository.archiveAncestorChain(domainCourse.parentId ?? null);
-      }
-    }
+    const allowed =
+      (status === CourseStatus.APPROVED && course.status === CourseStatus.PENDING_REVIEW) ||
+      (status === CourseStatus.REJECTED && [CourseStatus.PENDING_REVIEW, CourseStatus.REJECTED].includes(course.status)) ||
+      (status === CourseStatus.PUBLISHED && [CourseStatus.PENDING_REVIEW, CourseStatus.APPROVED].includes(course.status));
+    if (!allowed) throw new ConflictException('Không thể chuyển trạng thái khóa học qua thao tác xét duyệt này.');
+
     const reason =
       status === CourseStatus.REJECTED
         ? requireCourseRejectionReason(rejectReason)
         : undefined;
-    const result = await this.adminCourseRepository.review(id, status, reason);
+    if (status === CourseStatus.PUBLISHED) {
+      await this.moderation.publish(id, command.data.reviewerId ?? 0);
+    } else {
+      await this.adminCourseRepository.review(id, status, course.status, reason);
+    }
+    const result = await this.adminCourseRepository.findById(id);
 
     const courseId = Number(course.id);
     const courseTitle = course.title;

@@ -1,5 +1,5 @@
 import { CommandHandler, EventBus, ICommandHandler } from '@nestjs/cqrs';
-import { HttpStatus } from '@nestjs/common';
+import { BadRequestException, HttpStatus } from '@nestjs/common';
 import { AppException } from '@/common/exception/app.exception';
 import { ErrorCode } from '@/common/enum/error-code.enum';
 import { CreateBookingCommand } from '@/modules/bookings/application/command/create-booking.command';
@@ -14,6 +14,13 @@ import {
 import { lockBookingDay } from '../../infrastructure/repository/booking-slot';
 import { InstructorProfileTypeOrmEntity } from '@/modules/instructors/infrastructure/entity/instructor-profile.orm.entity';
 import { BookingCreatedEvent } from '@/modules/bookings/application/event/booking-events';
+import { assertBookingHourlyRate } from '@/common/pricing/vnd-pricing';
+import { BookingStatusEnum } from '../../domain/enum/booking-status.enum';
+import { BookingPaymentStatus } from '../../domain/enum/booking-payment-status.enum';
+
+const MIN_BOOKING_MINUTES = 15;
+const BOOKING_TIME = /^(?:[01]\d|2[0-3]):[0-5]\d(?::00)?$/;
+const MIDNIGHT_END = /^24:00(?::00)?$/;
 
 function toMin(t: string): number {
   const [h, m] = t.split(':').map(Number);
@@ -55,18 +62,20 @@ export class CreateBookingHandler implements ICommandHandler<CreateBookingComman
 
   private async create(command: CreateBookingCommand) {
     const { startTime, endTime } = command;
+    if (
+      !BOOKING_TIME.test(startTime) ||
+      !(BOOKING_TIME.test(endTime) || MIDNIGHT_END.test(endTime))
+    ) {
+      throw new BadRequestException(
+        'Giờ bắt đầu và kết thúc phải hợp lệ, tính theo phút.',
+      );
+    }
     const startMin = toMin(startTime);
     const endMin = toMin(endTime);
+    const duration = endMin - startMin;
 
-    if (
-      !Number.isFinite(startMin) ||
-      !Number.isFinite(endMin) ||
-      endMin <= startMin
-    ) {
-      throw new AppException(
-        ErrorCode.VALIDATION_ERROR,
-        HttpStatus.BAD_REQUEST,
-      );
+    if (duration < MIN_BOOKING_MINUTES) {
+      throw new BadRequestException('Buổi học 1:1 phải kéo dài ít nhất 15 phút.');
     }
 
     const window = await this.availabilityRepository.findInstructorWindow(
@@ -116,13 +125,8 @@ export class CreateBookingHandler implements ICommandHandler<CreateBookingComman
       where: { userId: command.instructorId },
     });
     const hourlyRate = Number(instructorProfile?.hourlyRate ?? 0);
-    if (!Number.isFinite(hourlyRate) || hourlyRate < 0) {
-      throw new AppException(
-        ErrorCode.VALIDATION_ERROR,
-        HttpStatus.BAD_REQUEST,
-      );
-    }
-    const totalAmount = Math.round((hourlyRate * (endMin - startMin)) / 60);
+    assertBookingHourlyRate(hourlyRate);
+    const totalAmount = Math.round((hourlyRate * duration) / 60);
 
     const booking = await this.bookingRepository.create({
       student_id: command.studentId,
@@ -131,23 +135,25 @@ export class CreateBookingHandler implements ICommandHandler<CreateBookingComman
       start_time: command.startTime,
       end_time: command.endTime,
       notes: command.notes ?? null,
-      status: 1,
+      status: BookingStatusEnum.PENDING,
       hourly_rate: hourlyRate,
       total_amount: totalAmount,
-      payment_status: 1,
+      payment_status: BookingPaymentStatus.PENDING,
     });
 
     if (booking?.id) {
-      this.eventBus.publish(
-        new BookingCreatedEvent(
-          Number(booking.id),
-          Number(command.studentId),
-          Number(command.instructorId),
-          command.bookingDate,
-          command.startTime,
-          command.endTime,
-        ),
-      );
+      this.checkout.afterCommit(() => {
+        this.eventBus.publish(
+          new BookingCreatedEvent(
+            Number(booking.id),
+            Number(command.studentId),
+            Number(command.instructorId),
+            command.bookingDate,
+            command.startTime,
+            command.endTime,
+          ),
+        );
+      });
     }
 
     return booking;

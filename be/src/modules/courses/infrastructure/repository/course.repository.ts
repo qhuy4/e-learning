@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, In, IsNull, Repository, SelectQueryBuilder } from 'typeorm';
+import { Brackets, In, IsNull, Not, Repository, SelectQueryBuilder } from 'typeorm';
 import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
 import { Course } from '@/modules/courses/domain/entity/course.entity';
 import { CourseStatus } from '@/modules/courses/domain/enum/course-status.enum';
@@ -76,7 +76,7 @@ export class CourseRepository implements ICourseRepository {
     return CourseMapper.toDomain(entity);
   }
 
-  async getCourseDetail(slug: string): Promise<CourseOrmEntity | null> {
+  async getCourseDetail(slug: string, userId?: number): Promise<CourseOrmEntity | null> {
     const entity = await this.repository
       .createQueryBuilder('course')
       .leftJoinAndSelect('course.sections', 'section')
@@ -85,9 +85,18 @@ export class CourseRepository implements ICourseRepository {
       .leftJoinAndSelect('instructorUser.profile', 'userProfile')
       .where('course.slug = :slug', { slug })
       // Version cũ đã lưu trữ vẫn mở cho học viên đã mua truy cập
-      .andWhere('course.status IN (:...statuses)', {
-        statuses: [CourseStatus.PUBLISHED, CourseStatus.ARCHIVED],
-      })
+      .andWhere(new Brackets((where) => {
+        where.where('course.status IN (:...statuses)', {
+          statuses: [CourseStatus.PUBLISHED, CourseStatus.ARCHIVED],
+        });
+        if (userId) where.orWhere(
+          `course.status = :suspended AND EXISTS (
+            SELECT 1 FROM enrollments e WHERE e.course_id=course.id AND e.user_id=:userId
+              AND e.status IN (1,2) AND e.deleted_at IS NULL
+          )`,
+          { suspended: CourseStatus.SUSPENDED, userId },
+        );
+      }))
       .andWhere('course.deletedAt IS NULL')
       .andWhere('section.deletedAt IS NULL')
       .andWhere('section.isActive = true')
@@ -228,8 +237,8 @@ export class CourseRepository implements ICourseRepository {
   }
 
   async update(course: Course): Promise<Course> {
-    await this.repository.update(
-      { id: course.id!.toString() },
+    const result = await this.repository.update(
+      { id: course.id!.toString(), status: Not(CourseStatus.SUSPENDED) },
       {
         title: course.title,
         slug: course.slug,
@@ -251,22 +260,11 @@ export class CourseRepository implements ICourseRepository {
         version: course.version,
       },
     );
+    if (!result.affected) throw new ConflictException('Khóa học hiện không thể chỉnh sửa.');
     const updated = await this.findOrmEntityById(Number(course.id));
     if (!updated) throw new Error('Course not found after update');
 
     return CourseMapper.toDomain(updated);
-  }
-
-  async archiveAncestorChain(parentId: number | null): Promise<void> {
-    const seen = new Set<number>();
-    while (parentId && !seen.has(parentId)) {
-      seen.add(parentId);
-      const parent = await this.findById(parentId);
-      if (!parent) break;
-      parent.status = CourseStatus.ARCHIVED;
-      await this.update(parent);
-      parentId = parent.parentId ?? null;
-    }
   }
 
   async deleteUnpublishedDraft(id: number): Promise<boolean> {
@@ -292,8 +290,8 @@ export class CourseRepository implements ICourseRepository {
     const entity = await this.repository
       .createQueryBuilder('course')
       .where('course.parent_id = :parentId', { parentId })
-      .andWhere('course.status != :published', {
-        published: CourseStatus.PUBLISHED,
+      .andWhere('course.status IN (:...editable)', {
+        editable: [CourseStatus.DRAFT, CourseStatus.REJECTED, CourseStatus.PENDING_REVIEW, CourseStatus.APPROVED],
       })
       .andWhere('course.deletedAt IS NULL')
       .getOne();
