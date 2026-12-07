@@ -1,23 +1,11 @@
 import { useEffect, useState } from "react";
 import { BookmarkPlus, Check, Headphones, Loader2, X } from "lucide-react";
 import { Button } from "@fe/components/ui/button";
-
-interface DictionaryEntry {
-  word: string;
-  phonetic?: string;
-  phonetics?: { text?: string; audio?: string }[];
-  meanings?: {
-    partOfSpeech?: string;
-    definitions?: { definition?: string; example?: string }[];
-  }[];
-}
-
-interface LookupResult {
-  word: string;
-  phonetic: string | null;
-  audioUrl: string | null;
-  meanings: { partOfSpeech: string; definitions: string[] }[];
-}
+import {
+  dictionarySuggestion,
+  lookupDictionary,
+  type DictionaryInfo,
+} from "@/shared/lib/dictionary";
 
 export function WordLookup({
   word,
@@ -29,35 +17,25 @@ export function WordLookup({
   word: string;
   saved: boolean;
   onSpeak: (text: string) => void;
-  onSave: (term: string) => void;
+  onSave: (payload: { term: string; definition?: string; pronunciation?: string }) => void;
   onClose: () => void;
 }) {
   const [state, setState] = useState<"loading" | "found" | "notfound">("loading");
-  const [result, setResult] = useState<LookupResult | null>(null);
+  const [result, setResult] = useState<DictionaryInfo | null>(null);
+
+  // Gợi ý phiên âm + nghĩa (tiếng Anh) để điền sẵn vào form Flashcard khi bấm "Lưu"
+  const suggestion = dictionarySuggestion(result);
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word.toLowerCase())}`)
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error("not found"))))
-      .then((json: DictionaryEntry[]) => {
+    lookupDictionary(word)
+      .then((info) => {
         if (cancelled) return;
-        const entry = Array.isArray(json) ? json[0] : null;
-        if (!entry) {
+        if (!info) {
           setState("notfound");
           return;
         }
-        setResult({
-          word: entry.word,
-          phonetic: entry.phonetic ?? entry.phonetics?.find((p) => p.text)?.text ?? null,
-          audioUrl: entry.phonetics?.find((p) => p.audio)?.audio ?? null,
-          meanings: (entry.meanings ?? []).slice(0, 3).map((m) => ({
-            partOfSpeech: m.partOfSpeech ?? "",
-            definitions: (m.definitions ?? [])
-              .slice(0, 2)
-              .map((d) => d.definition ?? "")
-              .filter(Boolean),
-          })),
-        });
+        setResult(info);
         setState("found");
       })
       .catch(() => {
@@ -101,7 +79,13 @@ export function WordLookup({
             variant="outline"
             size="sm"
             disabled={saved}
-            onClick={() => onSave(word)}
+            onClick={() =>
+              onSave({
+                term: word,
+                definition: suggestion.definition,
+                pronunciation: suggestion.pronunciation,
+              })
+            }
             className="gap-1.5 rounded-lg text-xs font-bold text-primary hover:bg-primary/10 hover:text-primary"
           >
             {saved ? (

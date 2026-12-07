@@ -3,6 +3,7 @@ import { PlusCircle, X } from "lucide-react";
 import { Button } from "@fe/components/ui/button";
 import { Input } from "@fe/components/ui/input";
 import { Textarea } from "@fe/components/ui/textarea";
+import { dictionarySuggestion, lookupDictionary } from "@/shared/lib/dictionary";
 import type { FlashcardSet } from "../types";
 
 interface AddCardModalProps {
@@ -20,6 +21,8 @@ interface AddCardModalProps {
   defaultSetId?: number;
   initialTerm?: string;
   initialSentence?: string;
+  initialDefinition?: string;
+  initialPronunciation?: string;
 }
 
 export function AddCardModal({
@@ -30,6 +33,8 @@ export function AddCardModal({
   defaultSetId,
   initialTerm = "",
   initialSentence = "",
+  initialDefinition = "",
+  initialPronunciation = "",
 }: AddCardModalProps) {
   const [term, setTerm] = useState("");
   const [definition, setDefinition] = useState("");
@@ -38,23 +43,58 @@ export function AddCardModal({
   const [exampleTranslation, setExampleTranslation] = useState("");
   const [selectedSetId, setSelectedSetId] = useState<number | undefined>(defaultSetId);
   const [submitting, setSubmitting] = useState(false);
+  const [autoFilling, setAutoFilling] = useState(false);
+  const [autoFillNote, setAutoFillNote] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setTerm(initialTerm);
       setExampleSentence(initialSentence);
-      setDefinition("");
-      setPronunciation("");
+      setDefinition(initialDefinition);
+      setPronunciation(initialPronunciation);
       setExampleTranslation("");
       setSelectedSetId(defaultSetId || (personalSets[0]?.id));
+      setAutoFillNote(null);
+      setAutoFilling(false);
     }
-  }, [isOpen, initialTerm, initialSentence, defaultSetId, personalSets]);
+  }, [
+    isOpen,
+    initialTerm,
+    initialSentence,
+    initialDefinition,
+    initialPronunciation,
+    defaultSetId,
+    personalSets,
+  ]);
 
   if (!isOpen) return null;
 
+  const handleTermBlur = async () => {
+    const clean = term.trim();
+    if (!clean || autoFilling) return;
+    // Chỉ tra khi còn thiếu phiên âm hoặc nghĩa
+    if (pronunciation.trim() && definition.trim()) return;
+
+    setAutoFilling(true);
+    try {
+      const suggestion = dictionarySuggestion(await lookupDictionary(clean));
+      const fillPronunciation = !pronunciation.trim() && !!suggestion.pronunciation;
+      const fillDefinition = !definition.trim() && !!suggestion.definition;
+      if (fillPronunciation) setPronunciation(suggestion.pronunciation!);
+      if (fillDefinition) setDefinition(suggestion.definition!);
+      if (fillPronunciation || fillDefinition) {
+        setAutoFillNote("Đã tự điền phiên âm & nghĩa từ từ điển — bạn có thể sửa lại.");
+      }
+    } catch {
+      // Không tra được thì để người dùng tự điền
+    } finally {
+      setAutoFilling(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!term.trim() || !definition.trim() || submitting) return;
+    if (!term.trim() || !definition.trim() || submitting || autoFilling) return;
     setSubmitting(true);
     try {
       await onSubmit({
@@ -119,6 +159,7 @@ export function AddCardModal({
                 placeholder="Ví dụ: negotiate, deadline..."
                 value={term}
                 onChange={(e) => setTerm(e.target.value)}
+                onBlur={handleTermBlur}
                 className="mt-1.5 font-bold"
                 autoFocus
               />
@@ -133,6 +174,12 @@ export function AddCardModal({
               />
             </div>
           </div>
+
+          {(autoFilling || autoFillNote) && (
+            <p className="text-xs font-semibold text-muted-foreground">
+              {autoFilling ? "Đang tra phiên âm & nghĩa từ từ điển..." : autoFillNote}
+            </p>
+          )}
 
           <div>
             <label className="text-xs font-bold text-foreground">Giải nghĩa tiếng Việt *</label>
@@ -170,8 +217,12 @@ export function AddCardModal({
             <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>
               Hủy
             </Button>
-            <Button type="submit" disabled={!term.trim() || !definition.trim() || submitting} className="font-bold">
-              {submitting ? "Đang lưu..." : "Lưu vào Flashcard"}
+            <Button
+              type="submit"
+              disabled={!term.trim() || !definition.trim() || submitting || autoFilling}
+              className="font-bold"
+            >
+              {submitting ? "Đang lưu..." : autoFilling ? "Đang tra phiên âm..." : "Lưu vào Flashcard"}
             </Button>
           </div>
         </form>

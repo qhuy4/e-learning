@@ -29,6 +29,7 @@ import { useAuth } from "@/features/auth/hooks/use-auth";
 import { AddCardModal } from "@/features/flashcards/components/AddCardModal";
 import type { FlashcardSet } from "@/features/flashcards/types";
 import { dictationService } from "../services/dictation.service";
+import { dictionarySuggestion, lookupDictionary } from "@/shared/lib/dictionary";
 import type { DictationDetailDto } from "../types";
 import {
   diffSentence,
@@ -95,8 +96,16 @@ export function DictationPlayer({
   const [resumeNotice, setResumeNotice] = useState<string | null>(null);
 
   const [personalSets, setPersonalSets] = useState<FlashcardSet[]>([]);
-  const [saveTarget, setSaveTarget] = useState<{ term: string; sentence: string } | null>(null);
+  const [saveTarget, setSaveTarget] = useState<{
+    term: string;
+    sentence: string;
+    definition?: string;
+    pronunciation?: string;
+  } | null>(null);
   const [savedWords, setSavedWords] = useState<Set<string>>(new Set());
+  const [transcriptLookup, setTranscriptLookup] = useState<{ sentenceId: number; word: string } | null>(
+    null,
+  );
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const stopAtRef = useRef<number | null>(null);
@@ -372,12 +381,40 @@ export function DictationPlayer({
     checkCurrent();
   };
 
-  const openSaveWord = (term: string, sentence: string) => {
+  const openSaveWord = (
+    term: string,
+    sentence: string,
+    extra?: { definition?: string; pronunciation?: string },
+  ) => {
     if (!isAuthenticated) {
       toast("Đăng nhập để lưu từ vào Flashcard");
       return;
     }
-    setSaveTarget({ term, sentence });
+    setSaveTarget({ term, sentence, ...extra });
+  };
+
+  // Lưu nhanh từ bất kỳ (kể cả khi chưa mở panel tra từ): tự lấy phiên âm & nghĩa
+  const openSaveWordWithDictionary = async (term: string, sentence: string) => {
+    if (!isAuthenticated) {
+      toast("Đăng nhập để lưu từ vào Flashcard");
+      return;
+    }
+    const clean = normalizeWord(term);
+    if (!clean) return;
+    const tid = toast.loading(`Đang lấy phiên âm & nghĩa của "${clean}"...`);
+    try {
+      const info = await lookupDictionary(clean);
+      if (info) {
+        toast.success("Đã điền sẵn phiên âm & nghĩa", { id: tid });
+        setSaveTarget({ term: clean, sentence, ...dictionarySuggestion(info) });
+      } else {
+        toast("Không tra được từ điển — bạn tự điền phiên âm/nghĩa nhé", { id: tid });
+        setSaveTarget({ term: clean, sentence });
+      }
+    } catch {
+      toast.error("Lỗi tra từ điển — bạn tự điền phiên âm/nghĩa nhé", { id: tid });
+      setSaveTarget({ term: clean, sentence });
+    }
   };
 
   const handleSaveCard = async (data: {
@@ -476,22 +513,73 @@ export function DictationPlayer({
               </span>
             </div>
           )}
-          {sentences.map((s, i) => (
-            <div key={s.id} className="flex items-start gap-3 rounded-xl border border-border/50 p-3 text-sm">
-              <span className="mt-0.5 text-xs font-extrabold text-muted-foreground">{i + 1}.</span>
-              <div className="flex-1">
-                <p className="font-semibold text-foreground">{s.sentence}</p>
-                {s.translation && <p className="mt-0.5 text-xs text-muted-foreground">{s.translation}</p>}
-              </div>
-              <button
-                type="button"
-                onClick={() => playWord(s.sentence)}
-                className="rounded-full p-1.5 text-primary hover:bg-primary/10"
+          <p className="text-xs font-semibold text-muted-foreground">
+            Nhấn vào một từ trong transcript để tra phiên âm, nghĩa và lưu vào Flashcard.
+          </p>
+          {sentences.map((s, i) => {
+            const active = transcriptLookup?.sentenceId === s.id ? transcriptLookup.word : null;
+            return (
+              <div
+                key={s.id}
+                className="flex items-start gap-3 rounded-xl border border-border/50 p-3 text-sm"
               >
-                <Headphones className="size-4" />
-              </button>
-            </div>
-          ))}
+                <span className="mt-0.5 text-xs font-extrabold text-muted-foreground">{i + 1}.</span>
+                <div className="flex-1">
+                  <div className="flex flex-wrap items-baseline gap-x-1 gap-y-1">
+                    {tokenize(s.sentence).map((raw, wi) => {
+                      const clean = normalizeWord(raw);
+                      if (!clean) {
+                        return (
+                          <span key={wi} className="font-semibold text-foreground">
+                            {raw}
+                          </span>
+                        );
+                      }
+                      const isActive = active === clean;
+                      return (
+                        <button
+                          key={wi}
+                          type="button"
+                          onClick={() =>
+                            setTranscriptLookup(isActive ? null : { sentenceId: s.id, word: clean })
+                          }
+                          className={
+                            isActive
+                              ? "rounded-md bg-primary/15 px-1 font-semibold text-primary ring-1 ring-primary/40"
+                              : "rounded-md px-1 font-semibold text-foreground hover:bg-primary/10 hover:text-primary"
+                          }
+                          title="Tra phiên âm & nghĩa, lưu vào Flashcard"
+                        >
+                          {raw}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {s.translation && (
+                    <p className="mt-0.5 text-xs text-muted-foreground">{s.translation}</p>
+                  )}
+                  {active && (
+                    <WordLookup
+                      key={`${s.id}-${active}`}
+                      word={active}
+                      saved={savedWords.has(active)}
+                      onSpeak={playWord}
+                      onSave={(payload) => openSaveWord(payload.term, s.sentence, payload)}
+                      onClose={() => setTranscriptLookup(null)}
+                    />
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => playWord(s.sentence)}
+                  className="rounded-full p-1.5 text-primary hover:bg-primary/10"
+                  title="Nghe cả câu"
+                >
+                  <Headphones className="size-4" />
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
     </section>
@@ -552,6 +640,19 @@ export function DictationPlayer({
     </div>
   );
 
+  const saveModal = saveTarget ? (
+    <AddCardModal
+      isOpen
+      onClose={() => setSaveTarget(null)}
+      onSubmit={handleSaveCard}
+      personalSets={personalSets}
+      initialTerm={saveTarget.term}
+      initialSentence={saveTarget.sentence}
+      initialDefinition={saveTarget.definition}
+      initialPronunciation={saveTarget.pronunciation}
+    />
+  ) : null;
+
   if (stage === "DONE") {
     return (
       <div className="space-y-6">
@@ -582,6 +683,7 @@ export function DictationPlayer({
 
         {quickLinks(true)}
         {transcriptSection}
+        {saveModal}
       </div>
     );
   }
@@ -657,9 +759,20 @@ export function DictationPlayer({
           <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-extrabold text-primary">
             Câu {idx + 1} / {sentences.length}
           </span>
-          <span className="text-xs font-bold text-muted-foreground">
-            Đã hoàn thành: {doneCount}/{sentences.length}
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => openSaveWord("", current?.sentence ?? "")}
+              className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-3 py-1 text-xs font-extrabold text-primary transition-colors hover:bg-primary/10"
+              title="Gặp từ mới? Lưu ngay vào Flashcard"
+            >
+              <BookmarkPlus className="size-3.5" />
+              Lưu từ vựng
+            </button>
+            <span className="text-xs font-bold text-muted-foreground">
+              Đã hoàn thành: {doneCount}/{sentences.length}
+            </span>
+          </div>
         </div>
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
           <div
@@ -819,6 +932,12 @@ export function DictationPlayer({
             </Button>
           </div>
 
+          <p className="mt-2 text-xs font-semibold text-muted-foreground">
+            Gặp từ mới khi nghe? Bấm biểu tượng <BookmarkPlus className="inline size-3.5 align-text-bottom" />{" "}
+            cạnh từ (hoặc nút <strong className="text-primary">Lưu từ vựng</strong> ở góc phải) —
+            hệ thống tự lấy phiên âm &amp; nghĩa để điền sẵn (cần đăng nhập).
+          </p>
+
           {currentStatus === "correct" && (
             <div className="mt-4 rounded-2xl border border-emerald-300/60 bg-emerald-50 p-4 dark:border-emerald-500/30 dark:bg-emerald-500/10">
               <p className="flex items-center gap-1.5 text-sm font-extrabold text-emerald-700 dark:text-emerald-300">
@@ -826,22 +945,44 @@ export function DictationPlayer({
                 Chính xác! Bạn có thể sửa hoặc xóa câu trong ô nhập để nghe và làm lại.
               </p>
 
-              <div className="mt-3 flex flex-wrap gap-x-1.5 gap-y-2 text-lg font-bold leading-relaxed">
-                {targetWords.map((word, wi) => (
-                  <button
-                    key={`${word}-${wi}`}
-                    type="button"
-                    onClick={() => setLookupWord(lookupWord === word ? null : word)}
-                    className={
-                      lookupWord === word
-                        ? "rounded-lg bg-primary/15 px-1.5 py-0.5 text-primary ring-1 ring-primary/40"
-                        : "rounded-lg px-1.5 py-0.5 text-foreground hover:bg-primary/10 hover:text-primary"
-                    }
-                    title="Nhấn để xem phiên âm & nghĩa của từ"
-                  >
-                    {word}
-                  </button>
-                ))}
+              <div className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-2 text-lg font-bold leading-relaxed">
+                {targetWords.map((word, wi) => {
+                  const clean = normalizeWord(word);
+                  const isActive = !!clean && lookupWord === clean;
+                  const isSaved = !!clean && savedWords.has(clean);
+                  return (
+                    <span key={`${word}-${wi}`} className="inline-flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => clean && setLookupWord(isActive ? null : clean)}
+                        className={
+                          isActive
+                            ? "rounded-lg bg-primary/15 px-1.5 py-0.5 text-primary ring-1 ring-primary/40"
+                            : "rounded-lg px-1.5 py-0.5 text-foreground hover:bg-primary/10 hover:text-primary"
+                        }
+                        title="Nhấn để xem phiên âm & nghĩa của từ"
+                      >
+                        {word}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openSaveWordWithDictionary(clean || word, current!.sentence)}
+                        className={
+                          isSaved
+                            ? "text-emerald-600 hover:text-emerald-500"
+                            : "text-muted-foreground/50 hover:text-primary"
+                        }
+                        title={
+                          isSaved
+                            ? "Đã lưu vào Flashcard"
+                            : "Lưu vào Flashcard (tự lấy phiên âm & nghĩa)"
+                        }
+                      >
+                        <BookmarkPlus className="size-3.5" />
+                      </button>
+                    </span>
+                  );
+                })}
               </div>
 
               {current?.translation && (
@@ -850,7 +991,9 @@ export function DictationPlayer({
                 </p>
               )}
               <p className="mt-1.5 text-xs font-semibold text-muted-foreground">
-                Nhấn vào một từ trong câu để xem phiên âm IPA và nghĩa (tra cứu từ điển).
+                Nhấn vào một từ để xem phiên âm IPA, nghĩa và lưu vào Flashcard — hoặc bấm biểu
+                tượng <BookmarkPlus className="inline size-3.5 align-text-bottom" /> để lưu nhanh
+                (tự điền phiên âm &amp; nghĩa).
               </p>
 
               {lookupWord && current && (
@@ -859,7 +1002,7 @@ export function DictationPlayer({
                   word={lookupWord}
                   saved={savedWords.has(normalizeWord(lookupWord))}
                   onSpeak={playWord}
-                  onSave={(term) => openSaveWord(term, current.sentence)}
+                  onSave={(payload) => openSaveWord(payload.term, current.sentence, payload)}
                   onClose={() => setLookupWord(null)}
                 />
               )}
@@ -912,42 +1055,58 @@ export function DictationPlayer({
                   {targetWords.map((word, wi) => {
                     if (wi < revealed) {
                       const wasWrong = wrongTargetSet.has(wi);
-                      return wasWrong ? (
+                      const clean = normalizeWord(word);
+                      const isSaved = !!clean && savedWords.has(clean);
+                      const isActive = !!clean && lookupWord === clean;
+                      return (
                         <span
                           key={`${word}-${wi}`}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-100 px-3 py-1.5 text-sm font-black text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300"
-                          title="Từ sai đã được gợi ý"
+                          className={
+                            wasWrong
+                              ? "inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-1.5 text-sm font-black text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300"
+                              : "inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1.5 text-sm font-bold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                          }
+                          title={wasWrong ? "Từ sai đã được gợi ý" : "Từ này bạn đã gõ đúng"}
                         >
-                          {word}
                           <button
                             type="button"
-                            onClick={() => playWord(word)}
-                            className="text-amber-600 hover:text-amber-800"
+                            onClick={() => clean && setLookupWord(isActive ? null : clean)}
+                            className={`inline-flex items-center gap-1 rounded px-0.5 ${isActive ? "underline" : ""}`}
+                            title="Xem phiên âm & nghĩa"
+                          >
+                            {!wasWrong && <Check className="size-3" />}
+                            {word}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => playWord(clean || word)}
+                            className={
+                              wasWrong
+                                ? "text-amber-600 hover:text-amber-800"
+                                : "text-emerald-600 hover:text-emerald-800"
+                            }
                             title="Nghe phát âm từ này"
                           >
                             <Headphones className="size-3.5" />
                           </button>
                           <button
                             type="button"
-                            onClick={() => openSaveWord(word, current!.sentence)}
+                            onClick={() => openSaveWordWithDictionary(clean || word, current!.sentence)}
                             className={
-                              savedWords.has(normalizeWord(word))
+                              isSaved
                                 ? "text-emerald-600 hover:text-emerald-500"
-                                : "text-amber-600 hover:text-amber-800"
+                                : wasWrong
+                                  ? "text-amber-600 hover:text-amber-800"
+                                  : "text-emerald-600 hover:text-emerald-800"
                             }
-                            title={savedWords.has(normalizeWord(word)) ? "Đã lưu vào Flashcard" : "Lưu vào Flashcard"}
+                            title={
+                              isSaved
+                                ? "Đã lưu vào Flashcard"
+                                : "Lưu vào Flashcard (tự lấy phiên âm & nghĩa)"
+                            }
                           >
                             <BookmarkPlus className="size-3.5" />
                           </button>
-                        </span>
-                      ) : (
-                        <span
-                          key={`${word}-${wi}`}
-                          className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1.5 text-sm font-bold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                          title="Từ này bạn đã gõ đúng"
-                        >
-                          <Check className="size-3" />
-                          {word}
                         </span>
                       );
                     }
@@ -962,6 +1121,18 @@ export function DictationPlayer({
                       </span>
                     );
                   })}
+                  {lookupWord && current && (
+                    <div className="w-full">
+                      <WordLookup
+                        key={lookupWord}
+                        word={lookupWord}
+                        saved={savedWords.has(lookupWord)}
+                        onSpeak={playWord}
+                        onSave={(payload) => openSaveWord(payload.term, current.sentence, payload)}
+                        onClose={() => setLookupWord(null)}
+                      />
+                    </div>
+                  )}
                   {firstWrongTargetIdx === -1 && diff && diff.wrongUserIdx.length > 0 && (
                     <span className="text-xs font-bold text-rose-600 dark:text-rose-400">
                       Bạn đang gõ thừa từ (gạch chân đỏ trong ô nhập) — hãy xóa và gõ lại.
@@ -1068,16 +1239,7 @@ export function DictationPlayer({
 
       {quickLinks(false)}
 
-      {saveTarget && (
-        <AddCardModal
-          isOpen={!!saveTarget}
-          onClose={() => setSaveTarget(null)}
-          onSubmit={handleSaveCard}
-          personalSets={personalSets}
-          initialTerm={saveTarget.term}
-          initialSentence={saveTarget.sentence}
-        />
-      )}
+      {saveModal}
     </div>
   );
 }
