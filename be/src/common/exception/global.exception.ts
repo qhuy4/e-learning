@@ -19,6 +19,15 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
+    // 401 là kết quả bình thường khi access token hết hạn: client sẽ tự gọi
+    // /auth/refresh rồi thử lại request. Không ghi log mức ERROR cho những
+    // trường hợp này để tránh spam log mỗi khi token hết hạn.
+    const isExpectedAuthFailure =
+      (exception instanceof AppException &&
+        exception.code === ErrorCode.UNAUTHORIZED) ||
+      (exception instanceof HttpException &&
+        exception.getStatus() === HttpStatus.UNAUTHORIZED);
+
     const isExpectedInvalidPassword =
       exception instanceof AppException &&
       [
@@ -27,9 +36,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         ErrorCode.ACCOUNT_BLOCKED,
       ].includes(exception.code);
 
-    if (isExpectedInvalidPassword) {
-      // Wrong credentials are an expected client-side outcome. The API still
-      // returns its normal error response, but avoid polluting server logs.
+    if (isExpectedAuthFailure || isExpectedInvalidPassword) {
+      // Wrong credentials / expired token are expected client-side outcomes.
+      // The API still returns its normal error response, but we avoid
+      // polluting server logs with errors the client handles itself.
     } else if (exception instanceof Error) {
       this.logger.error(`${request.method} ${request.url}`, exception.stack);
     } else {

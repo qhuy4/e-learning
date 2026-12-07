@@ -5,7 +5,7 @@ import { CommandBus, CqrsModule } from '@nestjs/cqrs';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
 import { createHmac } from 'crypto';
-import request = require('supertest');
+import request from 'supertest';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
 import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
 import { CourseStatus } from '@/modules/courses/domain/enum/course-status.enum';

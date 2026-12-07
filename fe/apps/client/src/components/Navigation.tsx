@@ -15,7 +15,7 @@ export function Navigation() {
             <NavLink to="/blog" className={linkClass}>
                 {t("nav.articles")}
             </NavLink>
-            <NavLink to="/exams" className={linkClass}>
+            <NavLink to="/practice" className={linkClass}>
                 {t("nav.exams")}
             </NavLink>
             <NavLink to="/instructors" className={linkClass}>

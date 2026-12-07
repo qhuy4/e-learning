@@ -288,7 +288,7 @@ export function ExamReviewPage() {
           </p>
           {hasToken ? (
             <button
-              onClick={() => navigate("/exams")}
+              onClick={() => navigate("/practice")}
               className="mt-4 font-semibold text-primary hover:underline"
             >
               Quay lại danh sách
@@ -349,7 +349,7 @@ export function ExamReviewPage() {
           </span>
 
           <Link
-            to={`/exams/${examId}/result/${attemptId}`}
+            to={`/practice/${examId}/result/${attemptId}`}
             state={{ examId }}
             className="hidden shrink-0 items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-xs font-bold text-foreground transition-colors hover:bg-muted sm:inline-flex"
           >

@@ -1,4 +1,4 @@
-import { EventsHandler, IEventHandler } from '@nestjs/cqrs';
+import { EventsHandler } from '@nestjs/cqrs';
 import { NotificationService } from '../notification.service';
 import { NotificationType } from '../../domain/enum/notification-type.enum';
 import { ReviewCreatedEvent } from '@/modules/reviews/application/event/review-created.event';

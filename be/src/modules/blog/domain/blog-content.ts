@@ -68,12 +68,19 @@ function object(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+/**
+ * URL không được chứa ký tự điều khiển (0x00-0x1F, 0x7F) hoặc khoảng trắng.
+ * Kiểm tra theo code point thay vì regex để regex không chứa control character.
+ */
+function hasControlChar(value: string): boolean {
+  return [...value].some((char) => {
+    const code = char.codePointAt(0) ?? 0;
+    return code <= 0x20 || code === 0x7f;
+  });
+}
+
 export function safeBlogUrl(value: unknown, video = false): string {
-  if (
-    typeof value !== 'string' ||
-    value.length > 2048 ||
-    /[\u0000-\u0020\u007f]/u.test(value)
-  )
+  if (typeof value !== 'string' || value.length > 2048 || hasControlChar(value))
     invalid();
   try {
     const url = new URL(value);
