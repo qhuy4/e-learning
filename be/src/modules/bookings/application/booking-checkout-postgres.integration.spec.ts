@@ -42,7 +42,7 @@ const local = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
       schema,
       extra: { options: '-c search_path=' + schema },
       entities: getMetadataArgsStorage().tables.map(
-        (table) => table.target as Function,
+        (table) => table.target as new (...args: any[]) => any,
       ),
     });
     const checkout = new CheckoutTransaction(db);
