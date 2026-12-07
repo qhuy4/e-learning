@@ -2,19 +2,30 @@
 name: Frontend CI
 
 on:
-  pull_request:
+  workflow_dispatch:
+
+  push:
+    branches:
+      - main
+      - dev
+      - production
     paths:
       - "fe/**"
       - ".github/workflows/frontend-ci.yml"
 
-  push:
-    branches: [main, dev, production]
-    paths:
-      - "fe/**"
-      - ".github/workflows/frontend-ci.yml"
+  pull_request:
+    branches:
+      - main
+      - dev
+      - production
+    types:
+      - opened
+      - synchronize
+      - reopened
 
 jobs:
   frontend:
+    name: Frontend Build
     runs-on: ubuntu-latest
 
     defaults:
@@ -22,8 +33,16 @@ jobs:
         working-directory: fe
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Debug commit information
+        run: |
+          echo "Event: $GITHUB_EVENT_NAME"
+          echo "Branch: $GITHUB_REF"
+          echo "Commit: $GITHUB_SHA"
+          echo "Run attempt: $GITHUB_RUN_ATTEMPT"
+          git log -1 --oneline
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

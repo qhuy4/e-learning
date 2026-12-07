@@ -1,6 +1,9 @@
+
 name: PieMind Backend CI
 
 on:
+  workflow_dispatch:
+
   push:
     branches:
       - main
@@ -14,9 +17,11 @@ on:
     branches:
       - main
       - dev
-    paths:
-      - "be/**"
-      - ".github/workflows/backend-ci.yml"
+      - production
+    types:
+      - opened
+      - synchronize
+      - reopened
 
 jobs:
   backend:
@@ -31,6 +36,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Debug commit information
+        run: |
+          echo "Event: $GITHUB_EVENT_NAME"
+          echo "Branch: $GITHUB_REF"
+          echo "Commit: $GITHUB_SHA"
+          echo "Run attempt: $GITHUB_RUN_ATTEMPT"
+          git log -1 --oneline
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -42,7 +55,7 @@ jobs:
         run: npm ci
 
       - name: Lint
-        run: npm run lint --if-present
+        run: npm run lint
 
       - name: Unit tests
         run: npm run test:ci
