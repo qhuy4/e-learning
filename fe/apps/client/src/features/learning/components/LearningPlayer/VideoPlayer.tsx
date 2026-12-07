@@ -11,8 +11,6 @@ import { Play, Pause, Volume2, VolumeX, Maximize, Settings, Rewind, FastForward,
 interface VideoProgressInfo {
   currentTime: number;
   duration: number;
-  percent: number;
-  watchSeconds: number;
 }
 
 /**
@@ -34,8 +32,8 @@ interface VideoPlayerProps {
   initialPosition?: number;
   /** Giây đã xem lưu trên server — giới hạn tua tới đó (bài hoàn thành ≈ tua toàn video). */
   watchedSeconds?: number;
-  onProgressUpdate?: (info: VideoProgressInfo) => void;
-  onVideoEnd?: () => void;
+  onProgressUpdate?: (info: VideoProgressInfo, flush?: boolean) => void;
+  onVideoEnd?: (duration: number) => void;
 }
 
 const SPEED_RATES = [0.75, 1, 1.25];
@@ -255,7 +253,7 @@ export const VideoPlayer = ({
 
   // Chính sách tua: lùi tự do, tiến tối đa tới vị trí đã xem tới xa nhất
   // (maxWatchedRef) — không bỏ qua được nội dung chưa xem.
-  const handleTimeUpdate = () => {
+  const updatePlaybackPosition = (flush = false) => {
     const video = videoRef.current;
     if (!video) return;
     if (video.currentTime > maxWatchedRef.current) maxWatchedRef.current = video.currentTime;
@@ -263,12 +261,12 @@ export const VideoPlayer = ({
     const percent = video.duration ? (video.currentTime / video.duration) * 100 : 0;
     setCurrentTime(video.currentTime);
     setProgress(percent);
-    onProgressUpdate?.({
-      currentTime: video.currentTime,
-      duration: video.duration,
-      percent,
-      watchSeconds: Math.floor(video.currentTime),
-    });
+    if (!video.ended) {
+      onProgressUpdate?.({
+        currentTime: maxWatchedRef.current,
+        duration: video.duration,
+      }, flush);
+    }
   };
 
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -465,16 +463,19 @@ export const VideoPlayer = ({
           title={title}
           className="h-full w-full object-contain"
           onClick={handleVideoClick}
-          onTimeUpdate={handleTimeUpdate}
+          onTimeUpdate={() => updatePlaybackPosition()}
           onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
           onWaiting={() => setIsBuffering(true)}
           onPlaying={() => setIsBuffering(false)}
           onCanPlay={() => setIsBuffering(false)}
-          onPause={() => setIsBuffering(false)}
+          onPause={() => {
+            setIsBuffering(false);
+            updatePlaybackPosition(true);
+          }}
           onError={handleSourceError}
-          onEnded={() => {
+          onEnded={(event) => {
             setIsPlaying(false);
-            onVideoEnd?.();
+            onVideoEnd?.(event.currentTarget.duration);
           }}
           preload="metadata"
         />

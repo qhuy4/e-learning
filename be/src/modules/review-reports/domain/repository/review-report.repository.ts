@@ -18,6 +18,19 @@ export interface IReviewReportRepository {
   }): Promise<AdminReviewReportsPage>;
 
   findById(id: number): Promise<ReviewReport | null>;
+
+  create(params: {
+    reviewId: number;
+    reportedBy: number;
+    reason: string;
+    status?: number;
+  }): Promise<ReviewReport>;
+
+  findByReviewAndReporter(
+    reviewId: number,
+    reportedBy: number,
+  ): Promise<ReviewReport | null>;
+
   resolve(id: number, resolvedBy: number): Promise<ReviewReport | null>;
   dismiss(id: number): Promise<ReviewReport | null>;
   delete(id: number): Promise<void>;

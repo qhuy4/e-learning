@@ -11,9 +11,28 @@ import { IQuizRepository, QUIZ_REPOSITORY } from '../../domain/repository/quiz.r
 import { IQuizQuestionRepository, QUIZ_QUESTION_REPOSITORY } from '../../domain/repository/quiz-question.repository';
 import { IQuizOptionRepository, QUIZ_OPTION_REPOSITORY } from '../../domain/repository/quiz-option.repository';
 import { IQuizAttemptRepository, QUIZ_ATTEMPT_REPOSITORY } from '../../domain/repository/quiz-attempt.repository';
+import { LessonAccessService } from '@/modules/lessons/application/service/lesson-access.service';
 import { LessonOrmEntity } from '@/modules/lessons/infrastructure/entity/lesson.orm-entity';
 import { SectionOrmEntity } from '@/modules/sections/infrastructure/entity/section.orm-entity';
+import { QuizAttempt } from '../../domain/entity/quiz-attempt.entity';
 import { ENROLLMENT_REPOSITORY, IEnrollmentRepository } from '@/modules/enrollments/domain/repository/enrollment.repository';
+
+export function getInProgressSummary(attempt: QuizAttempt | null, timeLimit: number | null, now: Date) {
+  if (!attempt) return null;
+  const deadline = attempt.deadlineSnapshotSet
+    ? attempt.expiresAt
+    : timeLimit && timeLimit > 0
+      ? new Date(attempt.startedAt.getTime() + timeLimit * 60_000)
+      : null;
+  if (deadline && deadline.getTime() <= now.getTime()) return null;
+  return {
+    expiresAt: deadline?.toISOString() ?? null,
+    serverNow: now.toISOString(),
+    answeredCount: attempt.draftAnswers.filter((answer) =>
+      Boolean(answer.selectedOptionId || answer.answerText?.trim()),
+    ).length,
+  };
+}
 
 /**
  * Danh sách quiz của 1 lesson cho HỌC VIÊN.
@@ -28,6 +47,7 @@ export class GetStudentLessonQuizzesHandler implements IQueryHandler<GetStudentL
     @Inject(QUIZ_OPTION_REPOSITORY) private optionRepo: IQuizOptionRepository,
     @Inject(QUIZ_ATTEMPT_REPOSITORY) private attemptRepo: IQuizAttemptRepository,
     @Inject(ENROLLMENT_REPOSITORY) private enrollmentRepo: IEnrollmentRepository,
+    private readonly lessonAccessService: LessonAccessService,
     @InjectRepository(LessonOrmEntity) private lessonRepo: Repository<LessonOrmEntity>,
     @InjectRepository(SectionOrmEntity) private sectionRepo: Repository<SectionOrmEntity>,
   ) {}
@@ -49,6 +69,10 @@ export class GetStudentLessonQuizzesHandler implements IQueryHandler<GetStudentL
       throw new ForbiddenException('Bạn cần đăng ký khóa học để xem và làm bài kiểm tra.');
     }
 
+    if (lesson && await this.lessonAccessService.isLocked(lesson, query.userId)) {
+      throw new ForbiddenException('Vui lòng hoàn thành bài học trước để mở khóa bài kiểm tra.');
+    }
+
     const mappings = await this.lessonQuizRepo.findByLessonId(Number(query.lessonId));
     if (!mappings || mappings.length === 0) return [];
 
@@ -67,6 +91,9 @@ export class GetStudentLessonQuizzesHandler implements IQueryHandler<GetStudentL
         query.userId,
       );
 
+      const activeAttempt = await this.attemptRepo.findLatestInProgressByQuizAndUser(quiz.id!, query.userId);
+      const inProgress = getInProgressSummary(activeAttempt, quiz.timeLimit, new Date());
+
       quizzes.push({
         id: quiz.id,
         title: quiz.title,
@@ -78,6 +105,7 @@ export class GetStudentLessonQuizzesHandler implements IQueryHandler<GetStudentL
         shuffleQuestions: quiz.shuffleQuestions,
         shuffleOptions: quiz.shuffleOptions,
         attemptsUsed,
+        inProgress,
         latestAttempt: latestAttempt
           ? {
               score: latestAttempt.score,

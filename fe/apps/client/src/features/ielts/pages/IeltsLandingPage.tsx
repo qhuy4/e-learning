@@ -398,7 +398,7 @@ export function IeltsLandingPage() {
               <h2 className="text-lg font-extrabold text-foreground">Available Tests</h2>
             </div>
             <Link
-              to="/exams"
+              to="/practice"
               className="flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
             >
               Xem danh sách đề thi tổng

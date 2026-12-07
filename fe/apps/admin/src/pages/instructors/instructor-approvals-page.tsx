@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { adminInstructorService } from "@/features/instructors/service";
 import type {
@@ -46,10 +46,13 @@ function getErrorMessage(error: unknown, fallback: string) {
 
 export const InstructorApprovalsPage: React.FC = () => {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [applications, setApplications] = useState<PendingInstructorProfile[]>([]);
   const [statusFilter, setStatusFilter] =
-    useState<InstructorApplicationStatus | undefined>(undefined);
+    useState<InstructorApplicationStatus | undefined>(
+      () => STATUS_TABS.find(({ value }) => value === params.get("status"))?.value,
+    );
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [search, setSearch] = useState("");

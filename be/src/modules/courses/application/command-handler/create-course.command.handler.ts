@@ -20,6 +20,7 @@ import { CategoryCourseOrmEntity } from '@/modules/categories/infrastructure/ent
 
 import { BadRequestException, Inject, ConflictException } from '@nestjs/common';
 import { cefrIndex } from '@/modules/student-assessment/domain/cefr';
+import { assertCoursePrice } from '@/common/pricing/vnd-pricing';
 
 @CommandHandler(CreateCourseCommand)
 export class CreateCourseHandler implements ICommandHandler<CreateCourseCommand> {
@@ -38,6 +39,7 @@ export class CreateCourseHandler implements ICommandHandler<CreateCourseCommand>
   ) {}
 
   async execute(command: CreateCourseCommand) {
+    assertCoursePrice(command.price ?? 0);
     if (
       command.cefrLevelStart &&
       command.cefrLevelEnd &&
@@ -46,6 +48,9 @@ export class CreateCourseHandler implements ICommandHandler<CreateCourseCommand>
       throw new BadRequestException(
         'CEFR đầu vào không được cao hơn CEFR đầu ra.',
       );
+    }
+    if (command.parentId != null) {
+      throw new BadRequestException('Dùng chức năng sao chép để tạo phiên bản của khóa học.');
     }
     const slug = SlugUtil.generate(command.title);
 
@@ -80,6 +85,7 @@ export class CreateCourseHandler implements ICommandHandler<CreateCourseCommand>
         cefrLevelStart: command.cefrLevelStart,
         cefrLevelEnd: command.cefrLevelEnd,
         skillCodes: command.skillCodes,
+        benefits: command.benefits,
         price: command.price,
         parentId: command.parentId,
         version: 1,

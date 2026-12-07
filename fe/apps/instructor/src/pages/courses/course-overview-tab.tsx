@@ -19,6 +19,7 @@ import { Badge } from "@fe/components/ui/badge";
 import { Card, CardContent } from "@fe/components/ui/card";
 import { Skeleton } from "@fe/components/ui/skeleton";
 import { Separator } from "@fe/components/ui/separator";
+import { CourseDate } from "@/features/courses/components/course-date";
 
 function formatPrice(price: number): string {
   if (price <= 0) return "Miễn phí";
@@ -26,7 +27,7 @@ function formatPrice(price: number): string {
 }
 
 function canEditCourse(status?: number): boolean {
-  return status !== 2 && status !== 6;
+  return status !== 2 && status !== 6 && status !== 7;
 }
 
 function formatDuration(seconds: number): string {
@@ -155,6 +156,16 @@ export default function CourseOverviewTab() {
                     </span>
                   )}
                 </div>
+                <dl className="flex flex-wrap gap-x-6 gap-y-2 border-t pt-3">
+                  <div>
+                    <dt className="text-xs font-medium text-muted-foreground">Ngày tạo</dt>
+                    <dd className="mt-1"><CourseDate value={course.createdAt} estimated={course.createdAtEstimated} /></dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-medium text-muted-foreground">Ngày cập nhật</dt>
+                    <dd className="mt-1"><CourseDate value={course.updatedAt} /></dd>
+                  </div>
+                </dl>
               </div>
 
               <Button

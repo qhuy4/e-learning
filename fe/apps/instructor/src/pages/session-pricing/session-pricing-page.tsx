@@ -24,6 +24,11 @@ import {
   useUpdateTeachingProfile,
 } from "@/features/teaching-profile/hooks/use-teaching-profile";
 import { getErrorMessage } from "@/shared/utils/error";
+import {
+  BOOKING_HOURLY_RATE_MESSAGE,
+  isValidBookingHourlyRate,
+  MAX_BOOKING_HOURLY_RATE,
+} from "@fe/lib/vnd-pricing";
 
 const formatVnd = (value: number) =>
   new Intl.NumberFormat("vi-VN", {
@@ -40,11 +45,11 @@ export default function SessionPricingPage() {
     hourlyRateDraft ?? (profile ? String(profile.hourlyRate) : "");
 
   const configured = hourlyRate.trim() !== "";
-  const amount = Number(hourlyRate) || 0;
-  const invalidAmount = !configured || amount < 0 || amount > 1_000_000;
+  const amount = Number(hourlyRate);
+  const invalidAmount = !configured || !isValidBookingHourlyRate(amount);
   const save = () => {
     if (invalidAmount) {
-      toast.error("Học phí phải từ 0 đến 1.000.000 VND/giờ");
+      toast.error(BOOKING_HOURLY_RATE_MESSAGE);
       return;
     }
     update.mutate(
@@ -82,16 +87,16 @@ export default function SessionPricingPage() {
         </div>
         <Badge
           className={
-            configured
+            !invalidAmount
               ? "bg-emerald-600 hover:bg-emerald-600"
               : "bg-muted text-muted-foreground hover:bg-muted"
           }
         >
-          {configured
-            ? amount === 0
+          {invalidAmount
+            ? configured ? "Học phí chưa hợp lệ" : "Chưa thiết lập"
+            : amount === 0
               ? "Đang nhận lịch miễn phí"
-              : "Đang mở nhận lịch"
-            : "Chưa thiết lập"}
+              : "Đang mở nhận lịch"}
         </Badge>
       </div>
 
@@ -111,8 +116,10 @@ export default function SessionPricingPage() {
                   id="hourlyRate"
                   type="number"
                   min={0}
-                  max={1000000}
-                  step={10000}
+                  max={MAX_BOOKING_HOURLY_RATE}
+                  step={1}
+                  aria-invalid={configured && invalidAmount}
+                  aria-describedby="hourly-rate-help"
                   placeholder="Ví dụ: 250000"
                   className="h-14 flex-1 rounded-none border-0 bg-transparent px-4 text-xl font-bold shadow-none focus-visible:ring-0"
                   value={hourlyRate}
@@ -122,9 +129,8 @@ export default function SessionPricingPage() {
                   VND / giờ
                 </span>
               </div>
-              <p className="text-xs text-muted-foreground">
-                Tối đa 1.000.000 VND/giờ. Mức 0 được hiển thị là miễn phí trong
-                Skill Match.
+              <p id="hourly-rate-help" className={configured && invalidAmount ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
+                {BOOKING_HOURLY_RATE_MESSAGE} Buổi học kéo dài tối thiểu 15 phút.
               </p>
             </div>
             <div className="flex justify-end border-t pt-4">
@@ -147,14 +153,13 @@ export default function SessionPricingPage() {
             <div>
               <p className="text-sm text-muted-foreground">Học viên sẽ thấy</p>
               <p className="mt-1 text-2xl font-extrabold text-emerald-700 dark:text-emerald-400">
-                {formatVnd(amount)}
-                <span className="ml-1 text-sm font-semibold">/ giờ</span>
+                {invalidAmount ? "—" : amount === 0 ? "Miễn phí" : `${formatVnd(amount)} / giờ`}
               </p>
             </div>
             <div className="space-y-3 border-t pt-4 text-sm text-muted-foreground">
               <p className="flex gap-2">
                 <CreditCard className="mt-0.5 size-4 shrink-0 text-primary" />
-                Thanh toán toàn bộ qua VNPay trước khi xác nhận lịch.
+                Buổi có phí thanh toán qua VNPay. Buổi miễn phí được xác nhận trực tiếp khi khung giờ còn trống.
               </p>
               <p className="flex gap-2">
                 <TimerReset className="mt-0.5 size-4 shrink-0 text-primary" />
@@ -162,7 +167,7 @@ export default function SessionPricingPage() {
               </p>
               <p className="flex gap-2">
                 <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
-                Thanh toán xong, phòng học trực tuyến được tạo tự động.
+                Phòng học trực tuyến được tạo tự động khi lịch được xác nhận.
               </p>
             </div>
           </CardContent>

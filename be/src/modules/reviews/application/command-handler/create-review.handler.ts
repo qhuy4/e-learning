@@ -1,4 +1,4 @@
-import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { CommandHandler, EventBus, ICommandHandler } from '@nestjs/cqrs';
 import {
   Inject,
   ForbiddenException,
@@ -11,6 +11,11 @@ import {
   IEnrollmentRepository,
 } from '@/modules/enrollments/domain/repository/enrollment.repository';
 import { SkillAssessmentRunService } from '@/modules/skill-profiling/application/skill-assessment-run.service';
+import { ReviewCreatedEvent } from '@/modules/reviews/application/event/review-created.event';
+import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
+import { UserOrmEntity } from '@/modules/users/infrastructure/entity/user.orm.entity';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 
 @CommandHandler(CreateReviewCommand)
 export class CreateReviewHandler implements ICommandHandler<CreateReviewCommand> {
@@ -19,6 +24,11 @@ export class CreateReviewHandler implements ICommandHandler<CreateReviewCommand>
     @Inject(ENROLLMENT_REPOSITORY)
     private readonly enrollmentRepository: IEnrollmentRepository,
     private readonly assessmentRuns: SkillAssessmentRunService,
+    @InjectRepository(CourseOrmEntity)
+    private readonly courseRepo: Repository<CourseOrmEntity>,
+    @InjectRepository(UserOrmEntity)
+    private readonly userRepo: Repository<UserOrmEntity>,
+    private readonly eventBus: EventBus,
   ) {}
 
   async execute(command: CreateReviewCommand) {
@@ -50,6 +60,33 @@ export class CreateReviewHandler implements ICommandHandler<CreateReviewCommand>
       imageUrls,
     });
     await this.assessmentRuns.onEvidenceChangedForCourse(review!.courseId);
+
+    try {
+      const course = await this.courseRepo.findOne({
+        where: { id: String(courseId) },
+      });
+      const instructorId = course?.instructorId ? Number(course.instructorId) : null;
+      const reviewer = await this.userRepo.findOne({
+        where: { id: Number(userId) },
+      });
+      if (instructorId && review?.id && reviewer) {
+        this.eventBus.publish(
+          new ReviewCreatedEvent(
+            Number(review.id),
+            Number(courseId),
+            course?.title ?? null,
+            instructorId,
+            Number(userId),
+            reviewer.name ?? 'Học viên',
+            Number(rating),
+            comment ?? null,
+          ),
+        );
+      }
+    } catch {
+      // swallow - notification là side-effect, không chặn luồng đánh giá
+    }
+
     return review;
   }
 }

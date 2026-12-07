@@ -1,17 +1,27 @@
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { useNotification, useMarkAsRead, useDeleteNotification } from "@/features/notifications/hooks/use-notifications";
 import { typeLabels, typeClassName } from "@/features/notifications/components/notification-columns";
 import { Button } from "@fe/components/ui/button";
 import { Badge } from "@fe/components/ui/badge";
 import { ArrowLeft, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { useAuth } from "@/features/auth/hook/useAuth";
 
 export function NotificationDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { data: notification, isLoading } = useNotification(id || "");
-  const markAsReadMutation = useMarkAsRead();
-  const deleteMutation = useDeleteNotification();
+  const location = useLocation();
+  const { user } = useAuth();
+  const scope =
+    (location.state as { scope?: "mine" | "system" } | null)?.scope ?? "mine";
+
+  const { data: notification, isLoading } = useNotification(id || "", scope);
+  const markAsReadMutation = useMarkAsRead(scope);
+  const deleteMutation = useDeleteNotification(scope);
+
+  // actionUrl của notification chỉ hợp lệ với app của người nhận.
+  // Thông báo của người khác (scope = system) không được điều hướng trong admin app.
+  const isMine = !!user && String(notification?.notifiableId ?? "") === String(user.id);
 
   const handleMarkRead = () => {
     if (!id) return;
@@ -100,10 +110,19 @@ export function NotificationDetailPage() {
           <div className="px-6 py-4 border-b">
             <h2 className="font-semibold">Liên kết</h2>
           </div>
-          <div className="p-6">
-            <a href={notification.actionUrl} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+          <div className="p-6 flex flex-wrap items-center gap-3">
+            {isMine ? (
+              <Button onClick={() => navigate(notification.actionUrl as string)}>
+                Mở trang liên quan
+              </Button>
+            ) : (
+              <span className="text-sm text-muted-foreground">
+                Liên kết này dùng cho ứng dụng của người nhận
+              </span>
+            )}
+            <code className="text-sm text-muted-foreground">
               {notification.actionUrl}
-            </a>
+            </code>
           </div>
         </div>
       )}

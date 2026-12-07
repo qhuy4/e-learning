@@ -1,5 +1,6 @@
 import { PaymentOrmEntity } from '../entity/payment.orm-entity';
 import { Payment } from '@/modules/payments/domain/entity/payment.entity';
+import { PaymentStatus } from '@/modules/payments/domain/enum/payment-status.enum';
 
 export class PaymentMapper {
   static toDomain(entity: PaymentOrmEntity): Payment {
@@ -10,7 +11,7 @@ export class PaymentMapper {
       gateway: entity.gateway,
       amount: Number(entity.amount),
       currency: entity.currency,
-      status: entity.status,
+      status: Number(entity.status) as PaymentStatus,
       gatewayResponse: entity.gatewayResponse ?? null,
       paidAt: entity.paidAt ?? null,
       createdAt: entity.createdAt,

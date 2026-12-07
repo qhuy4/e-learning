@@ -11,10 +11,15 @@ describe('UpdateBookingStatusHandler rejection voucher', () => {
       save: jest.fn().mockResolvedValue(undefined),
     };
     const manager = {
+      // lockBookingForManualChange() dùng manager.query()
+      query: jest.fn().mockResolvedValue([]),
       getRepository: jest.fn().mockReturnValue(couponRepository),
     };
-    const dataSource = {
-      transaction: jest.fn((callback) => callback(manager)),
+    // Handler chạy trong CheckoutTransaction.run(), không phải DataSource.transaction()
+    const checkout = {
+      run: jest.fn((callback: (manager: unknown) => unknown) =>
+        callback(manager),
+      ),
     };
     const bookingRepository = {
       findById: jest.fn().mockResolvedValue({
@@ -31,10 +36,11 @@ describe('UpdateBookingStatusHandler rejection voucher', () => {
     };
     const mailService = { sendHtml: jest.fn().mockResolvedValue(undefined) };
     const handler = new UpdateBookingStatusHandler(
-      dataSource as never,
+      checkout as never,
       bookingRepository as never,
       {} as never,
       mailService as never,
+      { publish: jest.fn() } as never,
     );
 
     await handler.execute(

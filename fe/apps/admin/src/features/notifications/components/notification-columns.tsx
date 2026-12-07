@@ -1,34 +1,63 @@
 import { createColumnHelper } from "@tanstack/react-table";
 import type { DataTableFeatures } from "@/components/common/data-table/data-table-features";
 import { Badge } from "@fe/components/ui/badge";
+import { NOTIFICATION_TYPE_LABELS, NotificationType } from "@fe/lib/notifications";
 import type { Notification } from "../types/notification";
 
 const column = createColumnHelper<DataTableFeatures, Notification>();
 
-const typeLabels: Record<string, string> = {
-  "course.approved": "Khóa học được duyệt",
-  "course.rejected": "Khóa học bị từ chối",
-  "order.paid": "Đơn hàng đã thanh toán",
-  "order.failed": "Đơn hàng thất bại",
-  "enrollment.completed": "Hoàn thành khóa học",
-  "certificate.issued": "Cấp chứng chỉ",
-  "review.created": "Đánh giá mới",
-  "review.reported": "Báo cáo đánh giá",
-  "instructor.approved": "Giảng viên được duyệt",
-  "instructor.rejected": "Giảng viên bị từ chối",
-};
+/** Nhãn loại thông báo dùng chung cho cả 3 app. */
+const typeLabels: Record<string, string> = NOTIFICATION_TYPE_LABELS;
+
+const GREEN = "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400";
+const RED = "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400";
+const BLUE = "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400";
+const YELLOW = "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400";
+const ORANGE = "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400";
+const PURPLE = "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400";
 
 const typeClassName: Record<string, string> = {
-  "course.approved": "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
-  "course.rejected": "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
-  "order.paid": "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
-  "order.failed": "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
-  "enrollment.completed": "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
-  "certificate.issued": "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400",
-  "review.created": "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400",
-  "review.reported": "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400",
-  "instructor.approved": "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
-  "instructor.rejected": "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
+  [NotificationType.COURSE_APPROVED]: GREEN,
+  [NotificationType.COURSE_REJECTED]: RED,
+  [NotificationType.COURSE_PENDING_REVIEW]: YELLOW,
+  [NotificationType.COURSE_REVIEW_CANCELLED]: ORANGE,
+
+  [NotificationType.PAYMENT_SUCCEEDED]: GREEN,
+  [NotificationType.PAYMENT_FAILED]: RED,
+  [NotificationType.PAYMENT_CANCELLED]: RED,
+  [NotificationType.ORDER_REFUNDED]: BLUE,
+  [NotificationType.ORDER_CANCELLED]: RED,
+
+  [NotificationType.ENROLLMENT_CREATED]: BLUE,
+  [NotificationType.ENROLLMENT_COMPLETED]: GREEN,
+
+  [NotificationType.REVIEW_CREATED]: YELLOW,
+  [NotificationType.REVIEW_REPORTED]: ORANGE,
+  [NotificationType.REVIEW_REPORT_RESOLVED]: GREEN,
+  [NotificationType.REVIEW_REPORT_DISMISSED]: ORANGE,
+
+  [NotificationType.BOOKING_CREATED]: BLUE,
+  [NotificationType.BOOKING_CONFIRMED]: GREEN,
+  [NotificationType.BOOKING_CANCELLED]: RED,
+  [NotificationType.BOOKING_COMPLETED]: GREEN,
+  [NotificationType.BOOKING_REMINDER]: YELLOW,
+
+  [NotificationType.QUESTION_CREATED]: YELLOW,
+  [NotificationType.QUESTION_ANSWERED]: BLUE,
+  [NotificationType.ANSWER_ACCEPTED]: GREEN,
+
+  [NotificationType.TEACHER_APPLICATION_SUBMITTED]: YELLOW,
+  [NotificationType.TEACHER_APPROVED]: GREEN,
+  [NotificationType.TEACHER_REJECTED]: RED,
+
+  [NotificationType.PAYOUT_CREATED]: ORANGE,
+  [NotificationType.PAYOUT_STATUS_CHANGED]: BLUE,
+
+  [NotificationType.USER_BLOCKED]: RED,
+  [NotificationType.USER_UNBLOCKED]: GREEN,
+
+  [NotificationType.ACHIEVEMENT_AWARDED]: PURPLE,
+  [NotificationType.SUBSCRIPTION_EXPIRING]: ORANGE,
 };
 
 export const notificationColumns = [

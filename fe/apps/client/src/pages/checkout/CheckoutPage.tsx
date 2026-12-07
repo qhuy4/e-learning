@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { CourseStatus } from '@/features/courses/types/course.enums';
+import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Loader2, Lock, ArrowLeft, Star, Users } from "lucide-react";
@@ -13,6 +14,7 @@ import { PaymentMethodSelect } from "@/features/checkout/components/PaymentMetho
 import { VoucherSelect } from "@/features/checkout/components/VoucherSelect";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { formatCurrency } from "@fe/lib/utils";
+import { isValidCoursePrice, isValidVnpayCheckoutAmount, VNPAY_AMOUNT_MESSAGE } from "@fe/lib/vnd-pricing";
 
 const levelLabels: Record<number, string> = {
   1: "Cơ bản",
@@ -23,7 +25,8 @@ const levelLabels: Record<number, string> = {
 export const CheckoutPage = () => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const requestKeys = useRef(new Map<string, string>());
   const [gateway, setGateway] = useState("VNPAY");
   const [appliedCoupon, setAppliedCoupon] =
     useState<CouponValidationResult | null>(null);
@@ -51,10 +54,30 @@ export const CheckoutPage = () => {
     ? 0
     : Math.min(appliedCoupon?.discountAmount ?? 0, price);
   const finalPrice = Math.max(0, price - discount);
+  const priceError = !isValidCoursePrice(price)
+    ? "Học phí khóa học hiện chưa hợp lệ. Bạn có thể ghi danh khi học phí được cập nhật."
+    : gateway === "VNPAY" && !isValidVnpayCheckoutAmount(finalPrice)
+      ? VNPAY_AMOUNT_MESSAGE
+      : null;
 
   const orderMutation = useMutation({
     mutationFn: async () => {
       if (!course) throw new Error("Không có khóa học để thanh toán");
+      if (priceError) throw new Error(priceError);
+      const requestKey = (scope: string) => {
+        const storageKey = `piemind:checkout:${user?.id}:${scope}`;
+        const local = requestKeys.current.get(storageKey);
+        if (local) return local;
+        let key: string = crypto.randomUUID();
+        try {
+          key = sessionStorage.getItem(storageKey) ?? key;
+          sessionStorage.setItem(storageKey, key);
+        } catch {
+          // Keep the same key for retries within this page.
+        }
+        requestKeys.current.set(storageKey, key);
+        return key;
+      };
 
       // Ghi nhớ khóa học đang thanh toán cho trang kết quả (chỉ dùng để hiển thị CTA)
       try {
@@ -66,27 +89,38 @@ export const CheckoutPage = () => {
         // sessionStorage bị chặn — trang kết quả tự ẩn nút liên quan
       }
 
+      const couponId = !isFree && appliedCoupon ? appliedCoupon.id : undefined;
       const order = await checkoutService.createOrder({
-        couponId: !isFree && appliedCoupon ? appliedCoupon.id : undefined,
+        couponId,
         items: [
           {
             courseId: Number(course.id),
-            instructorId: Number(course.instructorId),
-            unitPrice: price,
-            finalPrice: isFree ? 0 : finalPrice,
           },
         ],
-      });
+      }, requestKey(`order:${course.id}:${couponId ?? "none"}`));
 
-      if (finalPrice === 0) return { orderId: Number(order.id) };
+      const orderTotal = Number(order.total);
+      if (!Number.isFinite(orderTotal) || orderTotal < 0) {
+        throw new Error('Không xác định được số tiền của đơn hàng.');
+      }
+      if (orderTotal === 0) return { orderId: Number(order.id) };
+      if (gateway === "VNPAY" && !isValidVnpayCheckoutAmount(orderTotal)) {
+        throw new Error(VNPAY_AMOUNT_MESSAGE);
+      }
 
+      const paymentScope = `payment:${order.id}:${gateway}`;
       const payment = await checkoutService.createPayment({
         orderId: Number(order.id),
         gateway,
-        amount: finalPrice,
-        currency: "VND",
         description: `Thanh toan khoa hoc: ${course.title}`,
-      });
+      }, requestKey(paymentScope));
+
+      if (payment.status === 4 || payment.status === 5) {
+        const storageKey = `piemind:checkout:${user?.id}:${paymentScope}`;
+        requestKeys.current.delete(storageKey);
+        try { sessionStorage.removeItem(storageKey); } catch { /* in-memory key already cleared */ }
+        throw new Error("Giao dịch trước chưa thành công. Vui lòng bấm thanh toán lại.");
+      }
 
       return payment;
     },
@@ -94,7 +128,7 @@ export const CheckoutPage = () => {
       if (payment.paymentUrl) {
         window.location.href = payment.paymentUrl;
       } else {
-        navigate(`/payment/result?orderId=${payment.orderId}&status=success`);
+        navigate(`/payment/result?orderId=${payment.orderId}`);
       }
     },
   });
@@ -105,6 +139,10 @@ export const CheckoutPage = () => {
         <Loader2 className="w-8 h-8 animate-spin text-piemind-pink" />
       </div>
     );
+  }
+
+  if (Number(course?.status) === CourseStatus.SUSPENDED) {
+    return <p className="mx-auto max-w-5xl p-6 text-sm text-muted-foreground">Khóa học hiện đã ngừng mở bán.</p>;
   }
 
   if (!course) {
@@ -240,16 +278,16 @@ export const CheckoutPage = () => {
                 discount={discount}
                 couponCode={appliedCoupon?.code}
               >
-                {errorMessage && (
-                  <div className="p-3.5 bg-destructive/10 text-destructive text-sm font-medium rounded-xl border border-destructive/20">
-                    {errorMessage}
+                {(priceError || errorMessage) && (
+                  <div role="alert" className="p-3.5 bg-destructive/10 text-destructive text-sm font-medium rounded-xl border border-destructive/20">
+                    {priceError ?? errorMessage}
                   </div>
                 )}
 
                 {isFree ? (
                   <Button
                     onClick={() => orderMutation.mutate()}
-                    disabled={orderMutation.isPending}
+                    disabled={orderMutation.isPending || !!priceError}
                     className="w-full h-14 rounded-xl text-base font-bold hover:bg-[#EA6B6B]"
                   >
                     {orderMutation.isPending ? (
@@ -264,7 +302,7 @@ export const CheckoutPage = () => {
                 ) : (
                   <Button
                     onClick={() => orderMutation.mutate()}
-                    disabled={orderMutation.isPending}
+                    disabled={orderMutation.isPending || !!priceError}
                     className="w-full h-14 rounded-xl text-base font-bold hover:bg-[#EA6B6B]"
                   >
                     {orderMutation.isPending ? (

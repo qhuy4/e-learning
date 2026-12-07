@@ -28,6 +28,7 @@ describe('InstructorApplicationsService multi-certificate OCR', () => {
       {} as never,
       {} as never,
       {} as never,
+      { publish: jest.fn() } as never,
     );
 
     const file = (name: string): Express.Multer.File =>

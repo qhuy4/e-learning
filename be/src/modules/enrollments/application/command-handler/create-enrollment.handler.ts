@@ -1,5 +1,7 @@
-import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { CommandHandler, EventBus, ICommandHandler } from '@nestjs/cqrs';
 import { Inject, Logger } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 
 import { CreateEnrollmentCommand } from '@/modules/enrollments/application/command/create-enrollment.command';
 import { Enrollment } from '@/modules/enrollments/domain/entity/enrollment.entity';
@@ -8,6 +10,8 @@ import {
   ENROLLMENT_REPOSITORY,
   IEnrollmentRepository,
 } from '@/modules/enrollments/domain/repository/enrollment.repository';
+import { EnrollmentCreatedEvent } from '@/modules/enrollments/application/event/enrollment-created.event';
+import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
 
 @CommandHandler(CreateEnrollmentCommand)
 export class CreateEnrollmentHandler
@@ -18,6 +22,9 @@ export class CreateEnrollmentHandler
   constructor(
     @Inject(ENROLLMENT_REPOSITORY)
     private readonly enrollmentRepository: IEnrollmentRepository,
+    @InjectRepository(CourseOrmEntity)
+    private readonly courseRepo: Repository<CourseOrmEntity>,
+    private readonly eventBus: EventBus,
   ) {}
 
   async execute(command: CreateEnrollmentCommand) {
@@ -55,6 +62,17 @@ export class CreateEnrollmentHandler
 
     this.logger.log(
       `Enrollment created: user ${userId}, course ${courseId}`,
+    );
+
+    const course = await this.courseRepo.findOne({
+      where: { id: String(courseId) },
+    });
+    this.eventBus.publish(
+      new EnrollmentCreatedEvent(
+        Number(userId),
+        Number(courseId),
+        course?.title ?? null,
+      ),
     );
 
     return created;

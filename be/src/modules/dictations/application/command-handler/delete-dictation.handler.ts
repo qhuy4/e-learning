@@ -9,7 +9,7 @@ export class DeleteDictationHandler implements ICommandHandler<DeleteDictationCo
   async execute(command: DeleteDictationCommand) {
     const dict = await this.dictRepo.findById(Number(command.id));
     if (!dict) throw new NotFoundException();
-    if (dict.createdBy !== command.userId) throw new UnauthorizedException();
+    if (!command.isAdmin && dict.createdBy !== command.userId) throw new UnauthorizedException();
     await this.dictRepo.delete(Number(command.id));
     return { success: true };
   }

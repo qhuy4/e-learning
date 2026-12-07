@@ -3,6 +3,7 @@ import {
     Navigate,
     Outlet,
     RouterProvider,
+    useLocation,
     useParams,
 } from "react-router";
 import { MainLayout } from "../layouts/MainLayout";
@@ -26,11 +27,11 @@ import { CheckoutPage } from "../pages/checkout/CheckoutPage";
 import { PaymentResultPage } from "../pages/payment/PaymentResultPage";
 import { MyCoursesPage } from "../pages/my-courses/MyCoursesPage";
 
-import { ExamListPage } from "../features/exams/pages/ExamListPage";
 import { ExamDetailPage } from "../features/exams/pages/ExamDetailPage";
 import { ExamTakingPage } from "../features/exams/pages/ExamTakingPage";
 import { ExamResultPage } from "../features/exams/pages/ExamResultPage";
 import { ExamReviewPage } from "../features/exams/pages/ExamReviewPage";
+import { PracticePage } from "../pages/practice/PracticePage";
 
 import { ToeicLandingPage } from "../features/toeic/pages/ToeicLandingPage";
 import { ToeicInstructionsPage } from "../features/toeic/pages/ToeicInstructionsPage";
@@ -52,6 +53,7 @@ import { IeltsExamProvider } from "../features/ielts/contexts/ielts-exam-context
 
 import { MeetingRoom } from "@/pages/meeting/meeting.tsx";
 import { ProfilePage } from "@/pages/profile/ProfilePage";
+import { NotificationsPage } from "@/pages/notifications/NotificationsPage";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import SkillMatchPage from "@/pages/matching/SkillMatchPage";
 
@@ -65,6 +67,18 @@ function MeetingRoomWrapper() {
     }
 
     return <MeetingRoom meetingRoomId={Number(meetingId)} />;
+}
+
+/** URL cũ /exams/* → /practice/* (giữ bookmark và link cũ hoạt động). */
+function LegacyExamsRedirect() {
+    const location = useLocation();
+    const base = location.pathname.replace(/^\/exams(?=\/|$)/, "/practice");
+    const to =
+        (base === "/practice" ? "/practice/exams" : base) +
+        location.search +
+        location.hash;
+
+    return <Navigate to={to} replace />;
 }
 
 /** Matching v1 — chỉ sinh viên đã đăng nhập. */
@@ -87,6 +101,13 @@ const router = createBrowserRouter([
                 index: true,
                 element: <HomePage />,
             },
+            { path: "blog", lazy: async () => ({ Component: (await import("@/pages/blog/blog-pages")).BlogPage }) },
+            { path: "blog/:slug", lazy: async () => ({ Component: (await import("@/pages/blog/blog-pages")).BlogArticlePage }) },
+            { path: "help", lazy: async () => ({ Component: (await import("@/pages/info/site-info")).HelpPage }) },
+            { path: "terms", lazy: async () => ({ Component: (await import("@/pages/info/site-info")).TermsPage }) },
+            { path: "privacy", lazy: async () => ({ Component: (await import("@/pages/info/site-info")).PrivacyPage }) },
+            { path: "contact", lazy: async () => ({ Component: (await import("@/pages/info/site-info")).ContactPage }) },
+            { path: "about", lazy: async () => ({ Component: (await import("@/pages/info/site-info")).AboutPage }) },
             {
                 path: "courses",
                 element: <CourseCatalogPage />,
@@ -131,6 +152,10 @@ const router = createBrowserRouter([
             {
                 path: "profile",
                 element: <ProfilePage />,
+            },
+            {
+                path: "notifications",
+                element: <NotificationsPage />,
             },
             {
                 path: "instructors",
@@ -185,15 +210,40 @@ const router = createBrowserRouter([
                 element: <VerifyEmailPage />,
             },
             {
-                path: "exams",
-                element: <ExamListPage />,
+                path: "practice",
+                element: <PracticePage />,
+                children: [
+                    { index: true, element: <Navigate to="/practice/exams" replace /> },
+                    {
+                        path: "exams",
+                        lazy: async () => ({
+                            Component: (await import("@/features/exams/components/list/ExamCatalog"))
+                                .ExamCatalog,
+                        }),
+                    },
+                    {
+                        path: "dictation",
+                        lazy: async () => ({
+                            Component: (await import("@/pages/practice/PracticeDictationTab"))
+                                .PracticeDictationTab,
+                        }),
+                    },
+                    {
+                        path: "flashcards",
+                        lazy: async () => ({
+                            Component: (
+                                await import("@/features/flashcards/FlashcardPractice")
+                            ).FlashcardPractice,
+                        }),
+                    },
+                ],
             },
             {
-                path: "exams/:id",
+                path: "practice/:id",
                 element: <ExamDetailPage />,
             },
             {
-                path: "exams/:examId/result/:attemptId",
+                path: "practice/:examId/result/:attemptId",
                 element: <ExamResultPage />,
             },
             {
@@ -204,18 +254,25 @@ const router = createBrowserRouter([
                 path: "ielts",
                 element: <IeltsLandingPage />,
             },
+            { path: "*", lazy: async () => ({ Component: (await import("@/pages/info/NotFoundPage")).NotFoundPage }) },
         ],
+    },
+
+    // Tương thích URL cũ /exams/* → /practice/*
+    {
+        path: "/exams/*",
+        element: <LegacyExamsRedirect />,
     },
 
     // Làm bài thi giao diện đề chung: full-screen
     {
-        path: "/exams/:id/take",
+        path: "/practice/:id/take",
         element: <ExamTakingPage />,
     },
 
     // Xem chi tiết bài làm (review)
     {
-        path: "/exams/:examId/review/:attemptId",
+        path: "/practice/:examId/review/:attemptId",
         element: <ExamReviewPage />,
     },
 

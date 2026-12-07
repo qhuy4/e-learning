@@ -29,6 +29,9 @@ export class QuizOrmEntity {
   @Column({ name: 'max_attempts', type: 'integer', default: 1 })
   maxAttempts: number;
 
+  @Column({ name: 'attempt_limit_enabled', type: 'boolean', default: false })
+  attemptLimitEnabled: boolean;
+
   @Column({ name: 'shuffle_questions', type: 'boolean', default: false })
   shuffleQuestions: boolean;
 

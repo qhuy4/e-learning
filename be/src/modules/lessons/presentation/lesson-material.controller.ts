@@ -1,3 +1,4 @@
+import { CourseStatus } from '@/modules/courses/domain/enum/course-status.enum';
 import {
   Controller,
   ForbiddenException,
@@ -109,10 +110,11 @@ export class LessonMaterialController {
     const section = lesson.sectionId
       ? await this.sectionRepo.findOne({
           where: { id: lesson.sectionId.toString() },
+          relations: { course: true },
         })
       : null;
 
-    let canView = !!lesson.isPreview;
+    let canView = !!lesson.isPreview && section?.course?.status !== CourseStatus.SUSPENDED;
 
     // Giảng viên/admin xem trước: token phải đúng khóa học của bài học.
     if (!canView && previewToken) {

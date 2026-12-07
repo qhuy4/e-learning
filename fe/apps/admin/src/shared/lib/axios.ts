@@ -19,3 +19,11 @@ export const adminApi = createApi(
     "/admin",
     "/admin/auth/refresh",
 );
+
+export const adminRootApi = createApi(
+    () => store.getState().auth.token,
+    (token) => store.dispatch(setToken(token)),
+    logout,
+    "",
+    "/admin/auth/refresh",
+);

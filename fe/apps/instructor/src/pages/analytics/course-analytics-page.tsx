@@ -1,680 +1,141 @@
-import { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router";
-import {
-  LineChart,
-  Line,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip as RechartsTooltip,
-  ResponsiveContainer,
-  Legend,
-} from "recharts";
-import {
-  Star,
-  Users,
-  Eye,
-  GraduationCap,
-  Coins,
-  BarChart3,
-  ArrowUpRight,
-  ArrowDownRight,
-  ArrowRight,
-} from "lucide-react";
-import { useCourseAnalytics } from "@/features/analytics/hooks/use-analytics";
-import {
-  DATE_RANGE_OPTIONS,
-  type DateRange,
-  type LessonPerformance,
-  type SectionAnalytics,
-} from "@/features/analytics/types/analytics";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-} from "@fe/components/ui/select";
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router";
+import { BookOpen, CalendarDays, CircleDollarSign, ClipboardCheck, GraduationCap, Star, Users } from "lucide-react";
+import { vi } from "date-fns/locale";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Button } from "@fe/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@fe/components/ui/card";
 import { Skeleton } from "@fe/components/ui/skeleton";
-import { TooltipProvider } from "@fe/components/ui/tooltip";
-import { Button } from "@fe/components/ui/button";
+import { Calendar } from "@fe/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@fe/components/ui/popover";
+import { useCourseAnalytics } from "@/features/analytics/hooks/use-analytics";
+import { DATE_RANGE_OPTIONS, type DateRange } from "@/features/analytics/types/analytics";
 
-function useThemeColor(varName: string): string {
-  const [color, setColor] = useState("oklch(0.5 0 0)");
-  useEffect(() => {
-    const el = document.documentElement;
-    const update = () => {
-      const v = getComputedStyle(el).getPropertyValue(varName).trim();
-      if (v) setColor(v);
-    };
-    update();
-    const obs = new MutationObserver(update);
-    obs.observe(el, { attributes: true, attributeFilter: ["class"] });
-    return () => obs.disconnect();
-  }, [varName]);
-  return color;
-}
+type Lesson = { lessonId: string; title: string; totalStarted: number; completed: number; completionRate: number | null };
+type Section = { id: string; title: string; lessons: Lesson[] };
+type Quiz = { id: string; title: string; lessonTitle: string; passingScore: number; attempts: number; averageScore: number | null; passed: number };
+type Report = {
+  overview: { totalStudents: number; completionRate: number };
+  engagement: { completedStudents: number; avgProgress: number };
+  sections: Section[];
+  quizzes: Quiz[];
+  rating: { avgRating: number; totalReviews: number; distribution: { rating: number; count: number }[] };
+  revenue: { periodRevenue: number; income: number; sales: number; estimated: number; undated: number; sharePct: number; trend: { date: string; revenue: number }[] };
+};
 
-function useChartColors() {
-  const c1 = useThemeColor("--chart-1");
-  const c2 = useThemeColor("--chart-2");
-  const c3 = useThemeColor("--chart-3");
-  const c4 = useThemeColor("--chart-4");
-  const c5 = useThemeColor("--chart-5");
-  return [c1, c2, c3, c4, c5];
-}
+const money = (amount: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(amount);
+const count = (amount: number) => new Intl.NumberFormat("vi-VN").format(amount);
+const dateValue = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const localDate = (value: string) => {
+  if (!value) return undefined;
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year, month - 1, day);
+};
+const displayDate = (value: string) => value ? value.split("-").reverse().join("/") : "Chọn ngày";
 
-function useBorderColor() {
-  return useThemeColor("--border");
-}
-
-function useMutedFg() {
-  return useThemeColor("--muted-foreground");
-}
-
-function formatDuration(seconds: number): string {
-  if (seconds === 0) return "0s";
-  if (seconds < 60) return `${seconds}s`;
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = seconds % 60;
-  if (h > 0) return `${h}h ${m}m`;
-  if (s > 0) return `${m}m ${s}s`;
-  return `${m}m`;
-}
-
-function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat("vi-VN").format(amount) + "đ";
-}
-
-function getDateAxisFormatter(dateRange: DateRange) {
-  if (dateRange === "7d") return (v: string) => v.slice(5);
-  if (dateRange === "30d") return (v: string) => v.slice(5);
-  if (dateRange === "90d")
-    return (v: string) => {
-      const [, m, d] = v.split("-");
-      return `${d}/${m}`;
-    };
-  return (v: string) => v.slice(5);
-}
-
-function getDateTickInterval(dateRange: DateRange) {
-  if (dateRange === "7d") return 0;
-  if (dateRange === "30d") return 3;
-  if (dateRange === "90d") return 6;
-  if (dateRange === "6m") return 14;
-  if (dateRange === "1y") return 14;
-  return undefined;
-}
-
-function RatingBar({
-  star,
-  count,
-  total,
-}: {
-  star: number;
-  count: number;
-  total: number;
-}) {
-  const pct = total > 0 ? (count / total) * 100 : 0;
-  return (
-    <div className="flex items-center gap-2.5">
-      <span className="w-3 text-right text-xs text-muted-foreground tabular-nums">
-        {star}
-      </span>
-      <Star className="h-3 w-3 fill-amber-400 text-amber-400 shrink-0" />
-      <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
-        <div
-          className="h-full rounded-full bg-amber-400"
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      <span className="w-6 text-right text-xs tabular-nums text-muted-foreground">
-        {count}
-      </span>
-    </div>
-  );
-}
-
-function CustomTooltipContent({ active, payload, label }: any) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="rounded-lg border bg-background p-3 shadow-sm">
-      <p className="text-xs text-muted-foreground mb-1">{label}</p>
-      {payload.map((entry: any, i: number) => (
-        <div key={i} className="flex items-center gap-2 text-sm">
-          <span
-            className="h-2 w-2 rounded-full"
-            style={{ backgroundColor: entry.color }}
-          />
-          <span className="text-muted-foreground">{entry.name}:</span>
-          <span className="font-medium">
-            {entry.value.toLocaleString("vi-VN")}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
+function Metric({ label, value, note, icon: Icon }: { label: string; value: string; note: string; icon: typeof Users }) {
+  return <Card><CardContent className="flex items-start justify-between gap-3 p-4">
+    <div><p className="text-sm text-muted-foreground">{label}</p><p className="mt-2 text-2xl font-bold">{value}</p><p className="mt-1 text-xs text-muted-foreground">{note}</p></div>
+    <div className="rounded-lg bg-primary/10 p-2 text-primary"><Icon className="h-4 w-4" /></div>
+  </CardContent></Card>;
 }
 
 export default function CourseAnalyticsPage() {
   const { courseId } = useParams<{ courseId: string }>();
   const navigate = useNavigate();
-  const [dateRange, setDateRange] = useState<DateRange>("30d");
-
-  const { data, isLoading, isFetching } = useCourseAnalytics(
-    courseId,
-    dateRange,
+  const [range, setRange] = useState<DateRange>("30d");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [applied, setApplied] = useState<{ from: string; to: string } | null>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const customReady = range !== "custom" || !!applied;
+  const { data, isLoading, isError, isFetching, refetch } = useCourseAnalytics(
+    customReady ? courseId : undefined, range, applied?.from, applied?.to,
   );
+  const report = (data?.data ?? data) as Report | undefined;
+  const lessons = (report?.sections ?? []).flatMap((section) =>
+    section.lessons.map((lesson) => ({ ...lesson, sectionTitle: section.title })),
+  );
+  const shownLessons = showAll ? lessons : lessons.slice(0, 10);
+  const distribution = new Map((report?.rating.distribution ?? []).map((r) => [r.rating, r.count]));
+  const rangeValid = !!from && !!to && from <= to;
 
-  const chartColors = useChartColors();
-  const borderColor = useBorderColor();
-  const mutedFg = useMutedFg();
-
-  if (isLoading) {
-    return (
-      <div className="space-y-5">
-        <div className="flex items-center justify-between">
-          <div className="space-y-2">
-            <Skeleton className="h-6 w-48" />
-            <Skeleton className="h-4 w-72" />
-          </div>
-          <Skeleton className="h-9 w-[140px]" />
-        </div>
-        <div className="grid grid-cols-4 gap-3">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-24" />
-          ))}
-        </div>
-        <Skeleton className="h-80" />
+  return <div className="space-y-5 pb-8">
+    <div className="flex flex-wrap items-start justify-between gap-4">
+      <div><h1 className="text-xl font-bold">Phân tích khóa học</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Theo dõi kết quả học tập, bài kiểm tra và doanh thu của khóa học này.</p></div>
+      <label className="space-y-1 text-sm">
+        <span className="block text-xs text-muted-foreground">Khoảng thời gian</span>
+        <select aria-label="Khoảng thời gian phân tích" className="h-10 rounded-md border bg-background px-3"
+          value={range} onChange={(e) => { setRange(e.target.value as DateRange); setApplied(null); }}>
+          {DATE_RANGE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+      </label>
+    </div>
+    {range === "custom" && <div className="flex flex-wrap items-end gap-3 rounded-lg border p-4">
+      <div><p className="mb-2 text-sm font-semibold">Chọn ngày bắt đầu và kết thúc</p>
+        <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+          <PopoverTrigger className="inline-flex h-10 items-center gap-3 rounded-md border bg-background px-3 text-sm hover:bg-muted">
+            <CalendarDays className="h-4 w-4 text-primary" />{displayDate(from)} — {displayDate(to)}
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-auto max-w-[calc(100vw-2rem)] p-3">
+            <Calendar mode="range" locale={vi} captionLayout="dropdown" selected={from ? { from: localDate(from), to: localDate(to) } : undefined}
+              onSelect={(selection) => { setFrom(selection?.from ? dateValue(selection.from) : ""); setTo(selection?.to ? dateValue(selection.to) : ""); }} />
+            <div className="flex items-center justify-between gap-4 border-t pt-3"><span className="text-xs text-muted-foreground">{displayDate(from)} — {displayDate(to)}</span><Button size="sm" disabled={!rangeValid} onClick={() => setCalendarOpen(false)}>Xong</Button></div>
+          </PopoverContent>
+        </Popover>
       </div>
-    );
-  }
-
-  if (!data) return null;
-
-  const analytics = data.data ?? data;
-
-  const trendMap = new Map<
-    string,
-    { date: string; enrollments: number; views: number }
-  >();
-  for (const e of analytics.enrollmentTrend ?? []) {
-    trendMap.set(e.date, { date: e.date, enrollments: e.count, views: 0 });
-  }
-  for (const v of analytics.viewsTrend ?? []) {
-    const existing = trendMap.get(v.date);
-    if (existing) {
-      existing.views = v.count;
-    } else {
-      trendMap.set(v.date, { date: v.date, enrollments: 0, views: v.count });
-    }
-  }
-  const trendData = Array.from(trendMap.values()).sort((a, b) =>
-    a.date.localeCompare(b.date),
-  );
-
-  const revenueData = (analytics.revenue?.trend ?? []).map((r: any) => ({
-    date: r.date,
-    revenue: Number(r.revenue),
-  }));
-
-  const ratingDist = analytics.rating?.distribution ?? [];
-  const ratingMap = new Map<number, number>();
-  for (const r of ratingDist) {
-    ratingMap.set(r.rating, r.count);
-  }
-  const totalReviews = analytics.rating?.totalReviews ?? 0;
-
-  const growthRate = analytics.enrollmentGrowth?.growthRate;
-
-  const allLessons: LessonPerformance[] = (analytics.sections ?? []).flatMap(
-    (s: SectionAnalytics) => s.lessons,
-  );
-  const totalLessons = allLessons.length;
-
-  const avgRating = analytics.rating?.avgRating ?? 0;
-  const totalRevenue = analytics.revenue?.totalRevenue ?? 0;
-  const periodRevenue = analytics.revenue?.periodRevenue ?? 0;
-
-  return (
-    <TooltipProvider>
-      <div className="space-y-6">
-        {/* ── Header ──────────────────────────────────────────── */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-lg font-semibold">Phân tích khóa học</h1>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              {isFetching
-                ? "Đang cập nhật..."
-                : "Theo dõi hiệu suất và hoạt động của khóa học"}
-            </p>
-          </div>
-          <Select
-            value={dateRange}
-            onValueChange={(v) => setDateRange(v as DateRange)}
-          >
-            <SelectTrigger className="h-9 min-w-[140px]">
-              {DATE_RANGE_OPTIONS.find((o) => o.value === dateRange)?.label}
-            </SelectTrigger>
-            <SelectContent>
-              {DATE_RANGE_OPTIONS.map((opt) => (
-                <SelectItem key={opt.value} value={opt.value}>
-                  {opt.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {/* ── KPI Cards ───────────────────────────────────────── */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Card className="relative overflow-hidden">
-            <CardContent className="p-4">
-              <div className="flex items-start justify-between">
-                <div className="space-y-1">
-                  <p className="text-xs text-muted-foreground">Học viên</p>
-                  <p className="text-2xl font-bold tracking-tight">
-                    {analytics.overview?.totalStudents?.toLocaleString(
-                      "vi-VN",
-                    ) ?? 0}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-muted p-2 shrink-0">
-                  <Users className="h-4 w-4 text-muted-foreground" />
-                </div>
-              </div>
-            </CardContent>
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
-          </Card>
-          <Card className="relative overflow-hidden">
-            <CardContent className="p-4">
-              <div className="flex items-start justify-between">
-                <div className="space-y-1">
-                  <p className="text-xs text-muted-foreground">Lượt xem</p>
-                  <p className="text-2xl font-bold tracking-tight">
-                    {analytics.overview?.totalViews?.toLocaleString(
-                      "vi-VN",
-                    ) ?? 0}
-                  </p>
-                </div>
-                <div className="rounded-lg bg-muted p-2 shrink-0">
-                  <Eye className="h-4 w-4 text-muted-foreground" />
-                </div>
-              </div>
-            </CardContent>
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500" />
-          </Card>
-          <Card className="relative overflow-hidden">
-            <CardContent className="p-4">
-              <div className="flex items-start justify-between">
-                <div className="space-y-1">
-                  <p className="text-xs text-muted-foreground">Hoàn thành</p>
-                  <p className="text-2xl font-bold tracking-tight">
-                    {analytics.overview?.completionRate ?? 0}%
-                  </p>
-                </div>
-                <div className="rounded-lg bg-muted p-2 shrink-0">
-                  <GraduationCap className="h-4 w-4 text-muted-foreground" />
-                </div>
-              </div>
-            </CardContent>
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-emerald-500" />
-          </Card>
-          <Card className="relative overflow-hidden">
-            <CardContent className="p-4">
-              <div className="flex items-start justify-between">
-                <div className="space-y-1">
-                  <p className="text-xs text-muted-foreground">Đánh giá</p>
-                  <div className="flex items-center gap-1.5">
-                    <p className="text-2xl font-bold tracking-tight">
-                      {avgRating}
-                    </p>
-                    <Star className="h-4 w-4 fill-amber-400 text-amber-400 mt-0.5" />
-                    <span className="text-xs text-muted-foreground">/ 5</span>
-                  </div>
-                  <p className="text-[10px] text-muted-foreground">
-                    {totalReviews} đánh giá
-                  </p>
-                </div>
-                <div className="rounded-lg bg-muted p-2 shrink-0">
-                  <Star className="h-4 w-4 text-muted-foreground" />
-                </div>
-              </div>
-            </CardContent>
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500" />
-          </Card>
-        </div>
-
-        {/* ── Enrollment & Views Trend ─────────────────────────── */}
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium flex items-center gap-2">
-              <BarChart3 className="h-4 w-4 text-muted-foreground" />
-              Xu hướng ghi danh & lượt xem
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {trendData.length > 0 ? (
-              <ResponsiveContainer width="100%" height={300}>
-                <LineChart data={trendData}>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke={borderColor}
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="date"
-                    tick={{ fontSize: 11, fill: mutedFg }}
-                    tickFormatter={getDateAxisFormatter(dateRange)}
-                    interval={getDateTickInterval(dateRange)}
-                    stroke={mutedFg}
-                    opacity={0.4}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    tick={{ fontSize: 11, fill: mutedFg }}
-                    stroke={mutedFg}
-                    opacity={0.4}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <RechartsTooltip content={<CustomTooltipContent />} />
-                  <Legend
-                    iconType="circle"
-                    iconSize={8}
-                    wrapperStyle={{ fontSize: "12px", paddingTop: "12px" }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="enrollments"
-                    name="Ghi danh"
-                    stroke={chartColors[1]}
-                    strokeWidth={2}
-                    dot={false}
-                    activeDot={{ r: 4, strokeWidth: 2 }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="views"
-                    name="Lượt xem"
-                    stroke={chartColors[3]}
-                    strokeWidth={2}
-                    dot={false}
-                    activeDot={{ r: 4, strokeWidth: 2 }}
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="flex items-center justify-center h-[300px] text-sm text-muted-foreground">
-                Chưa có dữ liệu xu hướng.
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* ── Student Performance ──────────────────────────────── */}
-        <div>
-          <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
-            Hiệu suất học viên
-          </h2>
-          <div className="grid grid-cols-3 gap-3">
-            <Card>
-              <CardContent className="p-4">
-                <p className="text-xs text-muted-foreground">Active</p>
-                <p className="text-xl font-bold mt-1">
-                  {analytics.engagement?.activeStudents ?? 0}
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4">
-                <p className="text-xs text-muted-foreground">Complete</p>
-                <p className="text-xl font-bold mt-1">
-                  {analytics.engagement?.completedStudents ?? 0}
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4">
-                <p className="text-xs text-muted-foreground">Progress</p>
-                <p className="text-xl font-bold mt-1">
-                  {analytics.engagement?.avgProgress ?? 0}%
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-
-        {/* ── Lesson Performance ───────────────────────────────── */}
-        <Card>
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-sm font-medium flex items-center gap-2">
-                <BarChart3 className="h-4 w-4 text-muted-foreground" />
-                Hiệu suất bài học
-              </CardTitle>
-              <span className="text-xs text-muted-foreground">
-                {totalLessons} bài
-              </span>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {allLessons.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b text-left">
-                      <th className="pb-2 font-medium text-muted-foreground text-xs">
-                        Bài học
-                      </th>
-                      <th className="pb-2 font-medium text-muted-foreground text-xs text-right">
-                        Bắt đầu
-                      </th>
-                      <th className="pb-2 font-medium text-muted-foreground text-xs text-right">
-                        Hoàn thành
-                      </th>
-                      <th className="pb-2 font-medium text-muted-foreground text-xs text-right">
-                        Drop-off
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {allLessons.slice(0, 10).map((lesson) => (
-                      <tr
-                        key={lesson.lessonId}
-                        className="border-b last:border-0"
-                      >
-                        <td className="py-2.5 pr-4">
-                          <p className="font-medium truncate max-w-[200px]">
-                            {lesson.title}
-                          </p>
-                        </td>
-                        <td className="py-2.5 text-right tabular-nums">
-                          {lesson.totalStarted}
-                        </td>
-                        <td className="py-2.5 text-right tabular-nums">
-                          {lesson.completed}
-                        </td>
-                        <td className="py-2.5 text-right">
-                          {lesson.dropOffRate !== null ? (
-                            <span
-                              className={`tabular-nums ${
-                                lesson.dropOffRate > 50
-                                  ? "text-red-600 font-medium"
-                                  : lesson.dropOffRate > 25
-                                    ? "text-amber-600"
-                                    : "text-muted-foreground"
-                              }`}
-                            >
-                              {lesson.dropOffRate}%
-                            </span>
-                          ) : (
-                            <span className="text-muted-foreground">—</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {allLessons.length > 10 && (
-                  <div className="pt-3 text-center">
-                    <Button variant="ghost" size="sm" className="text-xs">
-                      Xem tất cả {allLessons.length} bài học
-                      <ArrowRight className="h-3 w-3 ml-1" />
-                    </Button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="text-center py-10 text-sm text-muted-foreground">
-                Chưa có dữ liệu bài học.
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* ── Reviews + Revenue ────────────────────────────────── */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Reviews */}
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium">Đánh giá</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {totalReviews > 0 ? (
-                <div className="space-y-4">
-                  <div className="flex items-center gap-3">
-                    <span className="text-3xl font-bold">{avgRating}</span>
-                    <div>
-                      <div className="flex items-center gap-0.5">
-                        {[1, 2, 3, 4, 5].map((s) => (
-                          <Star
-                            key={s}
-                            className={`h-3.5 w-3.5 ${
-                              s <= Math.round(avgRating)
-                                ? "fill-amber-400 text-amber-400"
-                                : "fill-muted text-muted"
-                            }`}
-                          />
-                        ))}
-                      </div>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {totalReviews} đánh giá
-                      </p>
-                    </div>
-                  </div>
-                  <div className="space-y-1.5">
-                    {[5, 4, 3, 2, 1].map((star) => (
-                      <RatingBar
-                        key={star}
-                        star={star}
-                        count={ratingMap.get(star) ?? 0}
-                        total={totalReviews}
-                      />
-                    ))}
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-xs w-full justify-start px-0"
-                    onClick={() => navigate(`/courses/${courseId}/reviews`)}
-                  >
-                    Xem tất cả đánh giá
-                    <ArrowRight className="h-3 w-3 ml-1" />
-                  </Button>
-                </div>
-              ) : (
-                <div className="text-center py-8 text-sm text-muted-foreground">
-                  Chưa có đánh giá nào.
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Revenue */}
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-medium flex items-center gap-2">
-                <Coins className="h-4 w-4 text-muted-foreground" />
-                Doanh thu
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <div>
-                  <p className="text-xs text-muted-foreground">
-                    Tổng doanh thu
-                  </p>
-                  <p className="text-xl font-bold mt-0.5">
-                    {formatCurrency(totalRevenue)}
-                  </p>
-                  <p className="text-[10px] text-muted-foreground mt-0.5">
-                    Từ khi bắt đầu bán
-                  </p>
-                </div>
-                <div className="border-t pt-3">
-                  <p className="text-xs text-muted-foreground">
-                    Doanh thu trong kỳ
-                  </p>
-                  <p className="text-xl font-bold mt-0.5">
-                    {formatCurrency(periodRevenue)}
-                  </p>
-                  {growthRate !== null && growthRate !== undefined && (
-                    <div className="flex items-center gap-1 mt-1">
-                      {growthRate >= 0 ? (
-                        <ArrowUpRight className="h-3 w-3 text-emerald-500" />
-                      ) : (
-                        <ArrowDownRight className="h-3 w-3 text-red-500" />
-                      )}
-                      <span
-                        className={`text-[10px] font-medium ${growthRate >= 0 ? "text-emerald-600" : "text-red-600"}`}
-                      >
-                        {Math.abs(growthRate)}% so với kỳ trước
-                      </span>
-                    </div>
-                  )}
-                </div>
-                {revenueData.length > 0 && (
-                  <div className="border-t pt-3">
-                    <ResponsiveContainer width="100%" height={120}>
-                      <BarChart data={revenueData}>
-                        <XAxis
-                          dataKey="date"
-                          tick={{ fontSize: 9, fill: mutedFg }}
-                          tickFormatter={getDateAxisFormatter(dateRange)}
-                          interval={getDateTickInterval(dateRange)}
-                          stroke={mutedFg}
-                          opacity={0.4}
-                          axisLine={false}
-                          tickLine={false}
-                        />
-                        <Bar
-                          dataKey="revenue"
-                          fill={chartColors[1]}
-                          radius={[3, 3, 0, 0]}
-                        />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
-                )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-xs w-full justify-start px-0"
-                  onClick={() => navigate(`/courses/${courseId}/analytics/revenue`)}
-                >
-                  Xem chi tiết doanh thu
-                  <ArrowRight className="h-3 w-3 ml-1" />
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+      <Button disabled={!rangeValid} onClick={() => setApplied({ from, to })}>Xem phân tích</Button>
+      {applied && <span className="text-xs text-muted-foreground">Đang xem: {displayDate(applied.from)} — {displayDate(applied.to)} · Bao gồm cả hai ngày</span>}
+    </div>}
+    <p className="text-xs text-muted-foreground">Chỉ số học viên, tiến độ, bài học và đánh giá được tính toàn thời gian. Doanh thu và lượt làm quiz áp dụng theo khoảng thời gian đã chọn.{isFetching ? " Đang cập nhật…" : ""}</p>
+    {!customReady ? <p className="rounded-lg border p-6 text-sm text-muted-foreground">Chọn khoảng ngày và nhấn Xem phân tích.</p>
+    : isLoading ? <div className="grid gap-3 md:grid-cols-4">{[1, 2, 3, 4].map((n) => <Skeleton key={n} className="h-28" />)}</div>
+    : isError || !report ? <div role="alert" className="rounded-lg border border-destructive/30 p-5 text-sm">Không thể tải phân tích khóa học. <button className="underline" onClick={() => refetch()}>Thử lại</button></div>
+    : <>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Metric label="Học viên ghi danh" value={count(report.overview.totalStudents)} note="Đang học và đã hoàn thành" icon={Users} />
+        <Metric label="Đã hoàn thành" value={count(report.engagement.completedStudents)} note={`${report.overview.completionRate}% học viên ghi danh`} icon={GraduationCap} />
+        <Metric label="Tiến độ trung bình" value={`${report.engagement.avgProgress}%`} note="Trên các học viên ghi danh" icon={BookOpen} />
+        <Metric label="Đánh giá trung bình" value={report.rating.totalReviews ? `${report.rating.avgRating} / 5` : "—"} note={`${count(report.rating.totalReviews)} đánh giá`} icon={Star} />
       </div>
-    </TooltipProvider>
-  );
+
+      <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><BookOpen className="h-4 w-4" />Tiến độ theo bài học</CardTitle>
+        <p className="text-xs text-muted-foreground">Tỷ lệ hoàn thành tính trên số học viên đã bắt đầu từng bài.</p></CardHeader><CardContent>
+        {lessons.length ? <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
+          <thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="pb-3 font-medium">Bài học</th><th className="pb-3 text-right font-medium">Đã bắt đầu</th><th className="pb-3 text-right font-medium">Hoàn thành</th><th className="pb-3 text-right font-medium">Tỷ lệ</th></tr></thead>
+          <tbody>{shownLessons.map((lesson) => <tr key={lesson.lessonId} className="border-b last:border-0"><td className="py-3"><div className="font-medium">{lesson.title}</div><div className="text-xs text-muted-foreground">{lesson.sectionTitle}</div></td><td className="text-right">{count(lesson.totalStarted)}</td><td className="text-right">{count(lesson.completed)}</td><td className="text-right">{lesson.completionRate === null ? "—" : `${lesson.completionRate}%`}</td></tr>)}</tbody>
+        </table>{lessons.length > 10 && <Button variant="ghost" size="sm" className="mt-3" onClick={() => setShowAll(!showAll)}>{showAll ? "Thu gọn" : `Xem tất cả ${lessons.length} bài học`}</Button>}</div>
+        : <p className="py-6 text-center text-sm text-muted-foreground">Khóa học chưa có bài học.</p>}
+      </CardContent></Card>
+
+      <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><ClipboardCheck className="h-4 w-4" />Kết quả quiz</CardTitle>
+        <p className="text-xs text-muted-foreground">Chỉ tính các lượt đã nộp trong khoảng thời gian đã chọn. Tỷ lệ đạt tính theo lượt làm.</p></CardHeader><CardContent>
+        {report.quizzes.length ? <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-sm">
+          <thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="pb-3 font-medium">Quiz</th><th className="pb-3 text-right font-medium">Lượt nộp</th><th className="pb-3 text-right font-medium">Điểm trung bình</th><th className="pb-3 text-right font-medium">Điểm đạt</th><th className="pb-3 text-right font-medium">Tỷ lệ đạt</th></tr></thead>
+          <tbody>{report.quizzes.map((quiz, index) => <tr key={`${quiz.id}-${index}`} className="border-b last:border-0"><td className="py-3"><div className="font-medium">{quiz.title}</div><div className="text-xs text-muted-foreground">{quiz.lessonTitle}</div></td><td className="text-right">{count(quiz.attempts)}</td><td className="text-right">{quiz.averageScore === null ? "—" : quiz.averageScore}</td><td className="text-right">{quiz.passingScore}</td><td className="text-right">{quiz.attempts ? `${Math.round(quiz.passed / quiz.attempts * 1000) / 10}%` : "—"}</td></tr>)}</tbody>
+        </table><Button variant="link" className="mt-3 px-0" onClick={() => navigate(`/courses/${courseId}/students`)}>Xem học viên và lịch sử làm bài</Button></div>
+        : <p className="py-6 text-center text-sm text-muted-foreground">Khóa học chưa có quiz.</p>}
+      </CardContent></Card>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Star className="h-4 w-4" />Đánh giá của học viên</CardTitle></CardHeader><CardContent>
+          {report.rating.totalReviews ? <div className="space-y-3"><p className="text-2xl font-bold">{report.rating.avgRating} / 5 <span className="text-sm font-normal text-muted-foreground">· {report.rating.totalReviews} đánh giá</span></p>
+            {[5, 4, 3, 2, 1].map((star) => { const n = distribution.get(star) ?? 0; return <div key={star} className="flex items-center gap-3 text-sm"><span className="w-12">{star} sao</span><div className="h-2 flex-1 rounded-full bg-muted"><div className="h-2 rounded-full bg-amber-400" style={{ width: `${n / report.rating.totalReviews * 100}%` }} /></div><span className="w-6 text-right">{n}</span></div>; })}
+            <Button variant="link" className="px-0" onClick={() => navigate(`/courses/${courseId}/reviews`)}>Xem đánh giá</Button></div>
+            : <p className="py-6 text-center text-sm text-muted-foreground">Chưa có đánh giá nào.</p>}
+        </CardContent></Card>
+        <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><CircleDollarSign className="h-4 w-4" />Doanh thu trong kỳ</CardTitle>
+          <p className="text-xs text-muted-foreground">Đơn hàng đã thanh toán, sau giảm giá.</p></CardHeader><CardContent className="space-y-4">
+          <div className="grid grid-cols-2 gap-3"><div><p className="text-xs text-muted-foreground">Doanh thu</p><p className="mt-1 text-lg font-bold">{money(report.revenue.periodRevenue)}</p></div>
+          <div><p className="text-xs text-muted-foreground">Thu nhập giảng viên</p><p className="mt-1 text-lg font-bold">{money(report.revenue.income)}</p></div></div>
+          <p className="text-xs text-muted-foreground">{report.revenue.sales} lượt mua.{report.revenue.estimated > 0 ? ` ${report.revenue.estimated} lượt được ước tính theo tỷ lệ chia hiện tại ${report.revenue.sharePct}% do chưa có bản ghi phân chia.` : ""}</p>
+          {report.revenue.undated > 0 && <p className="text-xs text-muted-foreground">{report.revenue.undated} lượt mua thiếu ngày thanh toán và ngày tạo: được tính trong tổng toàn thời gian nhưng không có trên biểu đồ.</p>}
+          {report.revenue.trend.length ? <div className="h-40"><ResponsiveContainer width="100%" height="100%"><BarChart data={report.revenue.trend}><CartesianGrid strokeDasharray="3 3" vertical={false} /><XAxis dataKey="date" tick={{ fontSize: 10 }} tickFormatter={(v: string) => v.slice(5)} /><YAxis tick={{ fontSize: 10 }} width={55} /><Tooltip formatter={(value) => money(Number(value))} /><Bar dataKey="revenue" name="Doanh thu" fill="var(--chart-1)" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer></div>
+            : <p className="py-4 text-center text-sm text-muted-foreground">Chưa có giao dịch có ngày để hiển thị trên biểu đồ.</p>}
+        </CardContent></Card>
+      </div>
+    </>}
+  </div>;
 }

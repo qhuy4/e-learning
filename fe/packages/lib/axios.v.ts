@@ -12,6 +12,74 @@ const refreshClient = axios.create({
     withCredentials: true,
 });
 
+/**
+ * Refresh token lưu ở cookie http-only. Mỗi app tạo 2 axios instance
+ * (khác prefix) nhưng cùng gọi 1 endpoint refresh. Nếu để từng instance tự
+ * refresh thì 2 request 401 song song sẽ gửi CÙNG 1 refresh token cũ =>
+ * server coi là "reuse" và thu hồi cả token family => người dùng bị văng
+ * logout oan. Promise refresh vì vậy dùng chung theo refreshPath
+ * (single-flight): mọi request 401 cùng chờ chung 1 lần refresh.
+ */
+const refreshFlights = new Map<string, Promise<string>>();
+
+async function requestNewAccessToken(
+    refreshPath: string,
+    setToken: (token: string) => void,
+): Promise<string> {
+    const response = await refreshClient.post<{
+        data: { accessToken: string };
+    }>(refreshPath);
+    const newAccessToken = response.data.data.accessToken;
+
+    setToken(newAccessToken);
+    return newAccessToken;
+}
+
+function refreshOnce(
+    refreshPath: string,
+    setToken: (token: string) => void,
+): Promise<string> {
+    const running = refreshFlights.get(refreshPath);
+    if (running) return running;
+
+    const flight = requestNewAccessToken(refreshPath, setToken).finally(() => {
+        if (refreshFlights.get(refreshPath) === flight) {
+            refreshFlights.delete(refreshPath);
+        }
+    });
+
+    refreshFlights.set(refreshPath, flight);
+    return flight;
+}
+
+/** Refresh sớm 30 giây trước khi access token hết hạn. */
+const REFRESH_SKEW_MS = 30_000;
+
+/**
+ * Đọc `exp` trong JWT (không cần verify) để biết token đã/sắp hết hạn chưa.
+ * Token không phải JWT hoặc payload lỗi => coi như chưa hết hạn để không
+ * ảnh hưởng luồng bình thường.
+ */
+function isTokenExpiringSoon(token: string): boolean {
+    try {
+        const payloadPart = token.split(".")[1];
+        if (!payloadPart) return false;
+
+        const base64 = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
+        const padded = base64.padEnd(
+            base64.length + ((4 - (base64.length % 4)) % 4),
+            "=",
+        );
+        const payload = JSON.parse(atob(padded)) as { exp?: number };
+
+        if (typeof payload.exp !== "number") return false;
+
+        return payload.exp * 1000 - Date.now() <= REFRESH_SKEW_MS;
+    } catch {
+        return false;
+    }
+}
+
 export const createApi = (
     getToken: () => string | null,
     setToken: (token: string) => void,
@@ -24,22 +92,21 @@ export const createApi = (
         withCredentials: true,
     });
 
-    let refreshPromise: Promise<string> | null = null;
-
-    async function refreshAccessToken(): Promise<string> {
-        const response = await refreshClient.post<{
-            data: { accessToken: string };
-        }>(refreshPath);
-        const newAccessToken = response.data.data.accessToken;
-
-        setToken(newAccessToken);
-        return newAccessToken;
-    }
     // Request interceptor
-    api.interceptors.request.use((config) => {
+    api.interceptors.request.use(async (config) => {
+        let token = getToken();
 
-
-        const token = getToken();
+        // Token đã/sắp hết hạn: chủ động refresh trước khi gửi để tránh 401
+        // không cần thiết (mỗi lần token hết hạn sẽ có một loạt request lỗi).
+        // Nếu refresh thất bại thì vẫn gửi token cũ; response 401 sẽ kích
+        // hoạt logout như bình thường.
+        if (token && refreshPath && isTokenExpiringSoon(token)) {
+            try {
+                token = await refreshOnce(refreshPath, setToken);
+            } catch {
+                // Giữ token cũ để response interceptor xử lý 401.
+            }
+        }
 
         if (token) {
             config.headers.Authorization = `Bearer ${token}`;
@@ -58,7 +125,8 @@ export const createApi = (
 
             if (
                 error.response?.status !== 401 ||
-                originalRequest._retry
+                originalRequest._retry ||
+                !refreshPath
             ) {
                 return Promise.reject(error);
             }
@@ -66,21 +134,13 @@ export const createApi = (
             originalRequest._retry = true;
 
             try {
-                if (!refreshPromise) {
-                    refreshPromise = refreshAccessToken().finally(() => {
-                        refreshPromise = null;
-                    });
-                }
-
-                const newAccessToken = await refreshPromise;
+                const newAccessToken = await refreshOnce(refreshPath, setToken);
 
                 originalRequest.headers.Authorization =
                     `Bearer ${newAccessToken}`;
 
                 return api(originalRequest);
             } catch (refreshError) {
-                console.log('REFRESH FAILED:', refreshError);
-
                 logout();
 
                 return Promise.reject(refreshError);

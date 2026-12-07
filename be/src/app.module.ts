@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
-import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from '@/app.controller';
 import { AppService } from '@/app.service';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { databaseConfig } from '@/database/database';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { CqrsModule } from '@nestjs/cqrs';
+import { ScheduleModule } from '@nestjs/schedule';
 import { UserModule } from '@/modules/users/user.module';
 import { CoursesModule } from '@/modules/courses/courses.module';
 import { QuizzesModule } from './modules/quizzes/quizzes.module';
@@ -36,9 +36,11 @@ import { ExamsModule } from '@/modules/exams/exams.module';
 import { ExamsImportModule } from '@/modules/exams/import/exams-import.module';
 import { BookingsModule } from '@/modules/bookings/bookings.module';
 import { MeetingRoomModule } from '@/modules/meeting-room/meeting-room.module';
+import { FlashcardsModule } from '@/modules/flashcards/flashcards.module';
 import { SkillProfilingModule } from '@/modules/skill-profiling/skill-profiling.module';
 import { StudentAssessmentModule } from '@/modules/student-assessment/student-assessment.module';
 import { InstructorApplicationsModule } from '@/modules/instructor-applications/instructor-applications.module';
+import { BlogModule } from '@/modules/blog/blog.module';
 
 @Module({
   imports: [
@@ -84,9 +86,11 @@ import { InstructorApplicationsModule } from '@/modules/instructor-applications/
     ExamsModule,
     ExamsImportModule,
     MeetingRoomModule,
+    FlashcardsModule,
     SkillProfilingModule,
     StudentAssessmentModule,
     InstructorApplicationsModule,
+    BlogModule,
   ],
   controllers: [AppController],
   providers: [AppService],

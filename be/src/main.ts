@@ -16,9 +16,14 @@ async function bootstrap() {
   // const app = await NestFactory.create(AppModule);
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
-  const dataSource = app.get(DataSource);
-  await initDatabaseTables(dataSource);
+  // Legacy initialization contains destructive schema changes. Run it only
+  // when explicitly requested for a disposable database.
+  if (process.env.RUN_LEGACY_DB_INIT === 'true') {
+    const dataSource = app.get(DataSource);
+    await initDatabaseTables(dataSource);
+  }
 
+  app.use('/blog/studio/posts', express.json({ limit: '512kb' }));
   app.use(
     express.json({
       verify: (req: any, _res, buf) => {

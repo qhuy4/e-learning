@@ -1,4 +1,5 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { EventBus } from '@nestjs/cqrs';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
@@ -36,6 +37,10 @@ import {
 import { InstructorApplicationOrmEntity } from '@/modules/instructor-applications/infrastructure/entity/instructor-application.orm.entity';
 import { InstructorApplicationCertificateOrmEntity } from '@/modules/instructor-applications/infrastructure/entity/instructor-application-certificate.orm.entity';
 import { InstructorApplicationTokenService } from '@/modules/instructor-applications/application/services/instructor-application-token.service';
+import {
+  InstructorApplicationReviewedEvent,
+  InstructorApplicationSubmittedEvent,
+} from '@/modules/instructor-applications/application/event/instructor-application-events';
 import { EmailOutboxService } from '@/modules/instructor-applications/application/services/email-outbox.service';
 import { CreateInstructorApplicationDto } from '@/modules/instructor-applications/presentation/dto/create-instructor-application.dto';
 import { SubmitInstructorApplicationDto } from '@/modules/instructor-applications/presentation/dto/submit-instructor-application.dto';
@@ -111,6 +116,7 @@ export class InstructorApplicationsService {
     private readonly applicationRepository: Repository<InstructorApplicationOrmEntity>,
     @InjectRepository(InstructorApplicationCertificateOrmEntity)
     private readonly certificateRepository: Repository<InstructorApplicationCertificateOrmEntity>,
+    private readonly eventBus: EventBus,
   ) {}
 
   async invite(dto: CreateInstructorApplicationDto): Promise<{
@@ -443,7 +449,15 @@ export class InstructorApplicationsService {
 
     // 5. Transaction: consume token, validate application,
     // lưu application/certificates và enqueue email.
-    return this.dataSource.transaction(async (manager) => {
+    const applicant: {
+      current: {
+        name: string | null;
+        email: string;
+        userId: number | null;
+      } | null;
+    } = { current: null };
+
+    const submitted = await this.dataSource.transaction(async (manager) => {
       const tokenEntity = await this.instructorApplicationTokenService.consume(
         dto.token,
         InstructorApplicationTokenPurpose.APPLICATION,
@@ -587,6 +601,12 @@ export class InstructorApplicationsService {
         manager,
       );
 
+      applicant.current = {
+        name: application.fullName ?? null,
+        email: application.email,
+        userId: application.userId ?? null,
+      };
+
       return {
         id: application.id,
         status: application.status,
@@ -598,6 +618,20 @@ export class InstructorApplicationsService {
         })),
       };
     });
+
+    // Push thông báo realtime cho toàn bộ admin sau khi transaction commit.
+    if (applicant.current) {
+      this.eventBus.publish(
+        new InstructorApplicationSubmittedEvent(
+          submitted.id,
+          applicant.current.name,
+          applicant.current.email,
+          applicant.current.userId,
+        ),
+      );
+    }
+
+    return submitted;
   }
 
   async listForAdmin(query: ListInstructorApplicationsDto) {
@@ -978,7 +1012,16 @@ export class InstructorApplicationsService {
   }
 
   async reject(id: number, reason: string, adminUserId: number) {
-    return this.dataSource.transaction(async (manager) => {
+    const reviewed: {
+      current: {
+        applicationId: number;
+        userId: number | null;
+        email: string;
+        name: string | null;
+      } | null;
+    } = { current: null };
+
+    const result = await this.dataSource.transaction(async (manager) => {
       const applicationRepository = manager.getRepository(
         InstructorApplicationOrmEntity,
       );
@@ -1023,12 +1066,37 @@ export class InstructorApplicationsService {
         manager,
       );
 
+      reviewed.current = {
+        applicationId: application.id,
+        userId: application.userId ?? null,
+        email: application.email,
+        name: application.fullName ?? null,
+      };
+
       return {
         id: application.id,
         status: application.status,
         message: 'Đã từ chối đơn đăng ký giảng viên.',
       };
     });
+
+    // applicant có thể chưa có tài khoản (userId = null) -> handler sẽ bỏ qua
+    // thông báo in-app, chỉ gửi email qua outbox của module này.
+    if (reviewed.current) {
+      this.eventBus.publish(
+        new InstructorApplicationReviewedEvent(
+          reviewed.current.applicationId,
+          reviewed.current.userId,
+          reviewed.current.email,
+          reviewed.current.name,
+          false,
+          reason.trim(),
+          adminUserId,
+        ),
+      );
+    }
+
+    return result;
   }
 
   async approve(
@@ -1251,6 +1319,30 @@ export class InstructorApplicationsService {
     if (_refreshUserId) {
       await this.triggerSkillRefresh(_refreshUserId);
     }
+
+    // Push thông báo in-app cho người nộp hồ sơ (email đã do email-outbox
+    // của module này đảm nhiệm, không gửi trùng qua notifications).
+    try {
+      const approvedApplication = await this.applicationRepository.findOne({
+        where: { id: result.id },
+      });
+      this.eventBus.publish(
+        new InstructorApplicationReviewedEvent(
+          result.id,
+          approvedApplication?.userId ?? _refreshUserId ?? null,
+          approvedApplication?.email ?? '',
+          approvedApplication?.fullName ?? null,
+          true,
+          null,
+          adminUserId,
+        ),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `InstructorApplicationReviewedEvent skipped for ${result.id}: ${(error as Error).message}`,
+      );
+    }
+
     return clean;
   }
 

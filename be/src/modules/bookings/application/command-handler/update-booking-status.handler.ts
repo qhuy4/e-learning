@@ -1,10 +1,11 @@
-import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { CommandHandler, EventBus, ICommandHandler } from '@nestjs/cqrs';
 import { HttpStatus, Logger } from '@nestjs/common';
 import { AppException } from '@/common/exception/app.exception';
 import { ErrorCode } from '@/common/enum/error-code.enum';
 import { UpdateBookingStatusCommand } from '@/modules/bookings/application/command/update-booking-status.command';
 import { BookingRepository } from '@/modules/bookings/infrastructure/repository/booking.repository';
-import { DataSource } from 'typeorm';
+import { CheckoutTransaction } from '@/common/database/checkout-transaction';
+import { lockBookingForManualChange } from '../../infrastructure/repository/booking-slot';
 import { MeetingRoomStatus } from '@/modules/bookings/domain/enum/meeting-room-status.enum';
 import { BookingStatusEnum } from '@/modules/bookings/domain/enum/booking-status.enum';
 import { BookingPaymentStatus } from '@/modules/bookings/domain/enum/booking-payment-status.enum';
@@ -14,6 +15,7 @@ import { CouponType } from '@/modules/coupons/domain/enum/coupon-type.enum';
 import { CouponScope } from '@/modules/coupons/domain/enum/coupon-scope.enum';
 import { CouponOwnerType } from '@/modules/coupons/domain/enum/coupon-owner-type.enum';
 import { MailService } from '@/modules/auth/services/mail.service';
+import { BookingStatusChangedEvent } from '@/modules/bookings/application/event/booking-events';
 
 const VALID_TRANSITIONS: Record<number, number[]> = {
   [BookingStatusEnum.CANCELLED]: [],
@@ -29,39 +31,44 @@ export class UpdateBookingStatusHandler implements ICommandHandler<UpdateBooking
   private readonly logger = new Logger(UpdateBookingStatusHandler.name);
 
   constructor(
-    private readonly dataSource: DataSource,
+    private readonly checkout: CheckoutTransaction,
     private readonly bookingRepository: BookingRepository,
     private readonly meetingRoomRepository: MeetingRoomRepositoryImpl,
     private readonly mailService: MailService,
+    private readonly eventBus: EventBus,
   ) {}
 
   async execute(command: UpdateBookingStatusCommand) {
-    const booking = await this.bookingRepository.findById(command.id);
+    const result = await this.checkout.run(async (manager) => {
+      await lockBookingForManualChange(manager, command.id);
+      const booking = await this.bookingRepository.findById(command.id);
 
-    if (!booking) {
-      throw new AppException(ErrorCode.BOOKING_NOT_FOUND, HttpStatus.NOT_FOUND);
-    }
+      if (!booking) {
+        throw new AppException(
+          ErrorCode.BOOKING_NOT_FOUND,
+          HttpStatus.NOT_FOUND,
+        );
+      }
 
-    const allowed = VALID_TRANSITIONS[booking.status] ?? [];
+      const allowed = VALID_TRANSITIONS[booking.status] ?? [];
 
-    if (!allowed.includes(command.status)) {
-      throw new AppException(
-        ErrorCode.BOOKING_INVALID_STATUS_TRANSITION,
-        HttpStatus.BAD_REQUEST,
-      );
-    }
+      if (!allowed.includes(command.status)) {
+        throw new AppException(
+          ErrorCode.BOOKING_INVALID_STATUS_TRANSITION,
+          HttpStatus.BAD_REQUEST,
+        );
+      }
 
-    if (
-      command.status === BookingStatusEnum.CONFIRMED &&
-      booking.paymentStatus !== BookingPaymentStatus.PAID
-    ) {
-      throw new AppException(
-        ErrorCode.VALIDATION_ERROR,
-        HttpStatus.BAD_REQUEST,
-      );
-    }
+      if (
+        command.status === BookingStatusEnum.CONFIRMED &&
+        booking.paymentStatus !== BookingPaymentStatus.PAID
+      ) {
+        throw new AppException(
+          ErrorCode.VALIDATION_ERROR,
+          HttpStatus.BAD_REQUEST,
+        );
+      }
 
-    const result = await this.dataSource.transaction(async (manager) => {
       const updatedBooking = await this.bookingRepository.updateStatus(
         command.id,
         command.status,
@@ -119,13 +126,19 @@ export class UpdateBookingStatusHandler implements ICommandHandler<UpdateBooking
         }
       }
 
-      return { updatedBooking, voucherCode, voucherMinutes };
+      return {
+        updatedBooking,
+        voucherCode,
+        voucherMinutes,
+        studentEmail: booking.studentEmail,
+        booking,
+      };
     });
 
     if (result.voucherCode && result.voucherMinutes) {
       try {
         await this.mailService.sendHtml(
-          booking.studentEmail,
+          result.studentEmail,
           'Voucher 100% cho lần booking tiếp theo',
           `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:24px">
             <h2>Booking đã được giảng viên từ chối</h2>
@@ -140,6 +153,17 @@ export class UpdateBookingStatusHandler implements ICommandHandler<UpdateBooking
         );
       }
     }
+
+    this.eventBus.publish(
+      new BookingStatusChangedEvent(
+        Number(result.booking.id),
+        Number(result.booking.studentId),
+        Number(result.booking.instructorId),
+        command.status as BookingStatusEnum,
+        String(result.booking.bookingDate),
+        String(result.booking.startTime),
+      ),
+    );
 
     return result.updatedBooking;
   }

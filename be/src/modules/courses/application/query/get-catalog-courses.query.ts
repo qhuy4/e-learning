@@ -1,3 +1,5 @@
+import type { CatalogSkill } from '../../domain/catalog-skill';
+
 export class GetCatalogCoursesQuery {
   constructor(
     public readonly page: number = 1,
@@ -9,5 +11,6 @@ export class GetCatalogCoursesQuery {
     public readonly maxPrice?: number,
     public readonly minRating?: number,
     public readonly sort?: 'popular' | 'newest' | 'price-asc' | 'price-desc',
+    public readonly skill?: CatalogSkill,
   ) {}
 }

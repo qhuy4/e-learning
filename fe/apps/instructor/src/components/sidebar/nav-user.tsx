@@ -83,7 +83,7 @@ export function NavUser() {
                 <CreditCardIcon />
                 Thanh toán
               </DropdownMenuItem>
-              <DropdownMenuItem>
+              <DropdownMenuItem onClick={() => navigate("/notifications")}>
                 <BellIcon />
                 Thông báo
               </DropdownMenuItem>

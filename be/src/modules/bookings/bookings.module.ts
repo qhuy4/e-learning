@@ -30,6 +30,8 @@ import { BookingCheckoutService } from './application/booking-checkout.service';
 import { PaymentsModule } from '@/modules/payments/payments.module';
 import { CouponsModule } from '@/modules/coupons/coupons.module';
 import { AuthModule } from '@/modules/auth/auth.module';
+import { PaymentWebhookController } from '@/modules/payments/presentation/payment-webhook.controller';
+import { BookingReconciliationService } from './application/booking-reconciliation.service';
 
 const QueryHandlers = [
   GetBookingsHandler,
@@ -65,6 +67,7 @@ const CommandHandlers = [
     InstructorBookingsController,
     StudentBookingsController,
     BookingPaymentCallbackController,
+    PaymentWebhookController,
     AvailabilityController,
   ],
   providers: [
@@ -72,6 +75,7 @@ const CommandHandlers = [
     AvailabilityRepository,
     MeetingRoomRepositoryImpl,
     BookingCheckoutService,
+    BookingReconciliationService,
     ...QueryHandlers,
     ...CommandHandlers,
   ],

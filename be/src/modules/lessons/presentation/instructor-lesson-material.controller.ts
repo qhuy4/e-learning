@@ -1,3 +1,4 @@
+import { deleteUnusedCourseAsset } from '@/common/storage/application/delete-unused-course-asset';
 import {
   BadRequestException,
   Body,
@@ -21,6 +22,7 @@ import { randomUUID } from 'crypto';
 import { extname } from 'path';
 
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
+import { CourseOwnershipGuard, RequireCourseOwnership } from '@/common/guards/course-ownership.guard';
 import {
   FILE_STORAGE,
   FileStorage,
@@ -63,7 +65,8 @@ const ALLOWED_EXTENSIONS = [
 const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB
 
 @Controller('instructor/lessons')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, CourseOwnershipGuard)
+@RequireCourseOwnership('lesson')
 export class InstructorLessonMaterialController {
   constructor(
     @InjectRepository(LessonMaterialOrmEntity)
@@ -188,6 +191,7 @@ export class InstructorLessonMaterialController {
 
   /** Chỉnh sửa thông tin tài liệu (tên hiển thị, mô tả, thứ tự) */
   @Patch('materials/:id')
+  @RequireCourseOwnership('material')
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateLessonMaterialDto,
@@ -215,6 +219,7 @@ export class InstructorLessonMaterialController {
 
   /** Xóa tài liệu (xóa cả file trên R2) */
   @Delete('materials/:id')
+  @RequireCourseOwnership('material')
   async remove(@Param('id', ParseIntPipe) id: number) {
     const material = await this.materialRepo.findOne({
       where: { id: String(id) },
@@ -225,7 +230,7 @@ export class InstructorLessonMaterialController {
 
     await this.materialRepo.remove(material);
     try {
-      await this.storage.delete(material.fileKey);
+      await deleteUnusedCourseAsset(this.materialRepo.manager, this.storage, material.fileKey);
     } catch {
       // File đã mất trên R2 → bỏ qua, DB đã sạch
     }

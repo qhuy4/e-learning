@@ -1,3 +1,5 @@
+import { DataSource } from 'typeorm';
+import { deleteUnusedCourseAsset } from '@/common/storage/application/delete-unused-course-asset';
 import { Inject, HttpStatus } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { SlugUtil } from '../../../../common/utils/slug.util';
@@ -32,6 +34,7 @@ const EDITABLE_STATUSES = [1, 3, 4, 5];
 @CommandHandler(UpdateLessonCommand)
 export class UpdateLessonHandler implements ICommandHandler<UpdateLessonCommand> {
   constructor(
+    private readonly db: DataSource,
     @Inject(LESSON_REPOSITORY)
     private readonly lessonRepository: ILessonRepository,
 
@@ -60,8 +63,8 @@ export class UpdateLessonHandler implements ICommandHandler<UpdateLessonCommand>
       }
     }
 
-    const slug = command.data.title
-      ? SlugUtil.generate(command.data.title)
+    const slug = command.data.title && command.data.title !== lesson.title
+      ? `${SlugUtil.generate(command.data.title)}-${randomUUID().slice(0, 8)}`
       : undefined;
 
     // Ảnh xem trước (poster): giữ ảnh cũ để xóa sau khi lưu thành công
@@ -131,11 +134,11 @@ export class UpdateLessonHandler implements ICommandHandler<UpdateLessonCommand>
 
       if (oldVideoSource) {
         // Run delete asynchronously in background to not block
-        this.storage.delete(oldVideoSource).catch(console.error);
+        void deleteUnusedCourseAsset(this.db, this.storage, oldVideoSource).catch(console.error);
       }
 
       if (oldThumbnail && (newThumbnailKey !== null || clearThumbnail)) {
-        this.storage.delete(oldThumbnail).catch(console.error);
+        void deleteUnusedCourseAsset(this.db, this.storage, oldThumbnail).catch(console.error);
       }
 
       return updatedLesson;

@@ -12,6 +12,8 @@ interface QuizSettingsProps {
   setDescription: (val: string) => void;
   timeLimit: number | "";
   setTimeLimit: (val: number | "") => void;
+  maxAttempts: number | "";
+  setMaxAttempts: (val: number | "") => void;
   passingScore: number | "";
   setPassingScore: (val: number | "") => void;
   showAnswerAfterSubmit: boolean;
@@ -25,6 +27,8 @@ export function QuizSettings({
   setDescription,
   timeLimit,
   setTimeLimit,
+  maxAttempts,
+  setMaxAttempts,
   passingScore,
   setPassingScore,
   showAnswerAfterSubmit,
@@ -87,6 +91,12 @@ export function QuizSettings({
           </div>
         </div>
         
+        <div className="space-y-2">
+          <Label htmlFor="max-attempts">Số lần làm tối đa</Label>
+          <Input id="max-attempts" type="number" min={1} step={1} placeholder="Để trống nếu không giới hạn"
+            value={maxAttempts} onChange={(e) => setMaxAttempts(e.target.value ? Number(e.target.value) : "")} />
+          <p className="text-xs text-muted-foreground">Để trống: học viên được làm không giới hạn. Nhập số nguyên dương để giới hạn số lượt.</p>
+        </div>
         <div className="pt-4 border-t space-y-4">
           <div className="flex items-center justify-between">
             <Label className="flex flex-col gap-1 cursor-pointer">

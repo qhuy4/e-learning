@@ -1,4 +1,4 @@
-import { api } from "@fe/lib/axios";
+import { api } from "@/shared/lib/axios";
 import type { Exam, ExamAttempt, ExamAttemptWithExam, ExamAnswer, SubmitExamAttemptDto } from "../types";
 
 export const examService = {

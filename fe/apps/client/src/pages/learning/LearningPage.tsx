@@ -1,3 +1,6 @@
+import { CourseSuspensionNotice } from '@/features/courses/components/CourseSuspensionNotice';
+import { CourseStatus } from '@/features/courses/types/course.enums';
+import { getPreviewReturnLink } from '@/features/courses/utils/preview-return-link';
 import { useState, useEffect, useRef } from 'react';
 import { useParams, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -24,12 +27,9 @@ import {
   LOCK_MESSAGES,
 } from '../../features/learning/utils/lesson-lock';
 
-const INSTRUCTOR_URL =
-  import.meta.env.VITE_INSTRUCTOR_URL ?? 'http://localhost:5175';
-
 export const LearningPage = () => {
   const { courseSlug, lessonSlug } = useParams<{ courseSlug: string; lessonSlug?: string }>();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const previewToken = searchParams.get('previewToken');
   const requestedQuizId = Number(searchParams.get('quiz')) || undefined;
 
@@ -86,11 +86,7 @@ export const LearningPage = () => {
 
   const { data: lessonQuizzes } = useLessonQuizzes(
     lessonData?.id,
-    isEnrolled && !previewToken,
-  );
-  const lessonQuizzesByLesson = useCourseLessonQuizzes(
-    allLessons.map((lesson: any) => Number(lesson.id)),
-    isEnrolled && !previewToken,
+    isEnrolled && !previewToken && !lessonData?.isLocked,
   );
 
   // Sang bài khác → đóng giao diện quiz toàn màn hình.
@@ -99,10 +95,10 @@ export const LearningPage = () => {
   }, [lessonData?.id]);
 
   useEffect(() => {
-    if (requestedQuizId && isEnrolled && !previewToken) {
+    if (requestedQuizId && isEnrolled && !previewToken && lessonData && lessonData.slug === targetLessonSlug && !lessonData.isLocked) {
       setQuizOpen(true);
     }
-  }, [requestedQuizId, isEnrolled, previewToken]);
+  }, [requestedQuizId, isEnrolled, previewToken, lessonData?.slug, lessonData?.isLocked, targetLessonSlug]);
 
   const lessonProgressMap = new Map<number, { isCompleted: boolean; progressPercent: number; watchSeconds: number }>();
   courseProgress?.lessons?.forEach((lp) => {
@@ -114,7 +110,7 @@ export const LearningPage = () => {
   });
 
   const currentLessonProgress = lessonData
-    ? lessonProgressMap.get(lessonData.id)
+    ? lessonProgressMap.get(Number(lessonData.id))
     : undefined;
 
   // Khóa tuần tự: bài sau mở khi bài đứng trước đã xem >= 90% (đồng bộ backend).
@@ -124,11 +120,16 @@ export const LearningPage = () => {
     lessonProgressMap,
     lockOptions,
   );
+  // Chỉ tải quiz của bài đã mở; tránh gọi API bị từ chối cho từng bài khóa.
+  const lessonQuizzesByLesson = useCourseLessonQuizzes(
+    allLessons.map((lesson: any) => Number(lesson.id)).filter((id: number) => !lockedLessonIds.has(id)),
+    isEnrolled && !previewToken && !!courseProgress,
+  );
 
   const { handleProgressUpdate, handleVideoEnd } = useVideoProgress({
     courseId: courseData?.id ?? 0,
     lessonId: lessonData?.id ?? 0,
-    enabled: isEnrolled && !!lessonData && !lessonData.isLocked,
+    enabled: isEnrolled && !previewToken && !!lessonData && !lessonData.isLocked,
   });
 
   // Ref player → panel Ghi chú tua video về mốc của note và đọc thời điểm hiện tại.
@@ -146,20 +147,7 @@ export const LearningPage = () => {
 
   const totalLessons = allLessons.length;
   const completedLessons = courseProgress?.completedLessons ?? 0;
-  // Cùng công thức BE (giây đã xem / tổng giây) — tính từ cache để chip % chạy theo
-  // heartbeat 15s mà không cần refetch mạng.
-  const totalCourseSeconds = allLessons.reduce((sum: number, l: any) => sum + (l.duration || 0), 0);
-  // Cache cũ còn dòng trùng (lessonId string/number) → dedupe lấy max như BE Math.max.
-  const watchedByLesson = new Map<number, number>();
-  (courseProgress?.lessons ?? []).forEach((lp) => {
-    const id = Number(lp.lessonId);
-    watchedByLesson.set(id, Math.max(watchedByLesson.get(id) ?? 0, lp.watchSeconds || 0));
-  });
-  const totalWatchedSeconds = [...watchedByLesson.values()].reduce((sum, s) => sum + s, 0);
-  const progressPercent =
-    totalCourseSeconds > 0
-      ? Math.min(Math.round((totalWatchedSeconds / totalCourseSeconds) * 100), 100)
-      : (courseProgress?.totalProgress ?? 0);
+  const progressPercent = courseProgress?.totalProgress ?? 0;
   const remainingMinutes = Math.round(
     allLessons
       .filter((l: any) => !lessonProgressMap.get(Number(l.id))?.isCompleted)
@@ -169,6 +157,15 @@ export const LearningPage = () => {
   const navigateToLesson = (slug: string) => {
     const url = `/learning/${courseSlug}/${slug}${previewToken ? `?previewToken=${previewToken}` : ''}`;
     navigate(url);
+  };
+
+  const closeQuiz = () => {
+    setQuizOpen(false);
+    if (searchParams.has('quiz')) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('quiz');
+      setSearchParams(nextParams, { replace: true });
+    }
   };
 
   // Điều hướng có kiểm khóa: bấm vào bài bị khóa → hiện lý do thay vì vào bài.
@@ -219,15 +216,12 @@ export const LearningPage = () => {
         previewMode={!!previewToken}
         isEnrolled={isEnrolled}
         previewToken={previewToken ?? undefined}
-        editUrl={
-          previewToken
-            ? `${INSTRUCTOR_URL}/courses/${courseData.id}/edit`
-            : undefined
-        }
+        previewReturnLink={previewToken ? getPreviewReturnLink(previewToken, courseData.id) : undefined}
       />
 
       <div className="flex flex-1 flex-col lg:flex-row h-[calc(100vh-64px)]">
         <div className="flex-1 overflow-y-auto min-w-0 custom-scrollbar flex flex-col bg-slate-50">
+          {!previewToken && Number(courseData.status) === CourseStatus.SUSPENDED && <div className="px-4 pt-4 md:px-6"><CourseSuspensionNotice /></div>}
           {/* Bài đang khóa → màn hình khóa (không tải player/quiz) */}
           {lessonData.isLocked || purchaseLocked ? (
             <div className="w-full p-4 md:p-6">
@@ -272,11 +266,12 @@ export const LearningPage = () => {
             )
           ) : (
             <VideoPlayer
+              key={lessonData.id}
               ref={videoRef}
               videoSource={lessonData.videoSource}
               posterUrl={lessonData.thumbnail}
               title={lessonData.title}
-              initialPosition={currentLessonProgress?.isCompleted ? 0 : currentLessonProgress?.watchSeconds}
+              initialPosition={currentLessonProgress?.progressPercent === 100 ? 0 : currentLessonProgress?.watchSeconds}
               watchedSeconds={currentLessonProgress?.watchSeconds}
               onProgressUpdate={handleProgressUpdate}
               onVideoEnd={handleVideoEnd}
@@ -300,13 +295,13 @@ export const LearningPage = () => {
                 </h1>
               </div>
               <div className="ml-auto flex shrink-0 items-center gap-2">
-                {currentLessonProgress?.isCompleted && (
+                {currentLessonProgress?.isCompleted && !lessonData.isLocked && !lockedLessonIds.has(Number(lessonData.id)) && (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-600">
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     Đã hoàn thành
                   </span>
                 )}
-                {!isEnrolled && !previewToken && (
+                {!isEnrolled && !previewToken && !purchaseLocked && (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-slate-500">
                     Xem thử
                   </span>
@@ -330,9 +325,9 @@ export const LearningPage = () => {
                     {Math.floor(lessonData.duration / 60)} phút
                   </span>
                 ) : null}
-                {currentLessonProgress && !currentLessonProgress.isCompleted && currentLessonProgress.progressPercent > 0 && (
+                {lessonData.type === 'video' && currentLessonProgress && currentLessonProgress.progressPercent > 0 && currentLessonProgress.progressPercent < 100 && (
                   <span className="rounded-full border border-piemind-pink/30 bg-piemind-pink/10 px-2.5 py-1 text-piemind-pink">
-                    Đã xem {Math.round(currentLessonProgress.progressPercent)}%
+                    Đã xem {currentLessonProgress.progressPercent}%
                   </span>
                 )}
               </div>
@@ -367,7 +362,7 @@ export const LearningPage = () => {
             </div>
           </div>
 
-          {!previewToken && lessonData.type !== 'quiz' && (lessonQuizzes?.length ?? 0) > 0 && (
+          {!previewToken && !lessonData.isLocked && !purchaseLocked && lessonData.type !== 'quiz' && (lessonQuizzes?.length ?? 0) > 0 && (
             <QuizLauncher
               variant="banner"
               quizzes={lessonQuizzes}
@@ -402,13 +397,13 @@ export const LearningPage = () => {
       </div>
 
       {/* Quiz ở GIAO DIỆN RIÊNG toàn màn hình */}
-      {quizOpen && (
+      {quizOpen && !lessonData.isLocked && !purchaseLocked && (
         <div className="fixed inset-0 z-50 flex flex-col bg-slate-50">
           {/* Header riêng của quiz */}
           <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4 md:h-16 md:px-6">
             <button
               type="button"
-              onClick={() => setQuizOpen(false)}
+              onClick={closeQuiz}
               aria-label="Quay lại bài học"
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 text-slate-500 transition-all hover:border-piemind-pink hover:text-piemind-pink md:h-10 md:w-10"
             >

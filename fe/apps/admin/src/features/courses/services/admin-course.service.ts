@@ -1,6 +1,6 @@
 import type {PaginationResponse} from "@/shared/types/pagination.ts";
-import type {AdminCourse} from "@/features/courses/types/admin-course.ts";
-import {adminApi} from "@/shared/lib/axios.ts";
+import type {AdminCourse, AdminCourseSummary, CourseRatingFilter} from "@/features/courses/types/admin-course.ts";
+import {adminApi, adminRootApi} from "@/shared/lib/axios.ts";
 
 export const adminCourseService = {
     async getCourses(
@@ -10,8 +10,9 @@ export const adminCourseService = {
         sortBy?: string,
         sortOrder?: string,
         status?: number,
-    ): Promise<PaginationResponse<AdminCourse>> {
-        const response = await adminApi.get<PaginationResponse<AdminCourse>>("/courses/", {
+        rating?: CourseRatingFilter,
+    ): Promise<PaginationResponse<AdminCourse> & { stats: AdminCourseSummary }> {
+        const response = await adminApi.get<PaginationResponse<AdminCourse> & { stats: AdminCourseSummary }>("/courses/", {
             params: {
                 page,
                 limit,
@@ -19,6 +20,7 @@ export const adminCourseService = {
                 ...(sortBy && {sortBy}),
                 ...(sortOrder && {sortOrder}),
                 ...(status !== undefined && {status}),
+                ...(rating && {rating}),
             }
         });
         return response.data;
@@ -27,6 +29,11 @@ export const adminCourseService = {
     async getCourse(id: string): Promise<AdminCourse> {
         const response = await adminApi.get<{data: AdminCourse}>(`/courses/${id}`);
         return response.data.data;
+    },
+
+    async createPreviewToken(id: string): Promise<string> {
+        const response = await adminRootApi.post<{data: {token: string}}>(`/courses/${id}/preview-token`);
+        return response.data.data.token;
     },
 
     async reviewCourse(id: string, status: number, rejectReason?: string): Promise<AdminCourse> {

@@ -1,20 +1,15 @@
-import { adminApi } from "@/shared/lib/axios.ts";
+import { adminApi } from "@/shared/lib/axios";
+import type { StatisticsRange } from "@/components/common/statistics-range";
+import { parseDashboardStats, type DashboardStats } from "./dashboard-contract";
 
-export interface DashboardStats {
-  totalUsers: number;
-  totalCourses: number;
-  totalEnrollments: number;
-  totalOrders: number;
-  totalRevenue: number;
-  pendingCertificates: number;
-  revenueByMonth: { month: string; revenue: number }[];
-  recentOrders: { id: number; orderCode: string; total: number; status: number; createdAt: string; userName: string }[];
-  recentEnrollments: { id: number; createdAt: string; userName: string; courseTitle: string }[];
-}
+export type { DashboardStats } from "./dashboard-contract";
 
 export const dashboardService = {
-  getStats: async (params?: { from?: string; to?: string }): Promise<DashboardStats> => {
-    const response = await adminApi.get("/dashboard/stats", { params });
-    return response.data.data;
+  getStats: async (params: StatisticsRange): Promise<DashboardStats> => {
+    const response = await adminApi.get<{ data?: unknown }>(
+      "/dashboard/stats",
+      { params },
+    );
+    return parseDashboardStats(response.data?.data);
   },
 };

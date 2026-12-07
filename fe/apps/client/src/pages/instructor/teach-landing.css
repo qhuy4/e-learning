@@ -1,0 +1,175 @@
+.teach-page {
+    --teach-accent: light-dark(#b43234, #ff9d97);
+    --teach-tint: color-mix(in srgb, var(--primary) 13%, var(--background));
+    --teach-border: color-mix(
+        in srgb,
+        var(--foreground) 13%,
+        var(--background)
+    );
+}
+
+.teach-hero {
+    display: grid;
+    align-items: center;
+    gap: clamp(1.25rem, 3vw, 3rem);
+    padding-block: 0.25rem 1.6rem;
+    border-bottom: 1px solid var(--border);
+    margin-block-end: 1.4rem;
+}
+
+.teach-hero-copy {
+    min-width: 0;
+}
+
+.teach-hero-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    border-radius: 999px;
+    padding: 0.32rem 0.7rem;
+    background: var(--teach-tint);
+    color: var(--teach-accent);
+    font-size: 0.825rem;
+    font-weight: 750;
+}
+
+.teach-hero h1 {
+    margin-block-start: 0.8rem;
+    color: light-dark(#202332, var(--foreground));
+    font-family: system-ui, sans-serif;
+    font-size: clamp(1.95rem, 3.75vw, 3.25rem);
+    font-weight: 750;
+    letter-spacing: -0.04em;
+    line-height: 1.1;
+}
+
+.teach-hero h1 span {
+    display: block;
+}
+
+.teach-hero h1 strong {
+    color: var(--teach-accent);
+    font-weight: inherit;
+}
+
+.teach-hero-description {
+    max-width: 29rem;
+    margin-block-start: 0.85rem;
+}
+
+.teach-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.7rem;
+    margin-block-start: 1.1rem;
+}
+
+.teach-hero-actions a {
+    min-height: 2.65rem;
+    gap: 0.5rem;
+    padding-inline: 0.95rem;
+    font-weight: 750;
+}
+
+.teach-button {
+    background: var(--primary);
+    color: #fff;
+}
+
+.teach-button:hover {
+    background: color-mix(in srgb, var(--primary) 92%, var(--foreground));
+}
+
+.teach-button-outline {
+    border: 1px solid var(--teach-border);
+    background: var(--background);
+}
+
+.teach-button-outline:hover {
+    border-color: var(--primary);
+    background: var(--teach-tint);
+    color: var(--teach-accent);
+}
+
+.teach-card {
+    border: 1px solid var(--teach-border);
+    border-radius: 1rem;
+    background: var(--card);
+}
+
+.teach-muted-panel {
+    border: 1px solid var(--teach-border);
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--muted) 45%, var(--background));
+}
+
+.teach-marker {
+    display: grid;
+    flex: none;
+    place-items: center;
+    border-radius: 0.55rem;
+    background: var(--teach-tint);
+    color: var(--teach-accent);
+}
+
+.teach-field {
+    width: 100%;
+    min-height: 2.65rem;
+    padding: 0.55rem 0.8rem;
+    border: 1px solid var(--teach-border);
+    border-radius: 0.65rem;
+    background: var(--background);
+    color: var(--foreground);
+    font-size: 0.95rem;
+}
+
+.teach-field:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+}
+
+.teach-hero-highlights {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    margin-block-start: 1rem;
+    color: var(--muted-foreground);
+    font-size: 0.825rem;
+    font-weight: 650;
+}
+
+.teach-hero-highlights li {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.teach-hero-highlights svg {
+    color: var(--teach-accent);
+}
+
+.teach-hero-image {
+    display: block;
+    width: 100%;
+    max-width: 30.3rem;
+    height: auto;
+    justify-self: center;
+    border-radius: 1rem;
+    /* Omit the stray text fragment in the lower-left corner of the supplied image. */
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 11% 100%, 11% 90%, 0 90%);
+    mix-blend-mode: multiply;
+}
+
+.dark .teach-hero-image {
+    mix-blend-mode: normal;
+}
+
+@media (min-width: 50rem) {
+    .teach-hero {
+        grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    }
+
+    .teach-hero-image {
+        justify-self: end;
+    }
+}

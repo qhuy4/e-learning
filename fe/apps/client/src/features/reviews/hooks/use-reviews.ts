@@ -50,3 +50,10 @@ export const useDeleteReview = (_courseId?: string | number) => {
     },
   });
 };
+
+export const useReportReview = () => {
+  return useMutation({
+    mutationFn: (payload: { reviewId: string | number; reason: string }) =>
+      reviewService.reportReview(payload.reviewId, payload.reason),
+  });
+};

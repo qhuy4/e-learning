@@ -37,7 +37,7 @@ const STATUS_META: Record<
  * Route theo LOẠI đề (D9) — TOEIC/IELTS phải về đúng module UI của nó:
  * - đang làm → trang làm đề của module kèm `?examId=` (không rơi vào UI đề chung);
  * - đã nộp / hết giờ → trang kết quả module (dựng lại báo cáo từ attempt THẬT);
- * - GENERAL → route cũ `/exams/...`.
+ * - GENERAL → route cũ `/practice/...`.
  */
 function attemptPath(a: ExamAttemptWithExam, submitted: boolean): string {
   const name = (a.examTypeName ?? "").trim().toUpperCase();
@@ -47,7 +47,7 @@ function attemptPath(a: ExamAttemptWithExam, submitted: boolean): string {
   if (name === "IELTS") {
     return submitted ? `/ielts/result?examId=${a.examId}` : `/ielts?examId=${a.examId}`;
   }
-  return submitted ? `/exams/${a.examId}/result/${a.id}` : `/exams/${a.examId}/take`;
+  return submitted ? `/practice/${a.examId}/result/${a.id}` : `/practice/${a.examId}/take`;
 }
 
 function formatDateTime(value: string): string {

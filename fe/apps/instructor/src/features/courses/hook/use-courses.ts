@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { courseService } from "../services/course.service";
+import { courseService, type CourseListParams } from "../services/course.service";
 
 export function useGetCategories() {
   return useQuery({
@@ -8,13 +8,7 @@ export function useGetCategories() {
   });
 }
 
-export function useGetCourses(params: {
-  page?: number;
-  limit?: number;
-  level?: number;
-  keyword?: string;
-  status?: number;
-}) {
+export function useGetCourses(params: CourseListParams) {
   return useQuery({
     queryKey: ["courses", params],
     queryFn: () => courseService.getCourses(params),

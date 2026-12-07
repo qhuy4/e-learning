@@ -34,7 +34,8 @@ export function NotificationsPage() {
 
   const [readFilter, setReadFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
-  const markAllAsReadMutation = useMarkAllAsRead();
+  const [scope, setScope] = useState<"mine" | "system">("mine");
+  const markAllAsReadMutation = useMarkAllAsRead(scope);
 
   const { data, isLoading, refetch, isFetching } = useNotifications(
     page,
@@ -42,6 +43,7 @@ export function NotificationsPage() {
     typeFilter !== "all" ? typeFilter : undefined,
     readFilter === "unread" ? false : readFilter === "read" ? true : undefined,
     debouncedSearch || undefined,
+    scope,
   );
 
   const notifications = data?.data ?? [];
@@ -69,7 +71,19 @@ export function NotificationsPage() {
       </div>
 
       <div className="mb-4 flex gap-3">
-        <Select value={readFilter} onValueChange={(v) => { setReadFilter(v); setPage(1); }}>
+        <Select value={scope} onValueChange={(v) => { setScope(v as "mine" | "system"); setPage(1); }}>
+          <SelectTrigger className="w-[190px]">
+            <SelectValue>
+              {scope === "mine" ? "Thông báo của tôi" : "Toàn hệ thống"}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="mine">Thông báo của tôi</SelectItem>
+            <SelectItem value="system">Toàn hệ thống</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <Select value={readFilter} onValueChange={(v) => { setReadFilter(v ?? "all"); setPage(1); }}>
           <SelectTrigger className="w-[140px]">
             <SelectValue>
               {readOptions.find((o) => o.value === readFilter)?.label}
@@ -84,7 +98,7 @@ export function NotificationsPage() {
           </SelectContent>
         </Select>
 
-        <Select value={typeFilter} onValueChange={(v) => { setTypeFilter(v); setPage(1); }}>
+        <Select value={typeFilter} onValueChange={(v) => { setTypeFilter(v ?? "all"); setPage(1); }}>
           <SelectTrigger className="w-[180px]">
             <SelectValue>
               {typeOptions.find((o) => o.value === typeFilter)?.label}
@@ -110,7 +124,9 @@ export function NotificationsPage() {
         refetch={refetch}
         pageSize={limit}
         onPageChange={setPage}
-        onRowClick={(row) => navigate(`/notifications/${row.id}`)}
+        onRowClick={(row) =>
+          navigate(`/notifications/${row.id}`, { state: { scope } })
+        }
         search={search}
         onSearchChange={setSearch}
         onPageSizeChange={(newLimit) => {

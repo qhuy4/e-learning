@@ -12,6 +12,14 @@ export interface DictationInput {
   title?: string;
   description?: string | null;
   audioUrl?: string;
+  /** Nguồn audio: 'UPLOAD' (file upload) hoặc 'TTS' (giọng đọc máy). */
+  audioSource?: 'UPLOAD' | 'TTS' | string | null;
+  /** Giọng đọc máy (chỉ dùng khi audioSource = 'TTS'). */
+  ttsVoice?: string | null;
+  /** Tốc độ đọc máy (chỉ dùng khi audioSource = 'TTS'). */
+  ttsRate?: number | null;
+  /** Danh mục: SHORT_CONVERSATIONS | NEWS_REPORT | ACADEMIC_LECTURE. */
+  category?: string | null;
   level?: string;
   playLimit?: number | null;
   sentences?: DictationSentenceInput[];

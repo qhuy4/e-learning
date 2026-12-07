@@ -1,3 +1,4 @@
+import { checkoutRepository } from '@/common/database/checkout-transaction';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -18,12 +19,12 @@ function normalizeTime(time: string): string {
   return time.length === 5 ? `${time}:00` : time;
 }
 
-/** A checkout holds its slot only while the VNPay link is valid (15 minutes). */
+/** A payable booking holds the slot until VNPay reaches a terminal state. */
 function blocksSlot(booking: BookingOrmEntity): boolean {
   if (booking.status === BookingStatusEnum.CONFIRMED) return true;
   return (
     booking.status === BookingStatusEnum.PENDING &&
-    booking.created_at.getTime() > Date.now() - 15 * 60 * 1000
+    (booking.payment_reference != null || booking.created_at.getTime() > Date.now() - 15 * 60 * 1000)
   );
 }
 
@@ -145,7 +146,7 @@ export class AvailabilityRepository {
           .andWhere('booking.end_time > :searchStartTime')
           .andWhere(
             `(booking.status = :confirmedStatus OR
-              (booking.status = :pendingStatus AND booking.created_at > NOW() - INTERVAL '15 minutes'))`,
+              (booking.status = :pendingStatus AND (booking.payment_reference IS NOT NULL OR booking.created_at > NOW() - INTERVAL '15 minutes')))`,
           )
           .getQuery();
         return `NOT EXISTS ${subQuery}`;
@@ -232,7 +233,7 @@ export class AvailabilityRepository {
     const nowMinutes = toMinutes(currentTimeStr);
 
     const [recurring, exceptions, bookings] = await Promise.all([
-      this.userRepository.manager.find(
+      checkoutRepository(this.userRepository).manager.find(
         InstructorAvailabilityRecurringOrmEntity,
         {
           where: {
@@ -242,13 +243,13 @@ export class AvailabilityRepository {
           },
         },
       ),
-      this.userRepository.manager.find(
+      checkoutRepository(this.userRepository).manager.find(
         InstructorAvailabilityExceptionOrmEntity,
         {
           where: { instructor_id: instructorId, specific_date: bookingDate },
         },
       ),
-      this.bookingRepository.find({
+      checkoutRepository(this.bookingRepository).find({
         where: {
           instructor_id: instructorId,
           booking_date: bookingDate,
@@ -338,9 +339,12 @@ export class AvailabilityRepository {
 
     const dayOfWeek = targetDate.getDay();
     const today = getVNDateTimeParts().dateStr;
+    if (date < today) {
+      return { available: false, start: null, end: null, busy: [] };
+    }
 
     const [recurring, exceptions, bookings] = await Promise.all([
-      this.userRepository.manager.find(
+      checkoutRepository(this.userRepository).manager.find(
         InstructorAvailabilityRecurringOrmEntity,
         {
           where: {
@@ -350,13 +354,13 @@ export class AvailabilityRepository {
           },
         },
       ),
-      this.userRepository.manager.find(
+      checkoutRepository(this.userRepository).manager.find(
         InstructorAvailabilityExceptionOrmEntity,
         {
           where: { instructor_id: instructorId, specific_date: date },
         },
       ),
-      this.bookingRepository.find({
+      checkoutRepository(this.bookingRepository).find({
         where: { instructor_id: instructorId, booking_date: date },
       }),
     ]);
@@ -376,24 +380,29 @@ export class AvailabilityRepository {
     );
     const fullDayOff = blockingExceptions.some((e) => e.is_unavailable);
 
-    // Window = span của recurring ∪ extra exceptions trong ngày.
-    const starts = [
-      ...activeRecurring.map((r) => toMinutes(r.start_time)),
-      ...extraExceptions.map((e) => toMinutes(e.start_time!)),
-    ];
-    const ends = [
-      ...activeRecurring.map((r) => toMinutes(r.end_time)),
-      ...extraExceptions.map((e) => toMinutes(e.end_time!)),
-    ];
+    const windows = [...activeRecurring, ...extraExceptions]
+      .map((entry) => ({
+        start: toMinutes(entry.start_time!),
+        end: toMinutes(entry.end_time!),
+      }))
+      .filter(({ start, end }) => start < end)
+      .sort((a, b) => a.start - b.start);
 
-    if (fullDayOff || starts.length === 0) {
+    if (fullDayOff || windows.length === 0) {
       return { available: false, start: null, end: null, busy: [] };
     }
 
-    let windowStart = Math.min(...starts);
-    const windowEnd = Math.max(...ends);
-
+    let windowStart = windows[0].start;
+    let windowEnd = windows[0].end;
+    const fmt = (m: number) =>
+      `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
     const busy: { start: string; end: string }[] = [];
+    for (const window of windows.slice(1)) {
+      if (window.start > windowEnd) {
+        busy.push({ start: fmt(windowEnd), end: fmt(window.start) });
+      }
+      windowEnd = Math.max(windowEnd, window.end);
+    }
 
     for (const e of blockingExceptions) {
       if (!e.is_unavailable && e.start_time && e.end_time) {
@@ -405,9 +414,6 @@ export class AvailabilityRepository {
       if (!blocksSlot(b)) continue;
       busy.push({ start: b.start_time, end: b.end_time });
     }
-
-    const fmt = (m: number) =>
-      `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
     if (date === today) {
       const nowMin = toMinutes(getVNDateTimeParts().timeStr);

@@ -1,10 +1,12 @@
 import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
+import { CqrsModule } from '@nestjs/cqrs';
 import { AdminDashboardController } from '@/modules/analytics/presentation/admin-dashboard.controller';
-import { UserOrmEntity } from '@/modules/users/infrastructure/entity/user.orm.entity';
+import { GetAdminDashboardHandler } from './application/query-handler/get-admin-dashboard.handler';
+import { AdminDashboardRepository } from './infrastructure/admin-dashboard.repository';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([UserOrmEntity])],
+  imports: [CqrsModule],
   controllers: [AdminDashboardController],
+  providers: [GetAdminDashboardHandler, AdminDashboardRepository],
 })
 export class AdminDashboardModule {}

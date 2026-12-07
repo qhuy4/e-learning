@@ -1,3 +1,5 @@
+import { CourseSuspensionNotice } from '@/features/courses/components/CourseSuspensionNotice';
+import { CourseStatus } from '@/features/courses/types/course.enums';
 import { ChevronRight, School } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { CourseHeader } from "@/features/courses/components/CourseDetail/CourseHeader";
@@ -22,7 +24,7 @@ export const CourseDetailPage = () => {
     courseData?.slug,
     isAuthenticated,
   );
-  const isEnrolled = isAuthenticated && enrollmentCheck?.enrolled === true;
+  const isEnrolled = isAuthenticated && (enrollmentCheck?.enrolled === true || Number(courseData?.status) === CourseStatus.SUSPENDED);
 
   if (isLoading) {
     return (
@@ -67,6 +69,8 @@ export const CourseDetailPage = () => {
         <ChevronRight className="size-4 text-muted-foreground/40" />
         <span className="text-foreground font-bold">{courseData.title}</span>
       </nav>
+
+      {Number(courseData.status) === CourseStatus.SUSPENDED && <CourseSuspensionNotice />}
 
       {/* Course Header Hero */}
       <CourseHeader course={courseData} isEnrolled={isEnrolled} />

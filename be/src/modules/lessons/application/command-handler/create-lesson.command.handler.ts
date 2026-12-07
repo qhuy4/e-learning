@@ -58,7 +58,7 @@ export class CreateLessonHandler implements ICommandHandler<CreateLessonCommand>
       throw new AppException(ErrorCode.COURSE_NOT_EDITABLE, HttpStatus.FORBIDDEN);
     }
 
-    const slug = SlugUtil.generate(command.title);
+    const slug = `${SlugUtil.generate(command.title)}-${randomUUID().slice(0, 8)}`;
 
     const existingLesson = await this.lessonRepository.findBySlug(
       command.sectionId,
@@ -120,7 +120,7 @@ export class CreateLessonHandler implements ICommandHandler<CreateLessonCommand>
         isPreview: command.isPreview,
       });
 
-      return await this.lessonRepository.create(lesson);
+      return await this.lessonRepository.create(lesson, command.position == null);
     } catch (error) {
       if (command.video && videoSource) {
         await this.storage.delete(videoSource);

@@ -19,7 +19,7 @@ export const CourseSidebar = ({
   // Version cũ đã lưu trữ: không hiển thị giá và nút mua nữa
   const isForSale =
     !previewMode &&
-    (course?.status == null || course.status === CourseStatus.PUBLISHED);
+    (course?.status == null || Number(course.status) === CourseStatus.PUBLISHED);
 
   return (
     <aside className="flex flex-col gap-6 sticky top-24">

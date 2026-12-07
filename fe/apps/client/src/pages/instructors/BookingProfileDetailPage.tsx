@@ -30,11 +30,50 @@ import {
     generateStartTimes,
 } from "@/features/instructors/config/slots";
 import { VoucherSelect } from "@/features/checkout/components/VoucherSelect";
-import type { CouponValidationResult } from "@/features/checkout/services/checkout.service";
+import { getApiErrorMessage, type CouponValidationResult } from "@/features/checkout/services/checkout.service";
+import { isAxiosError } from "axios";
+import { Button } from "@fe/components/ui/button";
+import { isValidBookingHourlyRate, isValidVnpayCheckoutAmount, VNPAY_AMOUNT_MESSAGE } from "@fe/lib/vnd-pricing";
+
+type BookingRequest = {
+    key: string;
+    body: {
+        bookingDate: string;
+        startTime: string;
+        endTime: string;
+        notes: string;
+        couponId?: number;
+    };
+};
+
+function readBookingRequest(storageKey: string): BookingRequest | null {
+    try {
+        const saved = sessionStorage.getItem(storageKey);
+        return saved ? JSON.parse(saved) as BookingRequest : null;
+    } catch {
+        return null;
+    }
+}
 
 export const BookingProfileDetailPage = () => {
     const { instructorId } = useParams<{ instructorId: string }>();
     const { user, isAuthenticated } = useAuth();
+    const requestStorageKey = `piemind:bookingRequest:${user?.id}:${instructorId}`;
+    const [pendingRequest, setPendingRequest] = useState<BookingRequest | null>(null);
+
+    useEffect(() => {
+        setPendingRequest(readBookingRequest(requestStorageKey));
+    }, [requestStorageKey]);
+
+    function saveBookingRequest(request: BookingRequest | null) {
+        setPendingRequest(request);
+        try {
+            if (request) sessionStorage.setItem(requestStorageKey, JSON.stringify(request));
+            else sessionStorage.removeItem(requestStorageKey);
+        } catch {
+            // The current page can still retry if browser storage is unavailable.
+        }
+    }
 
     const daysList = useMemo(() => getUpcomingDays(), []);
     const initialValidDay = daysList[0];
@@ -89,33 +128,26 @@ export const BookingProfileDetailPage = () => {
     const summaryDate = formatSummaryDate(activeDay, selectedDate);
 
     const booking = useMutation({
-        mutationFn: async () => {
-            const endTime = addMinutesToTime(activeTime, duration);
-
-            const response = await api.post(`/bookings/checkout/${instructor!.id}`, {
-                bookingDate: selectedDate,
-                startTime: `${activeTime}:00`,
-                endTime: `${endTime}:00`,
-                notes:
-                    [
-                        notes,
-                        "Múi giờ: ICT (GMT+7)",
-                    ]
-                        .filter(Boolean)
-                        .join(" — ") || undefined,
-                couponId: appliedCoupon?.id,
+        mutationFn: async ({ key, body }: BookingRequest) => {
+            const response = await api.post(`/bookings/checkout/${id}`, body, {
+                headers: { "Idempotency-Key": key },
             });
             return response.data?.data ?? response.data;
         },
+        onError: (error) => {
+            const status = isAxiosError(error) ? error.response?.status : undefined;
+            if (status && [400, 403, 404, 409, 422].includes(status)) saveBookingRequest(null);
+        },
         onSuccess: (checkout) => {
-            sessionStorage.setItem(
-                "piemind:lastBookingCheckout",
-                JSON.stringify({
-                    bookingId: checkout.bookingId,
-                    instructorName: instructor?.name,
-                    amount: checkout.amount,
-                }),
-            );
+            try {
+                sessionStorage.setItem(
+                    "piemind:lastBookingCheckout",
+                    JSON.stringify({ bookingId: checkout.bookingId, instructorName: instructor?.name }),
+                );
+            } catch {
+                // Display metadata is optional.
+            }
+            if (checkout.status !== 1) saveBookingRequest(null);
             window.location.assign(checkout.paymentUrl);
         },
     });
@@ -123,6 +155,15 @@ export const BookingProfileDetailPage = () => {
     if (!isAuthenticated) return <Navigate to="/student/login" replace />;
     if (isLoading) return <BookingLoading />;
     if (isError || !instructor) return <BookingNotFound />;
+
+    const subtotal = Math.round((instructor.hourlyRate * duration) / 60);
+    const amount = Math.max(0, subtotal - (appliedCoupon?.discountAmount ?? 0));
+    const priceError = !isValidBookingHourlyRate(instructor.hourlyRate)
+        ? "Học phí 1:1 của giảng viên hiện chưa hợp lệ. Bạn có thể đặt lịch khi học phí được cập nhật."
+        : !isValidVnpayCheckoutAmount(amount) ? VNPAY_AMOUNT_MESSAGE : null;
+    const submitError = booking.isError
+        ? getApiErrorMessage(booking.error, "Không thể đặt lịch. Vui lòng thử lại.")
+        : null;
 
     return (
         <main className="min-h-screen w-full bg-muted/30 pb-20 pt-8 text-foreground">
@@ -161,27 +202,53 @@ export const BookingProfileDetailPage = () => {
                             onNotesChange={setNotes}
                         />
 
-                        <div className="rounded-xl border bg-card p-5">
-                            <VoucherSelect
-                                bookingMinutes={duration}
-                                amount={Math.round((instructor.hourlyRate * duration) / 60)}
-                                selected={appliedCoupon}
-                                onSelect={setAppliedCoupon}
-                            />
-                        </div>
+                        {subtotal > 0 && (
+                            <div className="rounded-xl border bg-card p-5">
+                                <VoucherSelect
+                                    bookingMinutes={duration}
+                                    amount={subtotal}
+                                    selected={appliedCoupon}
+                                    onSelect={setAppliedCoupon}
+                                />
+                            </div>
+                        )}
 
+                        {pendingRequest && (
+                            <div className="rounded-xl border bg-card p-4 text-sm">
+                                <p className="font-semibold">Bạn có một yêu cầu đặt lịch cần kiểm tra</p>
+                                <p className="mt-1 text-muted-foreground">
+                                    {pendingRequest.body.bookingDate} · {pendingRequest.body.startTime.slice(0, 5)}–{pendingRequest.body.endTime.slice(0, 5)}
+                                </p>
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                    <Button disabled={booking.isPending} onClick={() => booking.mutate(pendingRequest)}>
+                                        Tiếp tục yêu cầu
+                                    </Button>
+                                    <Button variant="outline" disabled={booking.isPending} onClick={() => saveBookingRequest(null)}>
+                                        Chọn lịch khác
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
                         <BookingSubmitSection
-                            isError={booking.isError}
+                            errorMessage={priceError ?? submitError}
                             isPending={booking.isPending}
-                            disabled={!activeTime || booking.isPending || instructor.hourlyRate <= 0}
-                            amount={Math.max(
-                                0,
-                                Math.round((instructor.hourlyRate * duration) / 60) -
-                                    (appliedCoupon?.discountAmount ?? 0),
-                            )}
-                            isVoucherApplied={!!appliedCoupon}
+                            disabled={!activeTime || booking.isPending || !!pendingRequest || !!priceError}
+                            amount={amount}
                             userEmail={user?.email}
-                            onConfirm={() => booking.mutate()}
+                            onConfirm={() => {
+                                const request = {
+                                    key: crypto.randomUUID(),
+                                    body: {
+                                        bookingDate: selectedDate,
+                                        startTime: `${activeTime}:00`,
+                                        endTime: `${addMinutesToTime(activeTime, duration)}:00`,
+                                        notes: [notes, "Múi giờ: ICT (GMT+7)"].filter(Boolean).join(" — "),
+                                        couponId: subtotal > 0 ? appliedCoupon?.id : undefined,
+                                    },
+                                };
+                                saveBookingRequest(request);
+                                booking.mutate(request);
+                            }}
                         />
                     </div>
 

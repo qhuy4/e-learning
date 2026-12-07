@@ -358,7 +358,7 @@ export function ExamTakingPage() {
       });
 
       toast.success("Nộp bài thành công!");
-      navigate(`/exams/${examId}/result/${attemptId}`, {
+      navigate(`/practice/${examId}/result/${attemptId}`, {
         state: { examId, attempt: graded },
       });
     } catch (err: any) {
@@ -454,7 +454,7 @@ export function ExamTakingPage() {
           <AlertTriangle className="mx-auto h-12 w-12 text-primary" />
           <p className="mt-4 font-semibold text-foreground">Thiếu thông tin bài thi</p>
           <button
-            onClick={() => navigate("/exams")}
+            onClick={() => navigate("/practice")}
             className="mt-4 text-primary hover:underline"
           >
             Quay lại danh sách
@@ -485,7 +485,7 @@ export function ExamTakingPage() {
             Hãy bấm “Bắt đầu làm bài” ở trang đề để hệ thống tạo lượt thi trước khi vào bài.
           </p>
           <button
-            onClick={() => navigate(`/exams/${examId}`)}
+            onClick={() => navigate(`/practice/${examId}`)}
             className="mt-4 text-primary hover:underline"
           >
             Quay lại trang đề
@@ -502,7 +502,7 @@ export function ExamTakingPage() {
           <BookOpen className="mx-auto h-12 w-12 text-muted-foreground" />
           <p className="mt-4 font-semibold text-foreground">Không có câu hỏi nào</p>
           <button
-            onClick={() => navigate("/exams")}
+            onClick={() => navigate("/practice")}
             className="mt-4 text-primary hover:underline"
           >
             Quay lại danh sách
@@ -540,7 +540,7 @@ export function ExamTakingPage() {
         <div className="flex items-center gap-2 px-3 py-2.5 sm:gap-3 sm:px-4">
           <button
             type="button"
-            onClick={() => navigate(`/exams/${examId}`)}
+            onClick={() => navigate(`/practice/${examId}`)}
             aria-label="Quay lại trang đề"
             title="Quay lại trang đề"
             className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"

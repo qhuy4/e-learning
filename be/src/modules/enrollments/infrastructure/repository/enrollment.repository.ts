@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, Repository } from 'typeorm';
+import { IsNull, In, Brackets, Repository } from 'typeorm';
 import { EnrollmentOrmEntity } from '@/modules/enrollments/infrastructure/entity/enrollment.orm-entity';
 import { IEnrollmentRepository } from '@/modules/enrollments/domain/repository/enrollment.repository';
 import { EnrollmentMapper } from '@/modules/enrollments/infrastructure/mapper/enrollment.mapper';
@@ -158,13 +158,14 @@ export class EnrollmentRepository implements IEnrollmentRepository {
       limit?: number;
       keyword?: string;
       status?: number;
+      completion?: 'in-progress' | 'completed';
       sortBy?: string;
       sortOrder?: 'asc' | 'desc';
     },
   ) {
     const page = options?.page ?? 1;
     const limit = options?.limit ?? 10;
-    const { keyword, status, sortBy, sortOrder } = options || {};
+    const { keyword, status, completion, sortBy, sortOrder } = options || {};
 
     const query = this.repository
       .createQueryBuilder('enrollment')
@@ -180,17 +181,24 @@ export class EnrollmentRepository implements IEnrollmentRepository {
       query.andWhere('enrollment.status = :status', { status });
     }
 
+    if (completion === 'completed') {
+      query.andWhere('enrollment.progress >= 100');
+    } else if (completion === 'in-progress') {
+      query.andWhere('enrollment.progress < 100');
+    }
+
     const sortableColumns: Record<string, string> = {
       progress: 'enrollment.progress',
-      enrolledAt: 'enrollment.enrolled_at',
+      enrolledAt: 'enrollment.enrolledAt',
       title: 'course.title',
     };
 
-    const sortKey = sortBy && sortableColumns[sortBy] ? sortableColumns[sortBy] : 'enrollment.enrolled_at';
+    const sortKey = (sortBy && sortableColumns[sortBy]) || sortableColumns.enrolledAt;
     const sortDirection: 'ASC' | 'DESC' = sortOrder?.toUpperCase() === 'ASC' ? 'ASC' : 'DESC';
 
     query
       .orderBy(sortKey, sortDirection)
+      .addOrderBy('enrollment.id', 'ASC')
       .skip((page - 1) * limit)
       .take(limit);
 
@@ -225,7 +233,8 @@ export class EnrollmentRepository implements IEnrollmentRepository {
       where: {
         userId: userId.toString(),
         courseId: courseId.toString(),
-        status: 1,
+        status: In([1, 2]),
+        deletedAt: IsNull(),
       },
     });
     return count > 0;
@@ -236,7 +245,8 @@ export class EnrollmentRepository implements IEnrollmentRepository {
       .createQueryBuilder('enrollment')
       .innerJoin('enrollment.course', 'course')
       .where('enrollment.userId = :userId', { userId: userId.toString() })
-      .andWhere('enrollment.status = :status', { status: 1 })
+      .andWhere('enrollment.status IN (1, 2)')
+      .andWhere('enrollment.deletedAt IS NULL')
       .andWhere('course.slug = :courseSlug', { courseSlug })
       .getCount();
 

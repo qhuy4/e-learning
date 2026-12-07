@@ -5,6 +5,5 @@ export interface IDictationRepository {
   update(id: number, dictation: Partial<Dictation>): Promise<Dictation | null>;
   delete(id: number): Promise<void>;
   findById(id: number): Promise<Dictation | null>;
-  findByCreator(userId: number): Promise<Dictation[]>;
   findAll(): Promise<Dictation[]>;
 }

@@ -1,4 +1,8 @@
+import { CourseModerationRepository } from './infrastructure/repository/course-moderation.repository';
+import { ModerateCourseHandler } from './application/command-handler/moderate-course.handler';
+import { GetAdminCourseStatsHandler } from './application/query-handler/get-admin-course-stats.handler';
 import { forwardRef, Module } from '@nestjs/common';
+import { CourseOwnershipGuard } from '@/common/guards/course-ownership.guard';
 import { CqrsModule } from '@nestjs/cqrs';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
@@ -47,6 +51,7 @@ import { GetCourseByIdHandler } from '@/modules/courses/application/query-handle
 import { GetAdminCourseByIdHandler } from '@/modules/courses/application/query-handler/get-admin-course-by-id.handler';
 import { PreviewCourseQueryHandler } from '@/modules/courses/application/query-handler/preview-course-query.hanlder';
 import { GetCatalogCoursesHandler } from '@/modules/courses/application/query-handler/get-catalog-courses.handler';
+import { GetHomeLearningHighlightsHandler } from '@/modules/courses/application/query-handler/get-home-learning-highlights.handler';
 import { GetRelatedCoursesHandler } from '@/modules/courses/application/query-handler/get-related-courses.handler';
 
 import { EnrollmentOrmEntity } from '@/modules/enrollments/infrastructure/entity/enrollment.orm-entity';
@@ -89,6 +94,10 @@ import { QuizOptionOrmEntity } from '@/modules/quizzes/infrastructure/entity/qui
   ],
 
   providers: [
+    CourseModerationRepository,
+    ModerateCourseHandler,
+    GetAdminCourseStatsHandler,
+    CourseOwnershipGuard,
     CourseRepository,
     AdminCourseRepository,
 
@@ -119,6 +128,7 @@ import { QuizOptionOrmEntity } from '@/modules/quizzes/infrastructure/entity/qui
     GetCourseByIdHandler,
     PreviewCourseQueryHandler,
     GetCatalogCoursesHandler,
+    GetHomeLearningHighlightsHandler,
     GetRelatedCoursesHandler,
   ],
   exports: [COURSE_REPOSITORY],

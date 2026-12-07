@@ -1,3 +1,5 @@
+import { DataSource } from 'typeorm';
+import { deleteUnusedCourseAsset } from '@/common/storage/application/delete-unused-course-asset';
 import {
   ConflictException,
   BadRequestException,
@@ -6,7 +8,7 @@ import {
   Inject,
   Logger,
 } from '@nestjs/common';
-import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { CommandHandler, EventBus, ICommandHandler } from '@nestjs/cqrs';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import slugify from 'slugify';
@@ -32,8 +34,10 @@ import { InstructorProfileTypeOrmEntity } from '@/modules/instructors/infrastruc
 import { ApprovalStatus } from '@/modules/instructors/domain/enum/instructor-profile.status';
 import { UserOrmEntity } from '@/modules/users/infrastructure/entity/user.orm.entity';
 import { UserRole } from '@/modules/users/domain/enum/user.role';
+import { CourseSubmittedForReviewEvent } from '@/modules/courses/application/event/course-submitted-for-review.event';
 import { CourseStatus } from '@/modules/courses/domain/enum/course-status.enum';
 import { cefrIndex } from '@/modules/student-assessment/domain/cefr';
+import { assertCoursePrice } from '@/common/pricing/vnd-pricing';
 
 const PENDING_REVIEW_STATUS = CourseStatus.PENDING_REVIEW;
 
@@ -42,6 +46,7 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
   private readonly logger = new Logger(UpdateCourseHandler.name);
 
   constructor(
+    private readonly db: DataSource,
     @Inject(COURSE_REPOSITORY)
     private readonly courseRepository: ICourseRepository,
 
@@ -63,6 +68,7 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
     private readonly profileRepo: Repository<InstructorProfileTypeOrmEntity>,
     @InjectRepository(UserOrmEntity)
     private readonly userRepo: Repository<UserOrmEntity>,
+    private readonly eventBus: EventBus,
   ) {}
 
   async execute(command: UpdateCourseCommand) {
@@ -70,6 +76,13 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
 
     if (!course) {
       throw new AppException(ErrorCode.COURSE_NOT_FOUND, HttpStatus.NOT_FOUND);
+    }
+
+    if (course.status === CourseStatus.SUSPENDED) {
+      throw new ConflictException('Hãy sao chép khóa học bị đình chỉ trước khi chỉnh sửa.');
+    }
+    if (command.data.parentId !== undefined && command.data.parentId !== course.parentId) {
+      throw new ConflictException('Không thể đổi phiên bản gốc của khóa học.');
     }
 
     const cefrStart = command.data.cefrLevelStart ?? course.cefrLevelStart;
@@ -82,6 +95,13 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
 
     const newStatus =
       command.data.status != null ? Number(command.data.status) : undefined;
+    const previousStatus = Number(course.status);
+    const submittedForReview =
+      newStatus === PENDING_REVIEW_STATUS &&
+      previousStatus !== PENDING_REVIEW_STATUS;
+    if (command.data.price != null || submittedForReview) {
+      assertCoursePrice(command.data.price ?? course.price);
+    }
     const owner =
       newStatus !== undefined
         ? await this.userRepo.findOne({
@@ -90,12 +110,11 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
         : null;
 
     if (
-      owner?.role !== UserRole.ADMIN &&
       newStatus !== undefined &&
       ![1, PENDING_REVIEW_STATUS].includes(newStatus)
     ) {
       throw new ForbiddenException(
-        'Giảng viên chỉ có thể lưu bản nháp hoặc gửi khóa học xét duyệt.',
+        'Chỉ có thể lưu bản nháp hoặc gửi khóa học xét duyệt qua thao tác chỉnh sửa.',
       );
     }
 
@@ -194,6 +213,7 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
         cefrLevelStart: command.data.cefrLevelStart,
         cefrLevelEnd: command.data.cefrLevelEnd,
         skillCodes: command.data.skillCodes,
+        benefits: command.data.benefits,
         price: command.data.price,
         status: command.data.status,
         parentId: command.data.parentId,
@@ -236,11 +256,26 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
       }
 
       if (oldThumbnail) {
-        this.storage
-          .delete(oldThumbnail)
+        void deleteUnusedCourseAsset(this.db, this.storage, oldThumbnail)
           .catch((err) =>
             this.logger.warn(`Failed to delete old thumbnail: ${err.message}`),
           );
+      }
+
+      if (submittedForReview) {
+        try {
+          this.eventBus.publish(
+            new CourseSubmittedForReviewEvent(
+              Number(command.id),
+              updatedCourse.title,
+              Number(updatedCourse.instructorId),
+            ),
+          );
+        } catch (err) {
+          this.logger.error(
+            `Failed to publish CourseSubmittedForReviewEvent: ${(err as Error).message}`,
+          );
+        }
       }
 
       return AdminCourseDtoMapper.toDetailDto(

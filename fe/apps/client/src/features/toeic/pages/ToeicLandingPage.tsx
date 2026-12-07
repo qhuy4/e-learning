@@ -598,7 +598,7 @@ export function ToeicLandingPage() {
             </Button>
 
             <Link
-              to="/exams"
+              to="/practice"
               className="mt-3 flex items-center justify-center gap-1.5 text-sm font-semibold text-primary hover:underline"
             >
               Xem danh sách đề thi tổng

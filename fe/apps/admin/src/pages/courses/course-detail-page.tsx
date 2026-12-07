@@ -1,341 +1,366 @@
-import {useNavigate, useParams} from "react-router-dom";
-import {useState} from "react";
-import {ArrowLeft, ChevronDown, ChevronRight, Play, FileText, HelpCircle, Eye, EyeOff} from "lucide-react";
-import {useAdminCourse, useReviewCourse, useToggleLessonPreview, useToggleLessonStatus} from "@/features/courses/hooks/use-admin-course";
-import {courseStatusLabel, courseStatusClassName, courseLevelLabel, CourseStatus} from "@/features/courses/types/admin-course";
-import {Badge} from "@fe/components/ui/badge.tsx";
-import {Button} from "@fe/components/ui/button";
-import {Separator} from "@fe/components/ui/separator";
+import { CoursePreviewButton } from "@/features/courses/components/course-preview-button";
+import "@fe/components/blog/studio.css";
+import { useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  BookOpen,
+  ChartNoAxesColumn,
+  FileText,
+  GraduationCap,
+} from "lucide-react";
+import { Badge } from "@fe/components/ui/badge";
+import { Button } from "@fe/components/ui/button";
+import { Skeleton } from "@fe/components/ui/skeleton";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@fe/components/ui/tabs";
+import { Textarea } from "@fe/components/ui/textarea";
+import { CourseModeration } from "@/features/courses/components/course-moderation";
+import { CourseStatistics } from "@/features/courses/components/course-statistics";
+import { CourseCurriculum } from "@/features/courses/components/course-curriculum";
+import {
+  useAdminCourse,
+  useReviewCourse,
+} from "@/features/courses/hooks/use-admin-course";
+import {
+  courseStatusLabel,
+  courseStatusClassName,
+  courseLevelLabel,
+  CourseStatus,
+  type AdminCourse,
+  type CourseLevel,
+} from "@/features/courses/types/admin-course";
 
-function formatDate(date: Date | string | null) {
-    if (!date) return "—"
-    return new Date(date).toLocaleDateString("vi-VN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-    })
+const dateTime = new Intl.DateTimeFormat("vi-VN", {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+const money = new Intl.NumberFormat("vi-VN", {
+  style: "currency",
+  currency: "VND",
+});
+const chip =
+  "rounded-none px-2.5 data-active:text-[var(--blog-action-text)] after:bg-[var(--blog-action)] group-data-horizontal/tabs:after:bottom-[-2px]";
+const dateLabel = (value: Date | null) =>
+  value ? dateTime.format(new Date(value)) : "—";
+
+function CourseInformation({ course }: { course: AdminCourse }) {
+  return (
+    <aside className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-5">
+      <h2 className="flex items-center gap-2 font-semibold">
+        <FileText
+          className="size-4 text-[var(--blog-action-text)]"
+          aria-hidden
+        />{" "}
+        Thông tin khóa học
+      </h2>
+      <dl className="divide-y text-sm">
+        {[
+          { label: "Phiên bản", value: "v" + (course.version ?? 1) },
+          {
+            label: "Ngày tạo",
+            value: dateLabel(course.createdAt),
+            estimate: course.createdAtEstimated,
+          },
+          { label: "Ngày duyệt", value: dateLabel(course.reviewedAt) },
+          { label: "Ngày xuất bản", value: dateLabel(course.publishedAt) },
+          { label: "Cập nhật gần nhất", value: dateLabel(course.updatedAt) },
+        ].map(({ label, value, estimate }) => (
+          <div
+            key={label}
+            className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2.5"
+          >
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="font-medium tabular-nums">
+              {value}
+              {estimate && (
+                <span className="ml-1 text-xs font-normal text-muted-foreground">
+                  (ước tính)
+                </span>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {Boolean(course.categories?.length) && (
+        <section className="space-y-2 border-t pt-3">
+          <h3 className="text-sm font-medium">Danh mục</h3>
+          <div className="flex flex-wrap gap-1.5">
+            {course.categories?.map((item) => (
+              <Badge variant="outline" key={item.id}>
+                {item.name}
+              </Badge>
+            ))}
+          </div>
+        </section>
+      )}
+    </aside>
+  );
 }
 
-const lessonTypeIcon: Record<string, typeof Play> = {
-    video: Play,
-    document: FileText,
-    quiz: HelpCircle,
-};
+function CourseDetailContent({ course }: { course: AdminCourse }) {
+  const navigate = useNavigate();
+  const review = useReviewCourse();
+  const [rejectReason, setRejectReason] = useState("");
+  const [showRejectInput, setShowRejectInput] = useState(false);
+  const status = Number(course.status) as CourseStatus;
+  const sections = course.sections ?? [];
+  const totalLessons = sections.reduce(
+    (sum, section) => sum + (section.lessons?.length ?? 0),
+    0,
+  );
 
-function getYouTubeId(url: string): string | null {
-    const patterns = [
-        /youtube\.com\/watch\?v=([^&]+)/,
-        /youtube\.com\/embed\/([^?]+)/,
-        /youtu\.be\/([^?]+)/,
-    ];
-    for (const pattern of patterns) {
-        const match = url.match(pattern);
-        if (match) return match[1];
-    }
-    return null;
-}
-
-function VideoPlayer({url}: {url: string}) {
-    const youtubeId = getYouTubeId(url);
-
-    if (youtubeId) {
-        return (
-            <div className="aspect-video rounded-lg overflow-hidden bg-black">
-                <iframe
-                    src={`https://www.youtube.com/embed/${youtubeId}`}
-                    className="w-full h-full"
-                    allowFullScreen
-                />
-            </div>
-        );
-    }
-
-    return (
-        <div className="rounded-lg overflow-hidden bg-black">
-            <video src={url} controls className="w-full max-h-[360px]"/>
+  return (
+    <div className="blog-studio mx-auto max-w-[96rem] space-y-5 p-4 sm:p-6 lg:p-8">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => navigate("/courses")}
+          className="-ml-2"
+        >
+          <ArrowLeft className="size-4" /> Quay lại danh sách
+        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <CoursePreviewButton courseId={course.id} />
+          {status === CourseStatus.APPROVED && (
+            <Button
+              size="sm"
+              disabled={review.isPending}
+              onClick={() =>
+                review.mutate(
+                  { id: course.id, status: CourseStatus.PUBLISHED },
+                  { onSuccess: () => navigate("/courses") },
+                )
+              }
+            >
+              Xuất bản
+            </Button>
+          )}
+          {status === CourseStatus.PENDING_REVIEW && (
+            <>
+              <Button
+                size="sm"
+                disabled={review.isPending}
+                onClick={() =>
+                  review.mutate(
+                    { id: course.id, status: CourseStatus.APPROVED },
+                    { onSuccess: () => navigate("/courses?view=approved") },
+                  )
+                }
+              >
+                Duyệt
+              </Button>
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={review.isPending}
+                onClick={() => setShowRejectInput(true)}
+              >
+                Từ chối
+              </Button>
+            </>
+          )}
+          {status === CourseStatus.REJECTED && (
+            <Button
+              size="sm"
+              disabled={review.isPending}
+              onClick={() => setShowRejectInput(true)}
+            >
+              Phản hồi lại
+            </Button>
+          )}
         </div>
-    );
-}
+      </div>
 
-function LessonDetail({lesson, courseId}: {lesson: any; courseId: string}) {
-    const togglePreview = useToggleLessonPreview(courseId);
-    const toggleStatus = useToggleLessonStatus(courseId);
-
-    return (
-        <div className="px-4 py-3 space-y-3 bg-muted/20">
-            {lesson.videoUrl && <VideoPlayer url={lesson.videoUrl}/>}
-
-            <div className="flex items-center gap-3">
-                <button
-                    type="button"
-                    className="inline-flex items-center gap-1 text-xs rounded-md border px-2 py-1 hover:bg-muted transition-colors disabled:opacity-50"
-                    disabled={togglePreview.isPending}
-                    onClick={() => togglePreview.mutate({lessonId: lesson.id, isPreview: !lesson.isPreview})}
-                >
-                    <Eye className="size-3"/>
-                    {lesson.isPreview ? "Đang preview" : "Cho preview"}
-                </button>
-                <button
-                    type="button"
-                    className="inline-flex items-center gap-1 text-xs rounded-md border px-2 py-1 hover:bg-muted transition-colors disabled:opacity-50"
-                    disabled={toggleStatus.isPending}
-                    onClick={() => toggleStatus.mutate({lessonId: lesson.id, status: lesson.isActive ? 0 : 1})}
-                >
-                    {lesson.isActive ? <EyeOff className="size-3"/> : <Eye className="size-3"/>}
-                    {lesson.isActive ? "Ẩn bài học" : "Hiện bài học"}
-                </button>
+      <header className="rounded-xl border bg-card p-4 sm:p-5">
+        <div className="grid items-start gap-4 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-5">
+          {course.thumbnail ? (
+            <img
+              src={course.thumbnail}
+              alt=""
+              className="aspect-video w-full rounded-lg border object-cover"
+            />
+          ) : (
+            <div className="grid aspect-video place-items-center rounded-lg bg-[var(--blog-action-soft)] text-[var(--blog-action-text)]">
+              <GraduationCap className="size-8" aria-hidden />
             </div>
-
-            {lesson.content && (
-                <div className="rounded-md border bg-background p-3">
-                    <p className="text-xs text-muted-foreground mb-1">Nội dung</p>
-                    <p className="text-sm whitespace-pre-wrap">{lesson.content}</p>
-                </div>
+          )}
+          <div className="min-w-0 space-y-2">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <Badge className={courseStatusClassName[status]}>
+                {courseStatusLabel[status] ?? "Chưa xác định"}
+              </Badge>
+              <span className="text-muted-foreground">
+                Phiên bản {course.version ?? 1}
+              </span>
+            </div>
+            <h1 className="break-words text-xl font-semibold tracking-tight sm:text-2xl">
+              {course.title}
+            </h1>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+              <span className="text-muted-foreground">
+                {courseLevelLabel[Number(course.level) as CourseLevel] ??
+                  "Chưa phân cấp"}
+              </span>
+              <span className="font-medium tabular-nums">
+                {money.format(Number(course.price))}
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                <BookOpen className="size-4" aria-hidden /> {sections.length}{" "}
+                chương · {totalLessons} bài học
+              </span>
+            </div>
+            {course.description && (
+              <p className="max-w-4xl whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">
+                {course.description}
+              </p>
             )}
+          </div>
         </div>
-    );
+        <CourseModeration course={course} />
+      </header>
+
+      {status === CourseStatus.REJECTED && (
+        <section className="rounded-xl border border-destructive/25 bg-destructive/5 p-4">
+          <h2 className="font-semibold text-destructive">
+            Lý do từ chối khóa học
+          </h2>
+          <p className="mt-2 whitespace-pre-wrap break-words text-sm">
+            {course.rejectReason?.trim() || "Chưa có lý do được ghi nhận."}
+          </p>
+        </section>
+      )}
+      {showRejectInput && (
+        <form
+          className="space-y-3 rounded-xl border bg-card p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!rejectReason.trim()) return;
+            review.mutate(
+              {
+                id: course.id,
+                status: CourseStatus.REJECTED,
+                rejectReason: rejectReason.trim(),
+              },
+              {
+                onSuccess: () => navigate("/courses?view=rejected"),
+              },
+            );
+          }}
+        >
+          <label className="grid gap-2 text-sm font-medium">
+            Lý do gửi cho giảng viên
+            <Textarea
+              required
+              value={rejectReason}
+              rows={3}
+              maxLength={1000}
+              onChange={(event) => setRejectReason(event.target.value)}
+            />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={review.isPending || !rejectReason.trim()}
+            >
+              Gửi lý do từ chối
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={review.isPending}
+              onClick={() => {
+                setShowRejectInput(false);
+                setRejectReason("");
+              }}
+            >
+              Hủy
+            </Button>
+          </div>
+        </form>
+      )}
+      {review.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          Không lưu được kết quả duyệt. Vui lòng thử lại.
+        </p>
+      )}
+
+      <Tabs defaultValue="detail">
+        <div className="border-b">
+          <TabsList
+            aria-label="Chi tiết khóa học"
+            variant="line"
+            className="h-11 gap-3 p-0"
+          >
+            <TabsTrigger value="detail" className={chip}>
+              <FileText className="size-4" aria-hidden /> Thông tin và nội dung
+            </TabsTrigger>
+            <TabsTrigger value="statistics" className={chip}>
+              <ChartNoAxesColumn className="size-4" aria-hidden /> Thống kê
+            </TabsTrigger>
+          </TabsList>
+        </div>
+        <TabsContent className="mt-3" value="detail">
+          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,23rem)]">
+            <CourseCurriculum
+              courseId={course.id}
+              sections={sections}
+              totalLessons={totalLessons}
+            />
+            <CourseInformation course={course} />
+          </div>
+        </TabsContent>
+        <TabsContent className="mt-3" value="statistics">
+          <CourseStatistics courseId={course.id} />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
 }
 
 export function CourseDetailPage() {
-    const {id} = useParams();
-    const navigate = useNavigate();
-    const {data: course, isLoading} = useAdminCourse(id ?? "");
-    const reviewMutation = useReviewCourse();
-
-    const [rejectReason, setRejectReason] = useState("");
-    const [showRejectInput, setShowRejectInput] = useState(false);
-    const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
-    const [expandedLessons, setExpandedLessons] = useState<Set<string>>(new Set());
-
-    if (isLoading || !course) {
-        return <div className="p-6 text-muted-foreground">Đang tải...</div>;
-    }
-
-    const status = course.status as CourseStatus;
-
-    const handleApprove = () => {
-        reviewMutation.mutate({id: course.id, status: CourseStatus.APPROVED}, {
-            onSuccess: () => navigate("/courses"),
-        });
-    };
-
-    const handleReject = () => {
-        if (!rejectReason.trim()) return;
-        reviewMutation.mutate({id: course.id, status: CourseStatus.REJECTED, rejectReason}, {
-            onSuccess: () => navigate("/courses"),
-        });
-    };
-
-    const handlePublish = () => {
-        reviewMutation.mutate({id: course.id, status: CourseStatus.PUBLISHED}, {
-            onSuccess: () => navigate("/courses"),
-        });
-    };
-
-    const totalLessons = course.sections?.reduce((sum, s) => sum + (s.lessons?.length ?? 0), 0) ?? 0;
-
-    const toggleSection = (sectionId: string) => {
-        setExpandedSections((prev) => {
-            const next = new Set(prev);
-            if (next.has(sectionId)) {
-                next.delete(sectionId);
-            } else {
-                next.add(sectionId);
-            }
-            return next;
-        });
-    };
-
-    const toggleLesson = (lessonId: string) => {
-        setExpandedLessons((prev) => {
-            const next = new Set(prev);
-            if (next.has(lessonId)) {
-                next.delete(lessonId);
-            } else {
-                next.add(lessonId);
-            }
-            return next;
-        });
-    };
-
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const {
+    data: course,
+    isPending,
+    isError,
+    refetch,
+  } = useAdminCourse(id ?? "");
+  if (isPending && id) {
     return (
-        <div className="p-6 mx-auto space-y-6">
-            <div className="flex items-center justify-between">
-                <Button variant="ghost" size="sm" onClick={() => navigate("/courses")} className="-ml-2">
-                    <ArrowLeft className="size-4"/>
-                    Quay lại danh sách
-                </Button>
-
-                <div className="flex items-center gap-2 shrink-0">
-                    {status === CourseStatus.APPROVED && (
-                        <Button size="sm" onClick={handlePublish} disabled={reviewMutation.isPending}>
-                            Xuất bản
-                        </Button>
-                    )}
-                    {status === CourseStatus.PENDING_REVIEW && (
-                        <>
-                            <Button size="sm" onClick={handleApprove} disabled={reviewMutation.isPending}>
-                                Duyệt
-                            </Button>
-                            <Button variant="destructive" size="sm" onClick={() => setShowRejectInput(true)} disabled={reviewMutation.isPending}>
-                                Từ chối
-                            </Button>
-                        </>
-                    )}
-                    {status === CourseStatus.REJECTED && (
-                        <Button size="sm" onClick={() => setShowRejectInput(true)} disabled={reviewMutation.isPending}>
-                            Phản hồi lại
-                        </Button>
-                    )}
-                </div>
-            </div>
-
-            {showRejectInput && (
-                <div className="flex items-center gap-2">
-                    {course.rejectReason && status === CourseStatus.REJECTED && (
-                        <span className="text-sm text-muted-foreground">Lý do cũ: {course.rejectReason}</span>
-                    )}
-                    <input
-                        id="reject-reason"
-                        className="flex-1 rounded-md border border-input bg-background px-3 py-1.5 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        placeholder="Nhập lý do từ chối..."
-                        value={rejectReason}
-                        onChange={(e) => setRejectReason(e.target.value)}
-                    />
-                    <Button variant="destructive" size="sm" onClick={handleReject} disabled={reviewMutation.isPending || !rejectReason.trim()}>
-                        Gửi
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={() => {setShowRejectInput(false); setRejectReason("");}}>
-                        Hủy
-                    </Button>
-                </div>
-            )}
-
-            <div className="rounded-xl border bg-card p-6 space-y-4">
-                <div className="flex gap-4">
-                    {course.thumbnail && (
-                        <img src={course.thumbnail} alt={course.title} className="rounded-lg w-24 h-24 object-cover shrink-0"/>
-                    )}
-                    <div className="space-y-1">
-                        <h1 className="text-xl font-bold">{course.title}</h1>
-                        <div className="flex items-center gap-2">
-                            <Badge className={courseStatusClassName[status]}>
-                                {courseStatusLabel[status]}
-                            </Badge>
-                            <span className="text-sm text-muted-foreground">
-                                {courseLevelLabel[course.level as keyof typeof courseLevelLabel] ?? "N/A"}
-                            </span>
-                            <span className="text-sm text-muted-foreground">|</span>
-                            <span className="text-sm text-muted-foreground">
-                                {new Intl.NumberFormat("vi-VN", {style: "currency", currency: "VND"}).format(course.price)}
-                            </span>
-                        </div>
-                        {course.description && (
-                            <p className="text-sm text-muted-foreground line-clamp-2">{course.description}</p>
-                        )}
-                    </div>
-                </div>
-
-                <Separator/>
-
-                {course.categories && course.categories.length > 0 && (
-                    <div className="space-y-1.5">
-                        <p className="text-sm font-medium text-muted-foreground">Danh mục</p>
-                        <div className="flex flex-wrap gap-2">
-                            {course.categories.map((cat) => (
-                                <Badge key={cat.id} className="bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
-                                    {cat.name}
-                                </Badge>
-                            ))}
-                        </div>
-                    </div>
-                )}
-
-                <Separator/>
-
-                <div className="grid grid-cols-4 gap-4 text-sm">
-                    <div>
-                        <p className="text-muted-foreground">Chương</p>
-                        <p className="font-medium">{course.sections?.length ?? 0}</p>
-                    </div>
-                    <div>
-                        <p className="text-muted-foreground">Bài học</p>
-                        <p className="font-medium">{totalLessons}</p>
-                    </div>
-                    <div>
-                        <p className="text-muted-foreground">Ngày tạo</p>
-                        <p className="font-medium">{formatDate(course.createdAt)}</p>
-                    </div>
-                    <div>
-                        <p className="text-muted-foreground">Ngày duyệt</p>
-                        <p className="font-medium">{formatDate(course.reviewedAt)}</p>
-                    </div>
-                </div>
-            </div>
-
-            <div className="rounded-xl border bg-card p-6 space-y-4">
-                <h2 className="text-sm font-semibold">Nội dung ({course.sections?.length ?? 0} chương / {totalLessons} bài học)</h2>
-                <Separator/>
-                <div className="space-y-3">
-                    {course.sections?.map((section, sIdx) => {
-                        const isExpanded = expandedSections.has(section.id);
-                        return (
-                            <div key={section.id} className="border rounded-lg">
-                                <button
-                                    type="button"
-                                    className="w-full px-4 py-3 bg-muted/30 flex items-center justify-between cursor-pointer hover:bg-muted/50 transition-colors text-left"
-                                    onClick={() => toggleSection(section.id)}
-                                >
-                                    <div className="flex items-center gap-2">
-                                        {isExpanded ? <ChevronDown className="size-4"/> : <ChevronRight className="size-4"/>}
-                                        <span className="text-sm font-medium">Chương {sIdx + 1}: {section.title}</span>
-                                    </div>
-                                    <span className="text-xs text-muted-foreground">{section.lessons?.length ?? 0} bài học</span>
-                                </button>
-                                {isExpanded && section.lessons && section.lessons.length > 0 && (
-                                    <div className="divide-y">
-                                        {section.lessons.map((lesson, lIdx) => {
-                                            const isLessonExpanded = expandedLessons.has(lesson.id);
-                                            const Icon = lessonTypeIcon[lesson.type] ?? FileText;
-                                            return (
-                                                <div key={lesson.id}>
-                                                    <button
-                                                        type="button"
-                                                        className="w-full px-4 py-2.5 flex items-center justify-between text-sm cursor-pointer hover:bg-muted/30 transition-colors text-left"
-                                                        onClick={() => toggleLesson(lesson.id)}
-                                                    >
-                                                        <div className="flex items-center gap-2 min-w-0">
-                                                            {isLessonExpanded ? <ChevronDown className="size-3 shrink-0"/> : <ChevronRight className="size-3 shrink-0"/>}
-                                                            <Icon className="size-3.5 text-muted-foreground shrink-0"/>
-                                                            <span className="truncate text-muted-foreground">
-                                                                {lIdx + 1}. {lesson.title}
-                                                            </span>
-                                                        </div>
-                                                        <div className="flex items-center gap-2 text-xs text-muted-foreground shrink-0 ml-2">
-                                                            {lesson.isPreview && (
-                                                                <Badge variant="outline" className="text-xs">Preview</Badge>
-                                                            )}
-                                                            <Badge variant="outline" className="text-xs">{lesson.type}</Badge>
-                                                            {lesson.duration != null && lesson.duration > 0 && (
-                                                                <span>{Math.floor(lesson.duration / 60)}:{String(lesson.duration % 60).padStart(2, '0')}</span>
-                                                            )}
-                                                        </div>
-                                                    </button>
-                                                    {isLessonExpanded && (
-                                                        <LessonDetail lesson={lesson} courseId={course.id}/>
-                                                    )}
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                )}
-                            </div>
-                        );
-                    })}
-                </div>
-            </div>
-        </div>
+      <div
+        aria-busy="true"
+        aria-label="Đang tải khóa học"
+        className="space-y-4 p-6"
+      >
+        <Skeleton className="h-36 rounded-xl" />
+        <Skeleton className="h-56 rounded-xl" />
+      </div>
     );
+  }
+  if (isError || !course) {
+    return (
+      <div
+        role="alert"
+        className="m-4 space-y-3 rounded-xl border bg-card p-6 sm:m-6"
+      >
+        <p className="font-semibold">Không tải được khóa học</p>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => navigate("/courses")}>
+            Về danh sách
+          </Button>
+          {id && <Button onClick={() => void refetch()}>Thử lại</Button>}
+        </div>
+      </div>
+    );
+  }
+  return <CourseDetailContent key={course.id} course={course} />;
 }

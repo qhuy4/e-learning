@@ -24,6 +24,7 @@ export class StudentEnrollmentsController {
     @Query('limit') limit?: string,
     @Query('keyword') keyword?: string,
     @Query('status') status?: string,
+    @Query('completion') completion?: string,
     @Query('sortBy') sortBy?: string,
     @Query('sortOrder') sortOrder?: 'asc' | 'desc',
   ) {
@@ -34,6 +35,7 @@ export class StudentEnrollmentsController {
         limit: Number(limit) || 10,
         keyword: keyword?.trim() || undefined,
         status: status !== undefined && status !== '' ? Number(status) : undefined,
+        completion: completion === 'completed' || completion === 'in-progress' ? completion : undefined,
         sortBy: sortBy?.trim() || undefined,
         sortOrder: sortOrder === 'asc' || sortOrder === 'desc' ? sortOrder : undefined,
       }),

@@ -3,11 +3,25 @@ import { EntityManager } from 'typeorm';
 import { BookingOrmEntity } from '@/modules/bookings/infrastructure/entity/booking.orm-entity';
 
 describe('BookingCheckoutService revenue', () => {
-  it('records a booking split with an idempotent insert', async () => {
-    const query = jest.fn().mockResolvedValue([]);
+  it('does not look up or update a booking when the callback signature is invalid', async () => {
+    const run = jest.fn();
     const service = new BookingCheckoutService(
       {} as never,
       {} as never,
+      { run } as never,
+      {
+        verifyCallback: jest.fn().mockResolvedValue({ verified: false }),
+      } as never,
+      {} as never,
+      {} as never,
+    );
+    await expect(service.processVnpayReturn({})).resolves.toBeUndefined();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('records a booking split with an idempotent insert', async () => {
+    const query = jest.fn().mockResolvedValue([]);
+    const service = new BookingCheckoutService(
       {} as never,
       {} as never,
       {} as never,

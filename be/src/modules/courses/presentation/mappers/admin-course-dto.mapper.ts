@@ -27,15 +27,18 @@ export class AdminCourseDtoMapper {
     dto.cefrLevelStart = course.cefrLevelStart;
     dto.cefrLevelEnd = course.cefrLevelEnd;
     dto.skillCodes = course.skillCodes;
+    dto.benefits = course.benefits ?? [];
     dto.price = Number(course.price);
     dto.status = course.status;
     dto.rejectReason = course.rejectReason;
     dto.reviewedBy = course.reviewedBy ? String(course.reviewedBy) : null;
     dto.reviewedAt = course.reviewedAt;
+    dto.submittedAt = course.submittedAt;
     dto.publishedAt = course.publishedAt;
     dto.version = course.version;
     dto.parentId = course.parentId ? String(course.parentId) : null;
     dto.createdAt = course.createdAt;
+    dto.createdAtEstimated = course.createdAtEstimated;
     dto.updatedAt = course.updatedAt;
     dto.deletedAt = course.deletedAt;
 

@@ -16,6 +16,7 @@ import { AnyFilesInterceptor } from '@nestjs/platform-express';
 import { extname } from 'path';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
+import { CourseOwnershipGuard, RequireCourseOwnership } from '@/common/guards/course-ownership.guard';
 
 import { CreateLessonDto } from '@/modules/lessons/presentation/dto/create-lesson.dto';
 import { UpdateLessonDto } from '@/modules/lessons/presentation/dto/update-lesson.dto';
@@ -29,7 +30,8 @@ const ALLOWED_THUMBNAIL_MIMES = ['image/png', 'image/jpeg', 'image/webp'];
 const ALLOWED_THUMBNAIL_EXTS = ['.png', '.jpg', '.jpeg', '.webp'];
 const MAX_THUMBNAIL_SIZE = 5 * 1024 * 1024; // 5MB
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, CourseOwnershipGuard)
+@RequireCourseOwnership('section')
 @Controller('sections/:sectionId/lessons')
 export class LessonController {
   constructor(
@@ -56,6 +58,7 @@ export class LessonController {
   }
 
   @Get(':id')
+  @RequireCourseOwnership('lesson')
   getById(@Param('id', ParseIntPipe) id: number) {
     return this.queryBus.execute(new GetLessonByIdQuery(id));
   }
@@ -89,6 +92,7 @@ export class LessonController {
   }
 
   @Patch(':id')
+  @RequireCourseOwnership('lesson')
   @UseInterceptors(AnyFilesInterceptor())
   update(
     @Param('id', ParseIntPipe) id: number,
@@ -115,6 +119,7 @@ export class LessonController {
   }
 
   @Delete(':id')
+  @RequireCourseOwnership('lesson')
   delete(@Param('id', ParseIntPipe) id: number) {
     return this.commandBus.execute(new DeleteLessonCommand(id));
   }

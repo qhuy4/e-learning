@@ -90,7 +90,7 @@ export function ExamResultPage() {
             Không tìm thấy kết quả
           </h3>
           <button
-            onClick={() => navigate("/exams")}
+            onClick={() => navigate("/practice")}
             className="mt-4 font-semibold text-primary hover:underline"
           >
             Quay lại danh sách
@@ -233,7 +233,7 @@ export function ExamResultPage() {
 
             <div className="space-y-3">
               <Link
-                to={`/exams/${examId}/review/${attemptId}`}
+                to={`/practice/${examId}/review/${attemptId}`}
                 state={{ examId }}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-4 text-lg font-bold text-primary-foreground shadow-sm transition-all hover:opacity-90 active:translate-y-px"
               >
@@ -241,14 +241,14 @@ export function ExamResultPage() {
                 Xem lại đáp án
               </Link>
               <Link
-                to={`/exams/${examId}`}
+                to={`/practice/${examId}`}
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-card px-4 py-3.5 font-bold text-foreground transition-colors hover:bg-muted"
               >
                 <RotateCcw className="h-5 w-5" />
                 Làm lại bài thi
               </Link>
               <Link
-                to="/exams"
+                to="/practice"
                 className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 font-semibold text-muted-foreground transition-colors hover:text-foreground"
               >
                 Quay lại danh sách đề thi

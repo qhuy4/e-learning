@@ -70,6 +70,8 @@ import ExamsPage from "@/pages/exams/exams-page";
 import ExamCreatePage from "@/pages/exams/exam-create-page";
 import ExamDetailPage from "@/pages/exams/exam-detail-page";
 import ExamEditPage from "@/pages/exams/exam-edit-page";
+import AdminDictationsPage from "@/features/dictations/pages/dictations-page";
+import AdminCreateDictationPage from "@/features/dictations/pages/create-dictation-page";
 import ExamBuilderPage from "@/pages/exams/exam-builder-page";
 import ExamPreviewPage from "@/pages/exams/exam-preview-page";
 import ExamPackageImportPage from "@/pages/exams/exam-package-import-page";
@@ -86,6 +88,8 @@ export const router = createBrowserRouter([
                         index: true,
                         element: <DashboardPage />,
                     },
+                    { path: "blog", lazy: async () => ({ Component: (await import("@/pages/blog/blog-pages")).BlogAdminPage }) },
+                    { path: "blog/:id", lazy: async () => ({ Component: (await import("@/pages/blog/blog-pages")).BlogAdminEditorPage }) },
                     {
                         path: "users",
                         children: [
@@ -151,6 +155,19 @@ export const router = createBrowserRouter([
                             {
                                 path: ":id",
                                 element: <CourseDetailPage />,
+                            },
+                        ],
+                    },
+                    {
+                        path: "dictations",
+                        children: [
+                            {
+                                index: true,
+                                element: <AdminDictationsPage />,
+                            },
+                            {
+                                path: "create",
+                                element: <AdminCreateDictationPage />,
                             },
                         ],
                     },

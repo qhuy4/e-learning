@@ -1,3 +1,11 @@
+export type CourseRatingFilter = "below-4" | "below-3" | "below-2" | "unrated" | "low";
+
+export interface AdminCourseSummary {
+    published: number;
+    lowRated: number;
+    suspended: number;
+}
+
 export interface AdminCourse {
     id: string;
     instructorId: string;
@@ -8,14 +16,23 @@ export interface AdminCourse {
     level: number;
     price: number;
     status: number;
+    suspensionReason?: string | null;
+    suspendedAncestor?: { id: string; title: string; version: number; reason: string | null } | null;
+    moderationHistory?: { id: string; action: 'suspended' | 'restored'; reason: string; createdAt: string; actorName: string | null }[];
+    canRestore?: boolean;
     rejectReason: string | null;
     reviewedBy: string | null;
     reviewedAt: Date | null;
+    submittedAt: Date | null;
     publishedAt: Date | null;
     version: number;
     parentId: string | null;
     createdAt: Date | null;
+    createdAtEstimated: boolean;
     updatedAt: Date | null;
+    averageRating?: number | null;
+    reviewCount?: number;
+    studentCount?: number;
     sections?: AdminCourseSection[];
     categories?: { id: string; name: string; slug: string }[];
 }
@@ -50,6 +67,7 @@ export const CourseStatus = {
     REJECTED: 4,
     PUBLISHED: 5,
     ARCHIVED: 6,
+    SUSPENDED: 7,
 } as const;
 
 export type CourseStatus = (typeof CourseStatus)[keyof typeof CourseStatus];
@@ -61,6 +79,7 @@ export const courseStatusLabel: Record<CourseStatus, string> = {
     [CourseStatus.REJECTED]: "Bị từ chối",
     [CourseStatus.PUBLISHED]: "Đã xuất bản",
     [CourseStatus.ARCHIVED]: "Đã lưu trữ",
+    [CourseStatus.SUSPENDED]: "Đã đình chỉ",
 };
 
 export const courseStatusClassName: Record<CourseStatus, string> = {
@@ -69,6 +88,7 @@ export const courseStatusClassName: Record<CourseStatus, string> = {
     [CourseStatus.APPROVED]: "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400",
     [CourseStatus.REJECTED]: "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400",
     [CourseStatus.PUBLISHED]: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+    [CourseStatus.SUSPENDED]: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300",
     [CourseStatus.ARCHIVED]: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400",
 };
 

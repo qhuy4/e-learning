@@ -12,6 +12,7 @@ export class Course {
     public cefrLevelStart: string | null,
     public cefrLevelEnd: string | null,
     public skillCodes: string[],
+    public benefits: string[],
     public price: number,
     public status: CourseStatus,
     public reviewedBy: number | null,
@@ -23,6 +24,8 @@ export class Course {
     public createdAt: Date | null,
     public updatedAt: Date | null,
     public deletedAt: Date | null,
+    public submittedAt: Date | null,
+    public createdAtEstimated: boolean,
     public sections?: Section[] | null,
   ) {}
 
@@ -36,6 +39,7 @@ export class Course {
     cefrLevelStart?: string | null;
     cefrLevelEnd?: string | null;
     skillCodes?: string[];
+    benefits?: string[];
     price?: number;
     status?: number;
     parentId?: number | null;
@@ -52,6 +56,7 @@ export class Course {
       params.cefrLevelStart ?? null,
       params.cefrLevelEnd ?? null,
       params.skillCodes ?? [],
+      params.benefits ?? [],
       params.price ?? 0,
       params.status ?? 1,
       null,
@@ -63,6 +68,8 @@ export class Course {
       new Date(),
       null,
       null,
+      null,
+      false,
       [],
     );
   }
@@ -78,6 +85,7 @@ export class Course {
     cefrLevelStart: string | null;
     cefrLevelEnd: string | null;
     skillCodes: string[];
+    benefits: string[];
     price: number;
     status: number;
     reviewedBy: number | null;
@@ -89,6 +97,8 @@ export class Course {
     createdAt: Date | null;
     updatedAt: Date | null;
     deletedAt: Date | null;
+    submittedAt?: Date | null;
+    createdAtEstimated?: boolean;
     sections?: Section[] | null;
   }): Course {
     return new Course(
@@ -102,6 +112,7 @@ export class Course {
       params.cefrLevelStart,
       params.cefrLevelEnd,
       params.skillCodes,
+      params.benefits ?? [],
       params.price,
       params.status,
       params.reviewedBy,
@@ -113,6 +124,8 @@ export class Course {
       params.createdAt,
       params.updatedAt,
       params.deletedAt,
+      params.submittedAt ?? null,
+      params.createdAtEstimated ?? false,
       params.sections ?? [],
     );
   }
@@ -126,6 +139,7 @@ export class Course {
     cefrLevelStart?: string | null;
     cefrLevelEnd?: string | null;
     skillCodes?: string[];
+    benefits?: string[];
     price?: number;
     status?: number;
     parentId?: number | null;
@@ -156,11 +170,19 @@ export class Course {
       this.cefrLevelEnd = params.cefrLevelEnd;
     if (params.skillCodes !== undefined) this.skillCodes = params.skillCodes;
 
+    if (params.benefits !== undefined) this.benefits = params.benefits;
+
     if (params.price !== undefined) {
       this.price = params.price;
     }
 
     if (params.status !== undefined) {
+      if (
+        params.status === CourseStatus.PENDING_REVIEW &&
+        this.status !== CourseStatus.PENDING_REVIEW
+      ) {
+        this.submittedAt = new Date();
+      }
       this.status = params.status;
     }
 
@@ -192,17 +214,20 @@ export class Course {
       this.cefrLevelStart,
       this.cefrLevelEnd,
       this.skillCodes,
+      [...this.benefits],
       data.price,
       data.status,
       null,
       null,
-      new Date(),
+      null,
       null,
       data.parentId,
       data.version,
       new Date(),
       null,
       null,
+      null,
+      false,
       [],
     );
   }

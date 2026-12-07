@@ -1,3 +1,5 @@
+import { Header } from '@nestjs/common';
+import { JwtOptionalAuthGuard } from '@/common/guards/jwt-optional.guard';
 import {
   Body,
   Controller,
@@ -22,6 +24,7 @@ import { GetCoursesDto } from '@/modules/courses/presentation/dto/get-courses.dt
 import { GetCoursesQuery } from '@/modules/courses/application/query/get-courses.query';
 import { GetCatalogCoursesDto } from '@/modules/courses/presentation/dto/get-catalog-courses.dto';
 import { GetCatalogCoursesQuery } from '@/modules/courses/application/query/get-catalog-courses.query';
+import { GetHomeLearningHighlightsQuery } from '@/modules/courses/application/query/get-home-learning-highlights.query';
 import { CatalogCourseDto } from '@/modules/courses/presentation/dto/catalog-course.dto';
 
 import { GetCourseBySlugQuery } from '@/modules/courses/application/query/get-course-by-slug.query';
@@ -38,6 +41,7 @@ import { UpdateCourseDto } from '@/modules/courses/presentation/dto/update-cours
 import { UpdateCourseCommand } from '@/modules/courses/application/command/update-course.command';
 import { DeleteCourseCommand } from '@/modules/courses/application/command/delete-course.command';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
+import { CourseOwnershipGuard, RequireCourseOwnership } from '@/common/guards/course-ownership.guard';
 import { RolesGuard } from '@/common/guards/roles.guard';
 import { Roles } from '@/common/decorators/roles.decorator';
 import { Role } from '@/common/enum/role.enum';
@@ -86,12 +90,14 @@ export class CoursesController {
   }
 
   @Get('admin')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.ADMIN)
   async findAdminCourses(
     @Query() query: GetCoursesDto,
   ): Promise<CourseResponseDto[]> {
     return this.queryBus.execute<GetAdminCoursesQuery, CourseResponseDto[]>(
       new GetAdminCoursesQuery({
+        includeContent: true,
         page: query.page ?? 1,
         limit: query.limit ?? 12,
         level: query.level,
@@ -149,6 +155,7 @@ export class CoursesController {
         query.maxPrice,
         query.minRating,
         query.sort,
+        query.skill,
       ),
     );
   }
@@ -162,6 +169,11 @@ export class CoursesController {
     return this.commandBus.execute(new CreatePreviewTokenCommand(user, id));
   }
 
+  @Get('home-highlights')
+  getHomeHighlights() {
+    return this.queryBus.execute(new GetHomeLearningHighlightsQuery());
+  }
+
   @Get('slug/:slug/related')
   async findRelated(
     @Param('slug') slug: string,
@@ -171,15 +183,21 @@ export class CoursesController {
   }
 
   @Get(':slug')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(JwtOptionalAuthGuard)
   async findBySlug(
     @Param('slug') slug: string,
+    @CurrentUser('id') userId?: number,
   ): Promise<CourseDetailResponseDto> {
     return this.queryBus.execute<GetCourseBySlugQuery, CourseDetailResponseDto>(
-      new GetCourseBySlugQuery(slug),
+      new GetCourseBySlugQuery(slug, userId),
     );
   }
 
   @Get('id/:id')
+  @UseGuards(JwtAuthGuard, RolesGuard, CourseOwnershipGuard)
+  @Roles(Role.INSTRUCTOR, Role.ADMIN)
+  @RequireCourseOwnership('course')
   async findById(@Param('id') id: string): Promise<CourseDetailResponseDto> {
     return this.queryBus.execute<GetCourseByIdQuery, CourseDetailResponseDto>(
       new GetCourseByIdQuery(id),
@@ -209,7 +227,8 @@ export class CoursesController {
   }
 
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, CourseOwnershipGuard)
+  @RequireCourseOwnership('course')
   @Roles(Role.INSTRUCTOR, Role.ADMIN)
   @UseInterceptors(FileInterceptor('thumbnail'))
   async update(
@@ -266,7 +285,8 @@ export class CoursesController {
   }
 
   @Post(':id/cancel-review')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, CourseOwnershipGuard)
+  @RequireCourseOwnership('course')
   @Roles(Role.INSTRUCTOR, Role.ADMIN)
   async cancelReview(@Param('id', ParseIntPipe) id: number): Promise<void> {
     return this.commandBus.execute(new CancelReviewCourseCommand(id));
@@ -296,7 +316,8 @@ export class CoursesController {
   }
 
   @Delete(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, CourseOwnershipGuard)
+  @RequireCourseOwnership('course')
   @Roles(Role.INSTRUCTOR, Role.ADMIN)
   async remove(@Param('id', ParseIntPipe) id: number): Promise<void> {
     return this.commandBus.execute<DeleteCourseCommand, void>(

@@ -512,8 +512,8 @@ const FORMATS: FormatDef[] = [
 
 const DEMO_STUDENT = {
   name: 'Demo Student',
-  email: 'student@demo.com',
-  password: 'Demo@123456',
+  email: process.env.SEED_DEMO_STUDENT_EMAIL,
+  password: process.env.SEED_DEMO_STUDENT_PASSWORD,
 };
 
 /* ------------------------------------------------------------------ */
@@ -915,18 +915,20 @@ async function main() {
       }
     }
 
-    // 6) Demo student account (role STUDENT = 3, ACTIVE = 1).
-    const userExists = await client.query(
-      'SELECT id FROM users WHERE email = $1',
-      [DEMO_STUDENT.email],
-    );
-    if (!userExists.rows.length) {
-      const hash = bcrypt.hashSync(DEMO_STUDENT.password, 10);
-      await client.query(
-        `INSERT INTO users (name, email, password, status, role) VALUES ($1, $2, $3, 1, 3)`,
-        [DEMO_STUDENT.name, DEMO_STUDENT.email, hash],
+    // Only create an explicitly configured demo account outside production.
+    if (process.env.NODE_ENV !== 'production' && DEMO_STUDENT.email && DEMO_STUDENT.password) {
+      const userExists = await client.query(
+        'SELECT id FROM users WHERE email = $1',
+        [DEMO_STUDENT.email],
       );
-      created.students++;
+      if (!userExists.rows.length) {
+        const hash = bcrypt.hashSync(DEMO_STUDENT.password, 10);
+        await client.query(
+          `INSERT INTO users (name, email, password, status, role) VALUES ($1, $2, $3, 1, 3)`,
+          [DEMO_STUDENT.name, DEMO_STUDENT.email, hash],
+        );
+        created.students++;
+      }
     }
 
     // 7) Summary + live row counts read back from PostgreSQL.
@@ -970,9 +972,6 @@ async function main() {
     console.log(`attempts        (DB)     : ${live.attempts}`);
     console.log(
       `trắc nghiệm chấm tự động : ${created.gradable}/${created.questions}`,
-    );
-    console.log(
-      `demo credentials         : ${DEMO_STUDENT.email} / ${DEMO_STUDENT.password}`,
     );
     console.log('==================================');
   } finally {

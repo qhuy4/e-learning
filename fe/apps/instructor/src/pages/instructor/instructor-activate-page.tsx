@@ -164,7 +164,7 @@ export default function InstructorActivatePage() {
             Kích hoạt tài khoản Giảng viên
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Hoàn tất thông tin đăng nhập để bắt đầu giảng dạy cùng EduPro.
+            Hoàn tất thông tin đăng nhập để bắt đầu giảng dạy cùng PiEMind.
           </p>
         </div>
       </div>

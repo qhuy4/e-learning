@@ -5,6 +5,7 @@ import { Repository } from 'typeorm';
 import { GetCourseProgressQuery } from '../query/get-course-progress.query';
 import { ILessonProgressRepository, LESSON_PROGRESS_REPOSITORY } from '../../domain/repository/lesson-progress.repository';
 import { LessonOrmEntity } from '@/modules/lessons/infrastructure/entity/lesson.orm-entity';
+import { calculateCourseProgress } from '../../domain/course-progress';
 
 @QueryHandler(GetCourseProgressQuery)
 export class GetCourseProgressHandler implements IQueryHandler<GetCourseProgressQuery> {
@@ -22,26 +23,21 @@ export class GetCourseProgressHandler implements IQueryHandler<GetCourseProgress
         .createQueryBuilder('lesson')
         .innerJoin('lesson.section', 'section')
         .where('section.courseId = :courseId', { courseId: query.courseId.toString() })
+        .andWhere('section.deletedAt IS NULL')
+        .andWhere('section.isActive = true')
         .select('lesson.id', 'id')
         .addSelect('lesson.duration', 'duration')
-        .getRawMany<{ id: number; duration: number | null }>(),
+        .getRawMany<{ id: string; duration: number | null }>(),
     ]);
 
-    const completedLessons = progresses.filter((p) => p.isCompleted).length;
-
-    const totalCourseSeconds = allLessons.reduce((sum, l) => sum + (l.duration || 0), 0);
-    const totalWatchedSeconds = progresses.reduce((sum, p) => sum + p.watchSeconds, 0);
-
-    const totalProgress = totalCourseSeconds > 0
-      ? Math.min(Math.round((totalWatchedSeconds / totalCourseSeconds) * 100), 100)
-      : 0;
+    const { progress, completedLessons, totalLessons, lessons } = calculateCourseProgress(progresses, allLessons);
 
     return {
       courseId: query.courseId,
-      totalProgress,
+      totalProgress: progress,
       completedLessons,
-      totalLessons: allLessons.length,
-      lessons: progresses,
+      totalLessons,
+      lessons,
     };
   }
 }

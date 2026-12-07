@@ -19,6 +19,7 @@ export interface Section {
 }
 
 export interface Course {
+  suspensionReason?: string | null;
   id?: string;
   title: string;
   description?: string;
@@ -29,6 +30,10 @@ export interface Course {
   cefrLevelEnd?: string | null;
   skillCodes?: string[];
   status?: number;
+  rejectReason?: string | null;
+  createdAt?: string | null;
+  createdAtEstimated?: boolean;
+  updatedAt?: string | null;
   parentId?: number;
   benefits?: string[];
   sections?: Section[];
@@ -50,6 +55,7 @@ export const CourseStatus = {
   REJECTED: 4,
   PUBLISHED: 5,
   ARCHIVED: 6,
+    SUSPENDED: 7,
 } as const;
 
 export type CourseStatus = (typeof CourseStatus)[keyof typeof CourseStatus];

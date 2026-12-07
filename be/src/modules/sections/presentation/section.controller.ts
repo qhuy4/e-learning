@@ -11,6 +11,7 @@ import {
 
 import { CommandBus } from '@nestjs/cqrs';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
+import { CourseOwnershipGuard, RequireCourseOwnership } from '@/common/guards/course-ownership.guard';
 
 import { CreateSectionDto } from '@/modules/sections/presentation/dto/create-section.dto';
 import { UpdateSectionDto } from '@/modules/sections/presentation/dto/update-section.dto';
@@ -19,7 +20,8 @@ import { CreateSectionCommand } from '@/modules/sections/application/command/cre
 import { UpdateSectionCommand } from '@/modules/sections/application/command/update-section.command';
 import { DeleteSectionCommand } from '@/modules/sections/application/command/delete-section.command';
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, CourseOwnershipGuard)
+@RequireCourseOwnership('course')
 @Controller('courses/:courseId/sections')
 export class SectionController {
   constructor(private readonly commandBus: CommandBus) {}
@@ -41,11 +43,13 @@ export class SectionController {
   }
 
   @Patch(':id')
+  @RequireCourseOwnership('section')
   update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateSectionDto) {
     return this.commandBus.execute(new UpdateSectionCommand(id, dto));
   }
 
   @Delete(':id')
+  @RequireCourseOwnership('section')
   delete(@Param('id', ParseIntPipe) id: number) {
     return this.commandBus.execute(new DeleteSectionCommand(id));
   }

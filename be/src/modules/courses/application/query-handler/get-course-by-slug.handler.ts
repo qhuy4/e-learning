@@ -26,7 +26,7 @@ export class GetCourseBySlugHandler implements IQueryHandler<GetCourseBySlugQuer
   ) {}
 
   async execute(query: GetCourseBySlugQuery) {
-    const courseEntity = await this.courseRepository.getCourseDetail(query.slug);
+    const courseEntity = await this.courseRepository.getCourseDetail(query.slug, query.userId);
     if (!courseEntity) {
       throw new AppException(ErrorCode.COURSE_NOT_FOUND, HttpStatus.NOT_FOUND);
     }

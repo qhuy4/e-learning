@@ -17,11 +17,11 @@ import {
   Timer,
 } from 'lucide-react';
 import { Button } from '@fe/components/ui/button';
+import { AlertDialog, AlertDialogPopup, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter } from '@fe/components/ui/alert-dialog';
 import { cn } from '@fe/lib/utils';
 import { useAuth } from '@/features/auth/hooks/use-auth';
-import { useUpdateLessonProgress } from '@/features/learning/hooks/use-learning';
 import { useLessonQuizzes, useQuizAttemptHistory, useQuizAttemptReview, useStartQuiz, useSubmitQuiz } from '../hooks/use-quiz';
-import { getErrorMessage, getErrorStatus } from '../services/quiz.service';
+import { quizService, getErrorMessage, getErrorStatus } from '../services/quiz.service';
 import type { LessonQuiz, QuizAttemptResult, QuizQuestion } from '../types/quiz.type';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -85,13 +85,34 @@ export const QuizLesson = ({ lessonId, initialQuizId, courseId, onNextLesson, cl
   const [txt, setTxt] = useState<Record<string, string>>({});
   const [current, setCurrent] = useState(0);
   const [remaining, setRemaining] = useState<number | null>(null);
+  const deadlineRef = useRef<number | null>(null);
+  const draftQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [result, setResult] = useState<QuizAttemptResult | null>(null);
   const [timedOut, setTimedOut] = useState(false);
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const [noticeNow, setNoticeNow] = useState(() => Date.now());
+  const noticeReceivedAt = useMemo(() => Date.now(), [quizzes]);
+
+  useEffect(() => {
+    if (!quizzes?.some((quiz) => quiz.inProgress?.expiresAt)) return;
+    setNoticeNow(Date.now());
+    const timer = window.setInterval(() => setNoticeNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [quizzes]);
+
+  const remainingFor = (quiz: LessonQuiz): number | null => {
+    const activity = quiz.inProgress;
+    if (!activity?.expiresAt) return null;
+    const deadline = Date.parse(activity.expiresAt);
+    const serverNow = Date.parse(activity.serverNow);
+    if (!Number.isFinite(deadline) || !Number.isFinite(serverNow)) return null;
+    return Math.max(0, Math.ceil((deadline - serverNow - (noticeNow - noticeReceivedAt)) / 1000));
+  };
 
   const startMutation = useStartQuiz();
   const submitMutation = useSubmitQuiz();
-  const updateProgress = useUpdateLessonProgress();
   const [reviewAttemptId, setReviewAttemptId] = useState<string | number | undefined>();
   const historyQuizId = selectedQuizId ?? (quizzes?.length === 1 ? quizzes[0].id : undefined);
   const { data: attemptHistory = [] } = useQuizAttemptHistory(historyQuizId, isAuthenticated);
@@ -140,7 +161,9 @@ export const QuizLesson = ({ lessonId, initialQuizId, courseId, onNextLesson, cl
     if (startMutation.isPending) return;
     setFormError(null);
     try {
+      const requestedAt = Date.now();
       const attempt = await startMutation.mutateAsync(quiz.id);
+      void queryClient.invalidateQueries({ queryKey: ['lesson-quizzes', lessonId] });
       const displayQuestions = (
         quiz.shuffleQuestions ? shuffle(quiz.questions) : [...quiz.questions]
       ).map((q) =>
@@ -149,10 +172,23 @@ export const QuizLesson = ({ lessonId, initialQuizId, courseId, onNextLesson, cl
       setActiveQuiz(quiz);
       setQuestions(displayQuestions);
       setAttemptId(String(attempt.id));
-      setSel({});
-      setTxt({});
+      const savedSelections: Record<string, string> = {};
+      const savedText: Record<string, string> = {};
+      for (const answer of attempt.draftAnswers ?? []) {
+        if (answer.selectedOptionId) savedSelections[answer.questionId] = answer.selectedOptionId;
+        if (answer.answerText) savedText[answer.questionId] = answer.answerText;
+      }
+      setSel(savedSelections);
+      setTxt(savedText);
       setCurrent(0);
-      setRemaining(quiz.timeLimit ? quiz.timeLimit * 60 : null);
+      const expiresAt = attempt.expiresAt ? Date.parse(attempt.expiresAt) : NaN;
+      const serverNow = attempt.serverNow ? Date.parse(attempt.serverNow) : NaN;
+      deadlineRef.current = Number.isFinite(expiresAt) && Number.isFinite(serverNow)
+        ? requestedAt + Math.max(0, expiresAt - serverNow)
+        : null;
+      setRemaining(deadlineRef.current === null
+        ? null
+        : Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000)));
       setResult(null);
       setTimedOut(false);
       setView('taking');
@@ -176,17 +212,28 @@ export const QuizLesson = ({ lessonId, initialQuizId, courseId, onNextLesson, cl
         : { questionId: String(q.id) };
     });
 
+  // Serialize draft writes so an older response cannot overwrite a newer answer.
+  useEffect(() => {
+    if (view !== 'taking' || !attemptId) return;
+    const snapshot = buildAnswers();
+    const save = () => {
+      draftQueueRef.current = draftQueueRef.current
+        .catch(() => undefined)
+        .then(() => quizService.saveDraft(attemptId, snapshot))
+        .then(() => setDraftError(null))
+        .catch(() => setDraftError('Chưa lưu được câu trả lời. Hệ thống sẽ thử lại khi có mạng.'));
+    };
+    const timer = window.setTimeout(save, 500);
+    window.addEventListener('online', save);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('online', save);
+    };
+  }, [view, attemptId, questions, sel, txt]);
+
   const doSubmit = (auto = false) => {
     if (!attemptId || submitMutation.isPending) return;
-    if (!auto) {
-      const unanswered = questions.filter((q) => !isAnsweredQuestion(q, sel, txt)).length;
-      if (
-        unanswered > 0 &&
-        !window.confirm(`Còn ${unanswered} câu chưa trả lời. Bạn chắc chắn muốn nộp bài?`)
-      ) {
-        return;
-      }
-    }
+    setConfirmSubmit(false);
     setFormError(null);
     setTimedOut(auto);
     submitMutation.mutate(
@@ -197,16 +244,7 @@ export const QuizLesson = ({ lessonId, initialQuizId, courseId, onNextLesson, cl
           setView('result');
           queryClient.invalidateQueries({ queryKey: ['lesson-quizzes', lessonId] });
           queryClient.invalidateQueries({ queryKey: ['quiz-attempt-history'] });
-          // Đạt điểm đạt → đánh dấu bài học hoàn thành (API progress có sẵn).
-          const passed = Number(attempt.score ?? 0) >= (activeQuiz?.passingScore ?? 0);
-          if (passed && courseId) {
-            updateProgress.mutate({
-              courseId,
-              lessonId,
-              watchSeconds: 0,
-              progressPercent: 100,
-            });
-          }
+          if (courseId) queryClient.invalidateQueries({ queryKey: ['course-progress', courseId] });
         },
         onError: (e) => {
           setTimedOut(false);
@@ -224,17 +262,21 @@ export const QuizLesson = ({ lessonId, initialQuizId, courseId, onNextLesson, cl
 
   // ── Bộ đếm giờ ─────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (view !== 'taking' || remaining === null) return;
-    if (remaining <= 0) {
-      doSubmitRef.current(true);
-      return;
-    }
-    const timer = window.setTimeout(
-      () => setRemaining((r) => (r === null ? r : Math.max(0, r - 1))),
-      1000,
-    );
-    return () => window.clearTimeout(timer);
-  }, [view, remaining]);
+    if (view !== 'taking' || deadlineRef.current === null) return;
+    const tick = () => {
+      if (deadlineRef.current === null) return;
+      const seconds = Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000));
+      setRemaining(seconds);
+      // Leave a small window for the request to reach the server.
+      if (seconds <= 2) {
+        window.clearInterval(timer);
+        doSubmitRef.current(true);
+      }
+    };
+    const timer = window.setInterval(tick, 250);
+    tick();
+    return () => window.clearInterval(timer);
+  }, [view, attemptId]);
 
   const shell = cn('px-4 py-4 md:px-6 md:py-6', className);
 
@@ -332,7 +374,7 @@ export const QuizLesson = ({ lessonId, initialQuizId, courseId, onNextLesson, cl
       freshQuiz.attemptsUsed,
       (activeQuiz?.attemptsUsed ?? 0) + 1,
     );
-    const attemptsLeft = true;
+    const attemptsLeft = freshQuiz.maxAttempts == null || attemptsUsedNow < freshQuiz.maxAttempts;
 
     return (
       <div className={shell}>
@@ -408,11 +450,6 @@ export const QuizLesson = ({ lessonId, initialQuizId, courseId, onNextLesson, cl
               <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-600">
                 Lần làm bài {attemptsUsedNow}
               </span>
-              {updateProgress.isSuccess && passed && (
-                <span className="rounded-full border border-piemind-mint/40 bg-piemind-mint/10 px-3 py-1 text-xs font-bold text-emerald-600">
-                  Đã hoàn thành bài học
-                </span>
-              )}
             </div>
 
             {freshQuiz.showAnswerAfterSubmit && (
@@ -496,6 +533,20 @@ export const QuizLesson = ({ lessonId, initialQuizId, courseId, onNextLesson, cl
     const question = questions[current];
     return (
       <div className={shell}>
+        <AlertDialog open={confirmSubmit} onOpenChange={setConfirmSubmit}>
+          <AlertDialogPopup>
+            <AlertDialogTitle>Xác nhận nộp bài</AlertDialogTitle>
+            <AlertDialogDescription>
+              {questions.length - answeredCount > 0
+                ? `Bạn còn ${questions.length - answeredCount} câu chưa trả lời. Bạn có muốn nộp bài không?`
+                : 'Bạn đã trả lời tất cả câu hỏi. Bạn có muốn nộp bài không?'}
+            </AlertDialogDescription>
+            <AlertDialogFooter>
+              <Button variant="outline" onClick={() => setConfirmSubmit(false)}>Tiếp tục làm bài</Button>
+              <Button onClick={() => doSubmit()} disabled={submitMutation.isPending}>Nộp bài</Button>
+            </AlertDialogFooter>
+          </AlertDialogPopup>
+        </AlertDialog>
         <div className={cn('overflow-hidden rounded-2xl border border-slate-200 bg-white', CARD_SHADOW)}>
           {/* Header */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/70 px-4 py-3.5 md:px-6">
@@ -527,7 +578,7 @@ export const QuizLesson = ({ lessonId, initialQuizId, courseId, onNextLesson, cl
               <Button
                 className="h-9 rounded-xl px-4 text-sm font-bold"
                 disabled={submitMutation.isPending}
-                onClick={() => doSubmit()}
+                onClick={() => setConfirmSubmit(true)}
               >
                 {submitMutation.isPending ? (
                   <Loader2 className="animate-spin" />
@@ -541,10 +592,10 @@ export const QuizLesson = ({ lessonId, initialQuizId, courseId, onNextLesson, cl
 
           {/* Body */}
           <div className="px-4 py-6 md:px-6">
-            {formError && (
+            {(formError || draftError) && (
               <div className="mb-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-600">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                {formError}
+                {formError || draftError}
               </div>
             )}
 
@@ -711,9 +762,9 @@ export const QuizLesson = ({ lessonId, initialQuizId, courseId, onNextLesson, cl
 
           <div className="divide-y divide-slate-100">
             {quizzes.map((quiz, index) => {
-              const exhausted = false;
+              const exhausted = !quiz.inProgress && quiz.maxAttempts != null && quiz.attemptsUsed >= quiz.maxAttempts;
               const noQuestions = quiz.questions.length === 0;
-              const disabled = exhausted || noQuestions;
+              const disabled = noQuestions;
 
               return (
                 <button
@@ -739,6 +790,11 @@ export const QuizLesson = ({ lessonId, initialQuizId, courseId, onNextLesson, cl
                       <span className="truncate text-sm font-bold text-slate-900 md:text-base">
                         {quiz.title}
                       </span>
+                      {quiz.inProgress && (
+                        <span className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                          Đang làm dở
+                        </span>
+                      )}
                       {exhausted && (
                         <span className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-600">
                           Hết lượt
@@ -772,7 +828,7 @@ export const QuizLesson = ({ lessonId, initialQuizId, courseId, onNextLesson, cl
 
                   {!disabled && (
                     <span className="shrink-0 rounded-xl border-2 border-slate-200 px-3.5 py-2 text-xs font-bold text-slate-600 transition-colors group-hover:border-piemind-pink group-hover:bg-piemind-pink group-hover:text-white md:text-sm">
-                      {quiz.attemptsUsed > 0 ? 'Làm lại' : 'Bắt đầu'}
+                      {quiz.inProgress ? 'Tiếp tục' : quiz.attemptsUsed > 0 ? 'Làm lại' : 'Bắt đầu'}
                     </span>
                   )}
                 </button>
@@ -820,8 +876,9 @@ export const QuizLesson = ({ lessonId, initialQuizId, courseId, onNextLesson, cl
   }
 
   {
-    // Học viên có thể làm lại để luyện tập; lịch sử lưu riêng từng lần nộp.
-    const exhausted = false;
+    const inProgressRemaining = remainingFor(quiz);
+    const inProgressExpired = !!quiz.inProgress?.expiresAt && inProgressRemaining === 0;
+    const exhausted = !quiz.inProgress && quiz.maxAttempts != null && quiz.attemptsUsed >= quiz.maxAttempts;
     const noQuestions = quiz.questions.length === 0;
     const totalPoints = quiz.questions.reduce((sum, q) => sum + q.points, 0);
     const stats = [
@@ -835,7 +892,7 @@ export const QuizLesson = ({ lessonId, initialQuizId, courseId, onNextLesson, cl
       {
         icon: Award,
         label: 'Lượt làm bài',
-        value: `${quiz.attemptsUsed} lần`,
+        value: quiz.maxAttempts == null ? `${quiz.attemptsUsed} lần · Không giới hạn` : `${quiz.attemptsUsed}/${quiz.maxAttempts} lần`,
       },
     ];
 
@@ -904,10 +961,20 @@ export const QuizLesson = ({ lessonId, initialQuizId, courseId, onNextLesson, cl
                   )}
                 </div>
 
+                {quiz.inProgress && (
+                  <div role="status" className="mt-5 w-full max-w-lg rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-900">
+                    <p className="font-bold">{inProgressExpired ? 'Bài làm đã hết giờ' : 'Bạn có bài kiểm tra đang làm dở'}</p>
+                    <p className="mt-1 leading-relaxed">
+                      {inProgressExpired
+                        ? 'Hệ thống đang xử lý kết quả từ câu trả lời đã lưu. Vui lòng tải lại sau ít giây.'
+                        : `Đã trả lời ${quiz.inProgress.answeredCount}/${quiz.questions.length} câu.${inProgressRemaining !== null ? ` Còn ${formatClock(inProgressRemaining)}.` : ''} Câu trả lời đã lưu sẽ được khôi phục khi bạn tiếp tục.`}
+                    </p>
+                  </div>
+                )}
                 <div className="mt-6 w-full max-w-xs">
                   <Button
                     className="h-12 w-full rounded-xl text-base font-bold shadow-[0_4px_16px_rgba(243,129,129,0.3)]"
-                    disabled={startMutation.isPending || exhausted || noQuestions}
+                    disabled={startMutation.isPending || exhausted || noQuestions || inProgressExpired}
                     onClick={() => handleStart(quiz)}
                   >
                     {startMutation.isPending ? (
@@ -915,7 +982,7 @@ export const QuizLesson = ({ lessonId, initialQuizId, courseId, onNextLesson, cl
                     ) : (
                       <PencilLine />
                     )}
-                    {quiz.attemptsUsed > 0 ? 'Làm lại' : 'Bắt đầu làm bài'}
+                    {inProgressExpired ? 'Đang xử lý kết quả' : quiz.inProgress ? 'Tiếp tục làm bài' : exhausted ? 'Đã hết lượt làm bài' : quiz.attemptsUsed > 0 ? 'Làm lại' : 'Bắt đầu làm bài'}
                   </Button>
                 </div>
 

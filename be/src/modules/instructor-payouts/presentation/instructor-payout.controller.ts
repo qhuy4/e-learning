@@ -14,6 +14,8 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { Inject } from '@nestjs/common';
+import { CommandBus } from '@nestjs/cqrs';
+import { CreatePayoutCommand } from '@/modules/instructor-payouts/application/command/create-payout.command';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AppException } from '@/common/exception/app.exception';
@@ -36,8 +38,6 @@ import {
 } from '@/modules/instructor-payouts/domain/repository/revenue-split.repository';
 import { CreateInstructorPayoutAccountDto } from '@/modules/instructor-payouts/presentation/dto/create-instructor-payout-account.dto';
 import { UpdatePayoutAccountDto } from '@/modules/instructor-payouts/presentation/dto/update-payout-account.dto';
-import { PayoutStatus } from '@/modules/instructor-payouts/domain/enum/payout-status.enum';
-import { PaymentMethod } from '@/modules/instructor-payouts/domain/enum/payment-method.enum';
 import { CasService } from '@/modules/instructor-payouts/infrastructure/cas/cas.service';
 import { CasConfig } from '@/modules/instructor-payouts/infrastructure/cas/cas.config';
 import { namesMatch } from '@/modules/instructor-payouts/infrastructure/cas/utils/name.util';
@@ -54,6 +54,7 @@ export class InstructorPayoutController {
     private readonly payoutRepo: IInstructorPayoutRepository,
     @Inject(REVENUE_SPLIT_REPOSITORY)
     private readonly revenueSplitRepo: IRevenueSplitRepository,
+    private readonly commandBus: CommandBus,
     private readonly casService: CasService,
     private readonly casConfig: CasConfig,
   ) {}
@@ -297,30 +298,15 @@ export class InstructorPayoutController {
       throw new AppException(ErrorCode.PAYOUT_NOT_FOUND, HttpStatus.NOT_FOUND);
     }
 
-    const totalGross = periodSplits.reduce(
-      (sum, s) => sum + Number(s.grossAmount),
-      0,
+    // Đi qua CreatePayoutCommand để phát PayoutCreatedEvent
+    // -> admin nhận thông báo "Yêu cầu rút tiền mới".
+    return this.commandBus.execute(
+      new CreatePayoutCommand({
+        instructorId: instructorProfileId,
+        payoutAccountId: body.payoutAccountId,
+        periodStart,
+        periodEnd,
+      }),
     );
-    const totalPlatformFee = periodSplits.reduce(
-      (sum, s) => sum + Number(s.platformFeeAmount),
-      0,
-    );
-    const totalInstructorAmount = periodSplits.reduce(
-      (sum, s) => sum + Number(s.instructorAmount),
-      0,
-    );
-
-    return this.payoutRepo.create({
-      instructorId: instructorProfileId,
-      payoutAccountId: body.payoutAccountId,
-      periodStart,
-      periodEnd,
-      totalGross,
-      totalPlatformFee,
-      totalInstructorAmount,
-      currency: 'VND',
-      status: PayoutStatus.PENDING,
-      paymentMethod: PaymentMethod.BANK_TRANSFER,
-    });
   }
 }

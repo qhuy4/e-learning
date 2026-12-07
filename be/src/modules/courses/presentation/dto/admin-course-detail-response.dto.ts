@@ -11,15 +11,18 @@ export class AdminCourseDetailResponseDto {
   cefrLevelStart: string | null;
   cefrLevelEnd: string | null;
   skillCodes: string[];
+  benefits: string[];
   price: number;
   status: CourseStatus;
   rejectReason: string | null;
   reviewedBy: string | null;
   reviewedAt: Date | null;
+  submittedAt: Date | null;
   publishedAt: Date | null;
   version: number;
   parentId: string | null;
   createdAt: Date | null;
+  createdAtEstimated: boolean;
   updatedAt: Date | null;
   deletedAt: Date | null;
 

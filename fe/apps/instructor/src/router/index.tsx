@@ -21,6 +21,7 @@ import CertificatesPage from "@/pages/certificates/certificates-page"
 import CertificateDetailPage from "@/pages/certificates/certificate-detail-page"
 import CertificateCreatePage from "@/pages/certificates/certificate-create-page"
 import AchievementsPage from "@/pages/achievements/achievements-page"
+import { NotificationsPage } from "@/pages/notifications/notifications-page"
 import CourseAnalyticsPage from "@/pages/analytics/course-analytics-page"
 import CourseRevenuePage from "@/pages/analytics/course-revenue-page"
 import CourseReviewsPage from "@/pages/analytics/course-reviews-page"
@@ -40,7 +41,6 @@ import EvidencePage from "@/pages/evidence/evidence-page"
 import RecommendationsPage from "@/pages/recommendations/recommendations-page"
 import {CreateLessonPage} from "@/features/lessons/pages/create-lesson-page"
 import CreateQuizPage from "@/features/quizzes/pages/create-quiz-page"
-import CreateDictationPage from "@/features/dictations/pages/create-dictation-page"
 import {MeetingRoom} from "@/pages/meeting-rooms/meeting.tsx";
 
 function MeetingRoomWrapper() {
@@ -59,6 +59,8 @@ export const router = createBrowserRouter([
                 element: <App />,
                 children: [
                     { index: true, element: <DashboardPage /> },
+                    { path: "blog", lazy: async () => ({ Component: (await import("@/pages/blog/blog-pages")).BlogInstructorPage }) },
+                    { path: "blog/:id", lazy: async () => ({ Component: (await import("@/pages/blog/blog-pages")).BlogInstructorEditorPage }) },
                     { path: "courses", element: <CoursesListPage /> },
                     { path: "courses/create", element: <CreateCoursePage /> },
                     { path: "courses/:courseId/edit", element: <CreateCoursePage /> },
@@ -92,6 +94,7 @@ export const router = createBrowserRouter([
                     { path: "lesson-comments", element: <LessonCommentsPage /> },
                     { path: "lesson-comments/:id", element: <LessonCommentDetailPage /> },
                     { path: "profile", element: <ProfilePage /> },
+                    { path: "notifications", element: <NotificationsPage /> },
                     { path: "teaching-profile", element: <TeachingProfilePage /> },
                     { path: "session-pricing", element: <SessionPricingPage /> },
                     { path: "skill-profile", element: <SkillProfilePage /> },
@@ -101,7 +104,6 @@ export const router = createBrowserRouter([
                     { path: "lessons/:id/edit", element: <CreateLessonPage /> },
                     { path: "quizzes/create", element: <CreateQuizPage /> },
                     { path: "quizzes/:id/edit", element: <CreateQuizPage /> },
-                    { path: "dictations/create", element: <CreateDictationPage /> },
                 ],
             },
             {

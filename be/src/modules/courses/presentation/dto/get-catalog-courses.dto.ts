@@ -1,5 +1,6 @@
 import { IsOptional, IsString, IsInt, IsIn, Min, Max } from 'class-validator';
 import { Type } from 'class-transformer';
+import { CATALOG_SKILLS, type CatalogSkill } from '../../domain/catalog-skill';
 
 export class GetCatalogCoursesDto {
   @IsOptional()
@@ -18,6 +19,10 @@ export class GetCatalogCoursesDto {
   @IsOptional()
   @IsString()
   keyword?: string;
+
+  @IsOptional()
+  @IsIn(CATALOG_SKILLS)
+  skill?: CatalogSkill;
 
   @IsOptional()
   @IsString()

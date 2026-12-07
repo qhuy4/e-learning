@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { ArrowLeft, CheckCircle2, Clock3, Eye, Flame, Pencil, Star, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Clock3, ExternalLink, Eye, Flame, Star, X } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@fe/components/ui/avatar';
 import { useNavigate } from 'react-router';
 import { ReviewFormModal, useReviewEligibility } from '../../../reviews';
 import { useAuth } from '@/features/auth/hooks/use-auth';
+import { NotificationsBell } from '@/features/notifications/components/NotificationsBell';
 import { cn } from '@fe/lib/utils';
 
 interface LearningHeaderProps {
@@ -22,7 +23,7 @@ interface LearningHeaderProps {
   /** Chỉ học viên đã ghi danh mới được đánh giá khóa học. */
   isEnrolled?: boolean;
   previewToken?: string;
-  editUrl?: string;
+  previewReturnLink?: { href: string; label: string };
 }
 
 export const LearningHeader = ({
@@ -37,7 +38,7 @@ export const LearningHeader = ({
   previewMode,
   isEnrolled = false,
   previewToken,
-  editUrl,
+  previewReturnLink,
 }: LearningHeaderProps) => {
   const navigate = useNavigate();
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
@@ -161,13 +162,13 @@ export const LearningHeader = ({
               <Eye className="w-3.5 h-3.5" />
               Xem trước
             </span>
-            {editUrl && (
+            {previewReturnLink && (
               <a
-                href={editUrl}
+                href={previewReturnLink.href}
                 className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-full border border-amber-200 bg-white px-3 text-xs font-bold text-amber-700 transition-colors hover:bg-amber-50"
               >
-                <Pencil className="w-3.5 h-3.5" />
-                Quay lại chỉnh sửa
+                <ExternalLink className="w-3.5 h-3.5" />
+                {previewReturnLink.label}
               </a>
             )}
           </>
@@ -182,6 +183,8 @@ export const LearningHeader = ({
                 Đánh giá
               </button>
             )}
+
+            <NotificationsBell />
 
             <Avatar className="hidden sm:flex h-9 w-9 ring-2 ring-white">
               <AvatarImage src={user?.avatar ?? undefined} alt={user?.name || 'Người dùng'} />

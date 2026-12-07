@@ -86,7 +86,7 @@ export function NavUser() {
                 />
                 Thanh toán
               </DropdownMenuItem>
-              <DropdownMenuItem>
+              <DropdownMenuItem onClick={() => navigate("/notifications")}>
                 <BellIcon
                 />
                 Thông báo

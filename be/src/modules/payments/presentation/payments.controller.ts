@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   ParseIntPipe,
   Patch,
@@ -11,6 +12,10 @@ import {
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
+import { RolesGuard } from '@/common/guards/roles.guard';
+import { Roles } from '@/common/decorators/roles.decorator';
+import { Role } from '@/common/enum/role.enum';
+import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { PaginationDto } from '@/common/pagination/pagination.dto';
 
 import { ProcessPaymentCommand } from '@/modules/payments/application/command/process-payment.command';
@@ -34,19 +39,21 @@ export class PaymentsController {
   ) {}
 
   @Post()
-  processPayment(@Body() dto: CreatePaymentDto) {
+  processPayment(@CurrentUser('id') userId: number, @Body() dto: CreatePaymentDto, @Headers('idempotency-key') key?: string) {
     return this.commandBus.execute(
       new ProcessPaymentCommand({
         orderId: dto.orderId,
+        userId,
+        idempotencyKey: key,
         gateway: dto.gateway,
-        amount: dto.amount,
-        currency: dto.currency,
         description: dto.description,
       }),
     );
   }
 
   @Get()
+  @UseGuards(RolesGuard)
+  @Roles(Role.ADMIN)
   findAll(
     @Query() query: PaginationDto,
     @Query('orderId') orderId?: number,
@@ -65,21 +72,29 @@ export class PaymentsController {
   }
 
   @Get(':id')
+  @UseGuards(RolesGuard)
+  @Roles(Role.ADMIN)
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.queryBus.execute(new GetPaymentByIdQuery(id));
   }
 
   @Get('order/:orderId')
+  @UseGuards(RolesGuard)
+  @Roles(Role.ADMIN)
   findByOrderId(@Param('orderId', ParseIntPipe) orderId: number) {
     return this.queryBus.execute(new GetPaymentByOrderIdQuery(orderId));
   }
 
   @Patch(':id/cancel')
+  @UseGuards(RolesGuard)
+  @Roles(Role.ADMIN)
   cancel(@Param('id', ParseIntPipe) id: number) {
     return this.commandBus.execute(new CancelPaymentCommand(id));
   }
 
   @Post(':id/refund')
+  @UseGuards(RolesGuard)
+  @Roles(Role.ADMIN)
   refund(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: RefundPaymentDto,
@@ -90,6 +105,8 @@ export class PaymentsController {
   }
 
   @Post(':id/retry')
+  @UseGuards(RolesGuard)
+  @Roles(Role.ADMIN)
   retry(
     @Param('id', ParseIntPipe) id: number,
     @Body('gateway') gateway?: string,

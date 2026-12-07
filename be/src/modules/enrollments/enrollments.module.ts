@@ -4,6 +4,7 @@ import { CqrsModule } from '@nestjs/cqrs';
 import { StorageModule } from '@/common/storage/storage.module';
 
 import { EnrollmentOrmEntity } from '@/modules/enrollments/infrastructure/entity/enrollment.orm-entity';
+import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
 import { EnrollmentRepository } from '@/modules/enrollments/infrastructure/repository/enrollment.repository';
 import { ENROLLMENT_REPOSITORY } from '@/modules/enrollments/domain/repository/enrollment.repository';
 
@@ -29,7 +30,7 @@ const Handlers = [
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([EnrollmentOrmEntity]),
+    TypeOrmModule.forFeature([EnrollmentOrmEntity, CourseOrmEntity]),
     CqrsModule,
     StorageModule,
   ],

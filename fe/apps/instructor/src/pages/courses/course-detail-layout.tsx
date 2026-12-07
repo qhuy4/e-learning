@@ -1,13 +1,17 @@
+import { courseService } from "@/features/courses/services/course.service";
 import { NavLink, Outlet, useParams, useNavigate } from "react-router";
-import { ChevronLeft, Eye, Undo2 } from "lucide-react";
+import { ChevronLeft, CopyPlus, Eye, Mail, TriangleAlert, Undo2 } from "lucide-react";
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useGetCourseDetail, useCancelReview, useCreatePreviewToken, useUpdateCourse } from "@/features/courses/hook/use-courses";
 import { getErrorMessage } from "@/shared/utils/error";
-import { Button } from "@fe/components/ui/button";
+import { Button, buttonVariants } from "@fe/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { cn } from "@fe/lib/utils";
+import { CourseRejectionFeedback } from "@/features/courses/components/course-rejection-feedback";
+import { CourseStatus, type Course } from "@/features/courses/types/course.types";
+
+const suspensionActionClass = "h-10 w-full justify-center gap-2 px-3";
 
 const COURSE_TABS = [
   { label: "Tổng quan", to: "" },
@@ -22,9 +26,9 @@ const CLIENT_URL =
 export default function CourseDetailLayout() {
   const { courseId } = useParams<{ courseId: string }>();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const { data: courseResponse } = useGetCourseDetail(courseId);
-  const course = (courseResponse as any)?.data ?? (courseResponse as any)?.data?.data;
+  const { data: courseResponse, error, isError, refetch } = useGetCourseDetail(courseId);
+  const course: Course | undefined = courseResponse?.data;
+  const [cloning, setCloning] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const { mutateAsync: cancelReview, isPending: isCanceling } = useCancelReview();
@@ -32,8 +36,9 @@ export default function CourseDetailLayout() {
   const { mutate: createPreviewToken, isPending: isPreviewing } =
     useCreatePreviewToken();
 
-  const isPendingReview = course?.status === 2;
-  const canSubmitForReview = course?.status === 1 || course?.status === 4;
+  const isPendingReview = course?.status === CourseStatus.PENDING_REVIEW;
+  const isRejected = course?.status === CourseStatus.REJECTED;
+  const canSubmitForReview = course?.status === CourseStatus.DRAFT || isRejected;
 
   const handlePreview = () => {
     if (!courseId) return;
@@ -81,20 +86,11 @@ export default function CourseDetailLayout() {
   const handleSubmitForReview = async () => {
     if (!courseId) return;
 
-    let freshCourse: any;
-    try {
-      const freshData = await queryClient.fetchQuery({
-        queryKey: ["course", courseId],
-        staleTime: 0,
-      });
-      freshCourse = (freshData as any)?.data ?? (freshData as any)?.data?.data ?? course;
-    } catch {
-      freshCourse = course;
-    }
-
+    const { data: freshData } = await refetch();
+    const freshCourse: Course | undefined = freshData?.data ?? course;
     const sections = freshCourse?.sections ?? [];
     const hasSections = sections.length > 0;
-    const allSectionsHaveLessons = sections.length > 0 && sections.every((s: any) => (s.lessons ?? []).length > 0);
+    const allSectionsHaveLessons = sections.every((section) => (section.lessons?.length ?? 0) > 0);
 
     if (!hasSections) {
       toast.error("Khóa học phải có ít nhất một chương trước khi gửi duyệt.");
@@ -117,6 +113,18 @@ export default function CourseDetailLayout() {
       setConfirmSubmit(false);
     }
   };
+
+  if (isError) {
+    return (
+      <section className="m-4 space-y-3 rounded-xl border bg-card p-5 sm:m-6">
+        <h2 className="text-lg font-semibold">Không mở được khóa học</h2>
+        <p className="text-sm text-muted-foreground">{getErrorMessage(error)}</p>
+        <Button variant="outline" onClick={() => navigate("/courses")}>
+          Về danh sách khóa học
+        </Button>
+      </section>
+    );
+  }
 
   return (
     <div className="px-6 py-4 space-y-4">
@@ -164,10 +172,66 @@ export default function CourseDetailLayout() {
                 onClick={() => setConfirmSubmit(true)}
                 disabled={isSubmitting}
             >
-              Gửi duyệt
+              {isRejected ? "Gửi duyệt lại" : "Gửi duyệt"}
             </Button>
         )}
         </div>
+      {isRejected && <CourseRejectionFeedback reason={course?.rejectReason} />}
+      {course?.status === CourseStatus.SUSPENDED && (
+        <section
+          aria-labelledby="course-suspension-title"
+          className="rounded-xl border border-amber-300/80 bg-amber-50/70 p-4 dark:border-amber-800/60 dark:bg-amber-950/25 sm:p-5"
+        >
+          <div className="flex items-start gap-3">
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-100 text-amber-800 dark:bg-amber-900/45 dark:text-amber-300">
+              <TriangleAlert className="size-4" aria-hidden />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <h2 id="course-suspension-title" className="font-semibold text-foreground">
+                Phiên bản này đã bị đình chỉ
+              </h2>
+              <p className="break-words whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
+                <span className="font-medium text-foreground">Lý do</span>
+                {" — "}
+                {course.suspensionReason?.trim() || "Chưa có lý do được ghi nhận."}
+              </p>
+            </div>
+          </div>
+          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+            Bạn có thể đề nghị quản trị viên xem xét gỡ đình chỉ hoặc sao chép phiên bản này để chỉnh sửa và gửi duyệt.
+          </p>
+          <div className="mt-4 grid w-full max-w-[28rem] grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <a
+              href={CLIENT_URL + "/contact"}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn(buttonVariants({ variant: "outline" }), suspensionActionClass)}
+            >
+              <Mail className="size-4" aria-hidden />
+              Liên hệ quản trị viên
+            </a>
+            <Button
+              type="button"
+              className={suspensionActionClass}
+              disabled={cloning}
+              onClick={async () => {
+                setCloning(true);
+                try {
+                  const result = await courseService.cloneCourse(String(course.id));
+                  navigate("/courses/" + result.data.id + "/edit");
+                } catch (error) {
+                  toast.error(getErrorMessage(error));
+                } finally {
+                  setCloning(false);
+                }
+              }}
+            >
+              <CopyPlus className="size-4" aria-hidden />
+              {cloning ? "Đang sao chép…" : "Sao chép thành bản nháp"}
+            </Button>
+          </div>
+        </section>
+      )}
       {/* Tabs */}
       <div className="border-b">
         <nav className="flex gap-0 -mb-px">

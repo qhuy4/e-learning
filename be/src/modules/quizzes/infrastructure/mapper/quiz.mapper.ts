@@ -9,7 +9,7 @@ export class QuizMapper {
       isPremium: entity.isPremium,
       timeLimit: entity.timeLimit,
       passingScore: entity.passingScore,
-      maxAttempts: entity.maxAttempts,
+      maxAttempts: entity.attemptLimitEnabled ? entity.maxAttempts : null,
       shuffleQuestions: entity.shuffleQuestions,
       shuffleOptions: entity.shuffleOptions,
       showAnswerAfterSubmit: entity.showAnswerAfterSubmit,

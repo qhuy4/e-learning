@@ -79,6 +79,33 @@ export class ReviewReportRepository implements IReviewReportRepository {
     return ReviewReportMapper.toDomain(entity);
   }
 
+  async create(params: {
+    reviewId: number;
+    reportedBy: number;
+    reason: string;
+    status?: number;
+  }) {
+    const entity = this.repository.create({
+      reviewId: params.reviewId.toString(),
+      reportedBy: params.reportedBy.toString(),
+      reason: params.reason,
+      status: params.status ?? 0,
+    });
+    const saved = await this.repository.save(entity);
+    return ReviewReportMapper.toDomain(saved);
+  }
+
+  async findByReviewAndReporter(reviewId: number, reportedBy: number) {
+    const entity = await this.repository.findOne({
+      where: {
+        reviewId: reviewId.toString(),
+        reportedBy: reportedBy.toString(),
+      },
+    });
+    if (!entity) return null;
+    return ReviewReportMapper.toDomain(entity);
+  }
+
   async resolve(id: number, resolvedBy: number) {
     await this.repository.update(id.toString(), {
       status: 1,

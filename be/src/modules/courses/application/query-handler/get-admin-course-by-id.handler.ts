@@ -1,3 +1,4 @@
+import { CourseModerationRepository } from '../../infrastructure/repository/course-moderation.repository';
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { AppException } from '@/common/exception/app.exception';
 import { ErrorCode } from '@/common/enum/error-code.enum';
@@ -19,6 +20,7 @@ import { CategoryCourseOrmEntity } from '@/modules/categories/infrastructure/ent
 @Injectable()
 export class GetAdminCourseByIdHandler implements IQueryHandler<GetAdminCourseByIdQuery> {
   constructor(
+    private readonly moderation: CourseModerationRepository,
     private readonly adminCourseRepository: AdminCourseRepository,
     @Inject(FILE_STORAGE)
     private readonly storage: FileStorage,
@@ -34,6 +36,7 @@ export class GetAdminCourseByIdHandler implements IQueryHandler<GetAdminCourseBy
       throw new AppException(ErrorCode.COURSE_NOT_FOUND, HttpStatus.NOT_FOUND);
     }
     const course = CourseMapper.toDomain(entity);
-    return AdminCourseDtoMapper.toDetailDto(course, this.storage, this.categoryCourseRepo, this.categoryRepo);
+    const dto = await AdminCourseDtoMapper.toDetailDto(course, this.storage, this.categoryCourseRepo, this.categoryRepo);
+    return { ...dto, ...await this.moderation.details(String(course.id), course.status, true) };
   }
 }

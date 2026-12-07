@@ -1,7 +1,7 @@
 /**
  * seed-content/general/exam.ts — đề Tổng hợp Kiến thức Chung (type GENERAL).
  *
- * Đề mẫu cho GIAO DIỆN ĐỀ CHUNG (`/exams/:id/take`) — không thuộc TOEIC/IELTS:
+ * Đề mẫu cho GIAO DIỆN ĐỀ CHUNG (`/practice/:id/take`) — không thuộc TOEIC/IELTS:
  *   - Section "Nghe hiểu": 2 nhóm audio (file TTS trong
  *     `fe/apps/client/public/audio/general/`) + transcript, 5 câu MC mỗi nhóm.
  *   - Section "Đọc hiểu": 4 câu trực tiếp (3 MC + 1 FILL_BLANK có đáp án) +

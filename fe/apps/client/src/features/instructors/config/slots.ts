@@ -1,5 +1,5 @@
 export const DURATION_OPTIONS = [
-    { minutes: 15, label: "Trải nghiệm miễn phí", hint: "Trải nghiệm miễn phí" },
+    { minutes: 15, label: "Buổi ngắn", hint: "Buổi ngắn" },
     { minutes: 30, label: "Luyện tập", hint: "Luyện tập" },
     { minutes: 60, label: "Tiêu chuẩn", hint: "Tiêu chuẩn" },
     { minutes: 90, label: "Chuyên sâu", hint: "Chuyên sâu" },
@@ -17,7 +17,7 @@ export function formatSlotLabel(value: string): string {
     const m = Number(mStr);
 
     // Safe fallback for invalid input
-    if (isNaN(h) || isNaN(m) || h < 0 || h > 23 || m < 0 || m > 59) {
+    if (isNaN(h) || isNaN(m) || h < 0 || h > 24 || m < 0 || m > 59 || (h === 24 && m !== 0)) {
         return value;
     }
 
@@ -31,7 +31,7 @@ export function formatTimeLabel(value: string): string {
 export function addMinutesToTime(time: string, minutes: number): string {
     const [h, m] = time.split(":").map(Number);
     const total = h * 60 + m + minutes;
-    const hh = String(Math.floor(total / 60) % 24).padStart(2, "0");
+    const hh = String(Math.floor(total / 60)).padStart(2, "0");
     const mm = String(total % 60).padStart(2, "0");
     return `${hh}:${mm}`;
 }

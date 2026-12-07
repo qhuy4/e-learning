@@ -16,6 +16,9 @@ describe('review assessment triggers', () => {
       repository as never,
       enrollments as never,
       runs as never,
+      {} as never,
+      {} as never,
+      { publish: jest.fn() } as never,
     );
 
     await handler.execute(new CreateReviewCommand('3', '44', 5));

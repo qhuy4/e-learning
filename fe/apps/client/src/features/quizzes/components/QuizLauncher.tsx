@@ -25,6 +25,7 @@ export const QuizLauncher = ({
 }: QuizLauncherProps) => {
   const list = quizzes ?? [];
   const totalQuestions = list.reduce((sum, q) => sum + q.questions.length, 0);
+  const hasInProgress = list.some((quiz) => quiz.inProgress);
 
   const chips = (
     <>
@@ -76,7 +77,7 @@ export const QuizLauncher = ({
               Bài kiểm tra
             </h2>
             <p className="mt-2 max-w-md text-sm text-slate-500 md:text-base">
-              Ở chế độ toàn màn hình — làm bài thoải mái, không cần lướt lên lướt xuống.
+              {hasInProgress ? 'Bạn có bài kiểm tra đang làm dở. Hãy tiếp tục trước khi hết giờ.' : 'Ở chế độ toàn màn hình — làm bài thoải mái, không cần lướt lên lướt xuống.'}
             </p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">{chips}</div>
             <button
@@ -84,7 +85,7 @@ export const QuizLauncher = ({
               onClick={onStart}
               className="group mt-6 inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-piemind-pink px-8 text-base font-bold text-white shadow-[0_4px_16px_rgba(243,129,129,0.35)] transition-all hover:bg-piemind-pink/90 hover:shadow-lg hover:shadow-piemind-pink/30"
             >
-              Bắt đầu làm bài
+              {hasInProgress ? 'Tiếp tục bài đang làm' : 'Bắt đầu làm bài'}
               <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
             </button>
           </div>
@@ -110,10 +111,11 @@ export const QuizLauncher = ({
           <span className="block text-sm font-extrabold text-slate-900 md:text-base">
             Bài kiểm tra
           </span>
+          {hasInProgress && <span className="mt-1 block text-xs font-bold text-amber-700">Bạn có bài kiểm tra đang làm dở</span>}
           <span className="mt-1 flex flex-wrap gap-1.5">{chips}</span>
         </span>
         <span className="hidden shrink-0 items-center gap-1.5 rounded-xl border-2 border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 transition-colors group-hover:border-piemind-pink group-hover:bg-piemind-pink group-hover:text-white sm:inline-flex">
-          Làm bài <ArrowRight className="h-4 w-4" />
+          {hasInProgress ? 'Tiếp tục' : 'Làm bài'} <ArrowRight className="h-4 w-4" />
         </span>
       </button>
     </div>

@@ -1,3 +1,4 @@
+import { CourseStatus } from '@/modules/courses/domain/enum/course-status.enum';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import { Inject, Logger, HttpStatus } from '@nestjs/common';
 import { GetLessonBySlugQuery } from '../query/get-lesson-by-slug.query';
@@ -71,32 +72,17 @@ export class GetLessonBySlugHandler implements IQueryHandler<GetLessonBySlugQuer
 
     this.logger.debug(`Lesson found: id=${lesson.id}, sectionId=${lesson.sectionId}, isPreview=${lesson.isPreview}`);
 
-    let canViewVideo = lesson.isPreview;
+    const section = await this.sectionRepository.findOne({
+      where: { id: String(lesson.sectionId) },
+      relations: { course: true },
+    });
+    const suspended = section?.course?.status === CourseStatus.SUSPENDED;
+    const enrolled = Boolean(query.userId && section &&
+      await this.enrollmentRepository.existsActiveByUserAndCourse(query.userId, Number(section.courseId)));
+    if (suspended && !enrolled)
+      throw new AppException(ErrorCode.LESSON_NOT_FOUND, HttpStatus.NOT_FOUND);
 
-    if (canViewVideo) {
-      this.logger.debug(`Lesson is preview → canViewVideo=true`);
-    }
-
-    if (!canViewVideo && query.userId && lesson.sectionId) {
-      const section = await this.sectionRepository.findOne({
-        where: { id: lesson.sectionId.toString() },
-      });
-      this.logger.debug(`Section lookup: sectionId=${lesson.sectionId}, found=${!!section}, courseId=${section?.courseId}`);
-
-      if (section) {
-        canViewVideo = await this.enrollmentRepository.existsActiveByUserAndCourse(
-          query.userId,
-          Number(section.courseId),
-        );
-        this.logger.debug(`Enrollment check: userId=${query.userId}, courseId=${section.courseId}, enrolled=${canViewVideo}`);
-      } else {
-        this.logger.warn(`Section NOT found for sectionId=${lesson.sectionId} → canViewVideo=false`);
-      }
-    } else if (!canViewVideo) {
-      this.logger.warn(`Enrollment check SKIPPED: userId=${query.userId}, sectionId=${lesson.sectionId} → canViewVideo=false`);
-    }
-
-    this.logger.debug(`canViewVideo=${canViewVideo}, videoSource=${lesson.videoSource}`);
+    let canViewVideo = enrolled || (lesson.isPreview && !suspended);
 
     // Học tuần tự: đã ghi danh mà bài đứng trước chưa hoàn thành (>= 90%) → khóa bài này,
     // không cấp video. "Chưa mua khóa" vẫn do nhánh canViewVideo=false ở trên đảm nhiệm.

@@ -3,6 +3,7 @@ export const QUIZ_ATTEMPT_REPOSITORY = Symbol('QUIZ_ATTEMPT_REPOSITORY');
 export interface IQuizAttemptRepository {
   findById(id: number): Promise<QuizAttempt | null>;
   create(attempt: QuizAttempt): Promise<QuizAttempt>;
+  findLatestInProgressByQuizAndUser(quizId: number, userId: number): Promise<QuizAttempt | null>;
   update(attempt: QuizAttempt): Promise<QuizAttempt>;
   /** Số lần học viên đã NỘP bài cho quiz này. */
   countByQuizAndUser(quizId: number, userId: number): Promise<number>;

@@ -39,6 +39,7 @@ export interface LearningSection {
 }
 
 export interface LearningCourse {
+  status?: number;
   id: number;
   title: string;
   slug: string;

@@ -1,89 +1,41 @@
-import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
-import { Inject, Logger, HttpStatus } from '@nestjs/common';
-
-import { RetryPaymentCommand } from '@/modules/payments/application/command/retry-payment.command';
-import { AppException } from '@/common/exception/app.exception';
-import { ErrorCode } from '@/common/enum/error-code.enum';
+import { BadRequestException, Inject, NotFoundException } from '@nestjs/common';
+import { CommandBus, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { RetryPaymentCommand } from '../command/retry-payment.command';
+import { ProcessPaymentCommand } from '../command/process-payment.command';
 import {
   PAYMENT_REPOSITORY,
   IPaymentRepository,
-} from '@/modules/payments/domain/repository/payment.repository';
+} from '../../domain/repository/payment.repository';
+import { PaymentStatus } from '../../domain/enum/payment-status.enum';
 import {
-  PAYMENT_GATEWAY_SERVICE,
-  PaymentGatewayService,
-} from '@/modules/payments/domain/gateway/payment-gateway.interface';
-import { Payment } from '@/modules/payments/domain/entity/payment.entity';
-import { PaymentStatus } from '@/modules/payments/domain/enum/payment-status.enum';
+  ORDER_REPOSITORY,
+  IOrderRepository,
+} from '@/modules/orders/domain/repository/order.repository';
 
 @CommandHandler(RetryPaymentCommand)
-export class RetryPaymentHandler
-  implements ICommandHandler<RetryPaymentCommand>
-{
-  private readonly logger = new Logger(RetryPaymentHandler.name);
-
+export class RetryPaymentHandler implements ICommandHandler<RetryPaymentCommand> {
   constructor(
-    @Inject(PAYMENT_REPOSITORY)
-    private readonly paymentRepository: IPaymentRepository,
-
-    @Inject(PAYMENT_GATEWAY_SERVICE)
-    private readonly gatewayService: PaymentGatewayService,
+    @Inject(PAYMENT_REPOSITORY) private readonly payments: IPaymentRepository,
+    @Inject(ORDER_REPOSITORY) private readonly orders: IOrderRepository,
+    private readonly commands: CommandBus,
   ) {}
 
-  async execute(command: RetryPaymentCommand) {
-    const oldPayment = await this.paymentRepository.findById(
-      command.data.paymentId,
-    );
-
-    if (!oldPayment) {
-      throw new AppException(ErrorCode.PAYMENT_NOT_FOUND, HttpStatus.NOT_FOUND);
-    }
-
+  async execute({ data }: RetryPaymentCommand) {
+    const previous = await this.payments.findById(data.paymentId);
+    if (!previous) throw new NotFoundException('Không tìm thấy giao dịch.');
     if (
-      oldPayment.status !== PaymentStatus.FAILED &&
-      oldPayment.status !== PaymentStatus.CANCELLED
+      ![PaymentStatus.FAILED, PaymentStatus.CANCELLED].includes(previous.status)
     ) {
-      throw new AppException(ErrorCode.PAYMENT_CANNOT_CANCEL, HttpStatus.NOT_FOUND);
+      throw new BadRequestException('Giao dịch chưa đủ điều kiện thử lại.');
     }
-
-    const gateway = command.data.gateway ?? oldPayment.gateway;
-
-    const newPayment = Payment.create({
-      orderId: oldPayment.orderId,
-      gateway,
-      amount: oldPayment.amount,
-      currency: oldPayment.currency,
-    });
-
-    const created = await this.paymentRepository.create(newPayment);
-
-    try {
-      const result = await this.gatewayService.createPaymentUrl({
-        orderId: created.orderId,
-        amount: created.amount,
-        currency: created.currency,
-      });
-
-      created.transactionId = result.transactionId;
-      created.updateStatus(PaymentStatus.PROCESSING);
-      await this.paymentRepository.update(created);
-
-      this.logger.log(
-        `Retry payment ${created.id} created for order ${created.orderId}`,
-      );
-
-      return {
-        id: created.id,
-        orderId: created.orderId,
-        gateway: created.gateway,
-        amount: created.amount,
-        currency: created.currency,
-        status: created.status,
-        paymentUrl: result.paymentUrl,
-      };
-    } catch (error) {
-      created.markAsFailed({ error: (error as Error).message });
-      await this.paymentRepository.update(created);
-      throw error;
-    }
+    const order = await this.orders.findById(previous.orderId);
+    if (!order) throw new NotFoundException('Không tìm thấy đơn hàng.');
+    return this.commands.execute(
+      new ProcessPaymentCommand({
+        orderId: previous.orderId,
+        userId: order.userId,
+        gateway: data.gateway ?? previous.gateway,
+      }),
+    );
   }
 }
