@@ -24,7 +24,7 @@ export class ListeningResponseDto {
 
 export class ListeningScoreDto {
   @IsString()
-  @MaxLength(40)
+  @MaxLength(255)
   version: string;
 
   @IsArray()

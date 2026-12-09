@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS student_listening_attempts (
   raw_score INT NOT NULL,
   score_pct INT NOT NULL,
   responses JSONB NOT NULL,
-  form_version VARCHAR(40) NOT NULL,
+  form_version VARCHAR(255) NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
