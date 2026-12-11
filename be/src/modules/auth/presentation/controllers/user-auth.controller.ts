@@ -21,8 +21,7 @@ import { UserRepository } from '@/modules/users/infrastructure/repository/user.r
 import { UserStatus } from '@/modules/users/domain/enum/user.status';
 import { ForgotPasswordDto } from '@/modules/auth/presentation/dto/forgot-password.dto';
 import { ResetPasswordDto } from '@/modules/auth/presentation/dto/reset-password.dto';
-import { PasswordService } from '@/common/service/password.service';
-import { RefreshSessionRepository } from '@/modules/auth/infrastructure/repository/refresh-session.repository';
+import { PasswordRecoveryService } from '@/modules/auth/services/password-recovery.service';
 
 const COOKIE_OPTIONS = {
   httpOnly: true,
@@ -39,8 +38,7 @@ export class UserAuthController {
     private readonly tokenService: TokenService,
     private readonly mailService: MailService,
     private readonly userRepository: UserRepository,
-    private readonly passwordService: PasswordService,
-    private readonly refreshSessionRepository: RefreshSessionRepository,
+    private readonly passwordRecovery: PasswordRecoveryService,
   ) {}
 
   @Post('login')
@@ -177,19 +175,12 @@ export class UserAuthController {
   async forgotPassword(
     @Body() dto: ForgotPasswordDto,
   ): Promise<{ message: string }> {
-    const user = await this.userRepository.findByEmail(dto.email.trim().toLowerCase());
-
-    // Do not reveal whether an account exists for the supplied email.
-    if (user?.id) {
-      const token = this.tokenService.generatePasswordResetToken(user.id, user.email);
-      try {
-        await this.mailService.sendPasswordReset(user.email, token);
-      } catch {
-        // Preserve the generic response. The user can safely retry later.
-      }
-    }
-
-    return { message: 'If an account exists, password reset instructions have been sent' };
+    // Cổng học viên chỉ xử lý tài khoản học viên / giảng viên;
+    // tài khoản quản trị không dùng luồng quên mật khẩu này.
+    return this.passwordRecovery.requestReset(dto.email, {
+      audience: 'client',
+      allowedRoles: USER_LOGIN_ROLES,
+    });
   }
 
   @Post('reset-password')
@@ -197,35 +188,6 @@ export class UserAuthController {
   async resetPassword(
     @Body() dto: ResetPasswordDto,
   ): Promise<{ message: string }> {
-    try {
-      const payload = this.tokenService.verifyPasswordResetToken(dto.token);
-      if (payload.type !== 'password-reset') throw new Error('Invalid token type');
-
-      const user = await this.userRepository.findById(Number(payload.sub));
-      if (
-        !user ||
-        user.id === null ||
-        user.email.toLowerCase() !== payload.email.toLowerCase()
-      ) {
-        throw new Error('Token does not match the user');
-      }
-
-      // A newer user update means the reset token has already been consumed.
-      if (user.updatedAt && user.updatedAt.getTime() / 1000 > payload.iat) {
-        throw new Error('Token has already been used');
-      }
-
-      user.update({ password: await this.passwordService.hash(dto.password) });
-      await this.userRepository.save(user);
-      await this.refreshSessionRepository.revokeAllForUser(user.id, null);
-
-      return { message: 'Password reset successfully' };
-    } catch (error) {
-      if (error instanceof AppException) throw error;
-      throw new AppException(
-        ErrorCode.INVALID_PASSWORD_RESET_TOKEN,
-        HttpStatus.BAD_REQUEST,
-      );
-    }
+    return this.passwordRecovery.reset(dto);
   }
 }

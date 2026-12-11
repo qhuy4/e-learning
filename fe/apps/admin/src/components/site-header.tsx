@@ -16,6 +16,10 @@ const PAGE_TITLES: Record<string, string> = {
   "/coupons/create": "Tạo mã giảm giá",
   "/categories/create": "Tạo danh mục",
   "/settings": "Cài đặt",
+  // 2 trang đang ẩn khỏi sidebar nên không còn lấy tiêu đề từ navigation:
+  // giữ lại để mở bằng URL/bookmark vẫn hiện đúng tiêu đề.
+  "/review-reports": "Báo cáo đánh giá",
+  "/achievements": "Thành tựu",
 };
 
 export function SiteHeader() {
