@@ -3,6 +3,7 @@ import type {LoginRequest} from "@/features/auth/types/login";
 import {authService} from "@/features/auth/service/authService.ts";
 import {setAuth} from "@/features/auth/store/authSlice";
 import { useDispatch } from "react-redux";
+import { loginErrorMessage } from "@fe/lib/auth-error";
 
 export function useLogin() {
     const [loading, setLoading] = useState(false);
@@ -34,7 +35,7 @@ export function useLogin() {
             );
             return loginResp;
         } catch (error) {
-            setError("Invalid email or password");
+            setError(loginErrorMessage(error));
             throw error;
         } finally {
             setLoading(false);

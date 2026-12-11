@@ -10,6 +10,7 @@ import { Label } from "@fe/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@fe/components/ui/card";
 import { Separator } from "@fe/components/ui/separator";
 import { LocationForm } from "@/components/location-form";
+import { ChangePasswordCard } from "@/features/profile/components/change-password-card";
 import { getAvatarUrl } from "@/shared/utils/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@fe/components/ui/popover";
 import { Calendar as CalendarComponent } from "@fe/components/ui/calendar";
@@ -284,6 +285,10 @@ export default function ProfilePage() {
             </div>
           </CardContent>
         </Card>
+
+        <div className="lg:col-start-1">
+          <ChangePasswordCard />
+        </div>
       </div>
     </div>
   );

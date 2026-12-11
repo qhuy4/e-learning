@@ -27,6 +27,7 @@ import { RefreshSessionRepository } from '@/modules/auth/infrastructure/reposito
 import { RefreshTokenHandler } from '@/modules/auth/application/command-handler/refresh-token.handler';
 import { LogoutHandler } from '@/modules/auth/application/command-handler/logout.handler';
 import { AuthSecurityController } from '@/modules/auth/presentation/controllers/auth-security.controller';
+import { PasswordRecoveryService } from '@/modules/auth/services/password-recovery.service';
 
 @Module({
   imports: [
@@ -60,6 +61,7 @@ import { AuthSecurityController } from '@/modules/auth/presentation/controllers/
   providers: [
     AuthService,
     MailService,
+    PasswordRecoveryService,
     JwtStrategy,
     TokenService,
     LoginHandler,
