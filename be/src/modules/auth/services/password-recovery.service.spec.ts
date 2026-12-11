@@ -1,5 +1,5 @@
 import { PasswordRecoveryService } from './password-recovery.service';
-import { ADMIN_LOGIN_ROLES, INSTRUCTOR_LOGIN_ROLES, USER_LOGIN_ROLES } from '@/common/constants/allow-role';
+import { INSTRUCTOR_LOGIN_ROLES, USER_LOGIN_ROLES } from '@/common/constants/allow-role';
 import { UserRole } from '@/modules/users/domain/enum/user.role';
 import { AppException } from '@/common/exception/app.exception';
 import { ErrorCode } from '@/common/enum/error-code.enum';
