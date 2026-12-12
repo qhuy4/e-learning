@@ -74,7 +74,7 @@ function LegacyExamsRedirect() {
     const location = useLocation();
     const base = location.pathname.replace(/^\/exams(?=\/|$)/, "/practice");
     const to =
-        (base === "/practice" ? "/practice/exams" : base) +
+        (base === "/practice" ? "/practice/dictation" : base) +
         location.search +
         location.hash;
 
@@ -213,8 +213,9 @@ const router = createBrowserRouter([
                 path: "practice",
                 element: <PracticePage />,
                 children: [
-                    { index: true, element: <Navigate to="/practice/exams" replace /> },
+                    { index: true, element: <Navigate to="/practice/dictation" replace /> },
                     {
+                        // route giữ nguyên (chỉ tạm ẩn khỏi giao diện ở PracticePage)
                         path: "exams",
                         lazy: async () => ({
                             Component: (await import("@/features/exams/components/list/ExamCatalog"))
