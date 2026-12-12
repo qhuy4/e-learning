@@ -2,11 +2,11 @@ import {
   IsString,
   IsNumber,
   IsOptional,
-  IsArray,
-  IsDateString,
 } from 'class-validator';
 
-export class CreateCouponDto {
+import { CouponTermsDto } from './coupon-terms.dto';
+
+export class CreateCouponDto extends CouponTermsDto {
   @IsString()
   code: string;
 
@@ -17,42 +17,6 @@ export class CreateCouponDto {
   discountValue: number;
 
   @IsOptional()
-  @IsNumber()
-  minOrderAmount?: number;
-
-  @IsOptional()
-  @IsNumber()
-  maxDiscountAmount?: number;
-
-  @IsOptional()
-  @IsNumber()
-  usageLimit?: number;
-
-  @IsOptional()
-  @IsNumber()
-  usageLimitPerUser?: number;
-
-  @IsOptional()
-  @IsString()
-  scope?: string;
-
-  @IsOptional()
   @IsString()
   couponOwnerType?: string;
-
-  @IsOptional()
-  @IsDateString()
-  validFrom?: string;
-
-  @IsOptional()
-  @IsDateString()
-  validUntil?: string;
-
-  @IsOptional()
-  @IsString()
-  description?: string;
-
-  @IsOptional()
-  @IsArray()
-  courseIds?: number[];
 }

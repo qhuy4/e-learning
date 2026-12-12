@@ -1,3 +1,4 @@
+import { loadExamSections } from './load-exam-sections';
 import { QueryHandler, IQueryHandler } from '@nestjs/cqrs';
 import { Inject, NotFoundException } from '@nestjs/common';
 import { GetExamDetailQuery } from '../query/get-exam-detail.query';
@@ -27,9 +28,7 @@ import {
 } from '../../domain/repository/exam-question-group.repository';
 
 @QueryHandler(GetExamDetailQuery)
-export class GetExamDetailHandler
-  implements IQueryHandler<GetExamDetailQuery>
-{
+export class GetExamDetailHandler implements IQueryHandler<GetExamDetailQuery> {
   constructor(
     @Inject(EXAM_REPOSITORY)
     private readonly examRepo: IExamRepository,
@@ -51,56 +50,13 @@ export class GetExamDetailHandler
       throw new NotFoundException('Exam not found');
     }
 
-    const sections = await this.examSectionRepo.findByExamId(query.id);
-
-    const sectionsWithDetails = await Promise.all(
-      sections.map(async (section) => {
-        const groups = await this.groupRepo.findBySectionId(section.id!);
-        const directQuestions = await this.examQuestionRepo.findBySectionId(
-          section.id!,
-        );
-
-        const directQuestionsWithOptions = await Promise.all(
-          directQuestions.map(async (question) => {
-            const options = await this.examOptionRepo.findByQuestionId(
-              question.id!,
-            );
-            return { ...question, options };
-          }),
-        );
-
-        const groupsWithDetails = await Promise.all(
-          groups.map(async (group) => {
-            const materials = await this.groupMaterialRepo.findByGroupId(
-              group.id!,
-            );
-            const questions = await this.examQuestionRepo.findByGroupId(
-              group.id!,
-            );
-            const questionsWithOptions = await Promise.all(
-              questions.map(async (question) => {
-                const options = await this.examOptionRepo.findByQuestionId(
-                  question.id!,
-                );
-                return { ...question, options };
-              }),
-            );
-            return {
-              ...group,
-              materials,
-              questions: questionsWithOptions,
-            };
-          }),
-        );
-
-        return {
-          ...section,
-          questions: directQuestionsWithOptions,
-          groups: groupsWithDetails,
-        };
-      }),
-    );
-
+    const sectionsWithDetails = await loadExamSections(query.id, {
+      examSectionRepo: this.examSectionRepo,
+      groupMaterialRepo: this.groupMaterialRepo,
+      examQuestionRepo: this.examQuestionRepo,
+      examOptionRepo: this.examOptionRepo,
+      groupRepo: this.groupRepo,
+    });
     return { ...exam, sections: sectionsWithDetails };
   }
 }
