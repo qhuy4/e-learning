@@ -1,6 +1,8 @@
+import { PracticeChecklist } from "../../exams/components/PracticeChecklist";
+import { usePracticeEnvironment } from "../../exams/lib/use-practice-environment";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { ArrowLeft, BookOpen, Check, Headphones, Keyboard, Lightbulb, Maximize, Mic, PenLine, Play, Server, Wifi, X } from "lucide-react";
+import { ArrowLeft, BookOpen, Headphones, Keyboard, Lightbulb, Maximize, Mic, PenLine, Play, Server, Wifi, X } from "lucide-react";
 import { Button } from "@fe/components/ui/button";
 import { CandidateInfoCard } from "../components/instructions/CandidateInfoCard";
 import { ExamInstructionCard } from "../components/instructions/ExamInstructionCard";
@@ -15,29 +17,6 @@ import { SCOPE_PARAM } from "../scope";
 import { IELTS_WRITING_TASKS } from "../mocks/writing-data";
 import { IELTS_SPEAKING_PARTS } from "../mocks/speaking-data";
 import type { IeltsModule } from "../types";
-
-function playTestBeep(): boolean {
-  try {
-    const Ctx =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return false;
-    const ctx = new Ctx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.value = 880;
-    gain.gain.setValueAtTime(0.12, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.6);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.6);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /** Pre-test instructions: candidate info, rules, checklist, begin buttons. */
 export function IeltsInstructionsPage() {
@@ -194,9 +173,8 @@ export function IeltsInstructionsPage() {
         }),
       }
     : null;
-  const [audioOk, setAudioOk] = useState<boolean | null>(null);
+  const { audioOk, isFullscreen, handleAudioTest, handleFullscreen } = usePracticeEnvironment();
   const [keyboardOk, setKeyboardOk] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const online = typeof navigator !== "undefined" ? navigator.onLine : true;
 
   // Trang làm bài mặc định = kỹ năng đầu tiên của đề (đề API), còn thiếu
@@ -243,21 +221,7 @@ export function IeltsInstructionsPage() {
     navigate(target);
   };
 
-  const handleAudioTest = () => setAudioOk(playTestBeep());
 
-  const handleFullscreen = async () => {
-    try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-        setIsFullscreen(false);
-      } else {
-        await document.documentElement.requestFullscreen();
-        setIsFullscreen(true);
-      }
-    } catch {
-      setIsFullscreen(false);
-    }
-  };
 
   const checklist = [
     {
@@ -467,46 +431,7 @@ export function IeltsInstructionsPage() {
           summary={scopeSummary}
         />
 
-        {/* Checklist */}
-        <section className="rounded-2xl border border-border bg-card p-6 shadow-sm">
-          <h2 className="text-base font-extrabold text-foreground">Danh sách kiểm tra</h2>
-          <ul className="mt-4 space-y-3">
-            {checklist.map((item) => (
-              <li
-                key={item.label}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 px-4 py-3"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span
-                    className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${
-                      item.ok ? "bg-emerald-50 text-emerald-600" : "bg-card text-muted-foreground"
-                    }`}
-                  >
-                    <item.icon className="size-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-foreground">{item.label}</p>
-                    <p
-                      className={`text-xs font-semibold ${
-                        item.ok ? "text-emerald-600" : "text-muted-foreground"
-                      }`}
-                    >
-                      {item.state}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  {item.ok && (
-                    <span className="flex size-6 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-                      <Check className="size-3.5" />
-                    </span>
-                  )}
-                  {item.action}
-                </div>
-              </li>
-            ))}
-          </ul>
-
+        <PracticeChecklist items={checklist}>
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
             <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
               {skillIntro
@@ -532,7 +457,7 @@ export function IeltsInstructionsPage() {
               <p className="w-full text-right text-xs font-extrabold text-red-600">{beginError}</p>
             )}
           </div>
-        </section>
+        </PracticeChecklist>
 
         {/* Nhảy thẳng phần (chỉ khi chưa chọn skill cụ thể) — block demo có
             số task/part hardcode nên ẩn khi mở đề API (?examId). */}

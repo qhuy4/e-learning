@@ -1,3 +1,4 @@
+import { practiceRoute } from "@/features/exams/lib/practice-route";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { ArrowLeft, ArrowRight, BookOpen, Flag, StickyNote, Trophy } from "lucide-react";
@@ -43,10 +44,7 @@ export function IeltsReadingPage() {
 
   /** Giữ examId + review trên mọi route điều hướng (mất → mất nguồn data API). */
   const withExamId = (route: string): string => {
-    let out = route;
-    if (isApiMode && apiExam) out += `${out.includes("?") ? "&" : "?"}examId=${apiExam.id}`;
-    if (reviewMode) out += `${out.includes("?") ? "&" : "?"}review=1`;
-    return out;
+    return practiceRoute(route, isApiMode ? (apiExam?.id ?? null) : null, reviewMode);
   };
 
   const passages = useMemo(

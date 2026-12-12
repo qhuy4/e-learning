@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { usePracticeAudio, type PracticeAudioStatus } from "../../../exams/lib/use-practice-audio";
 import { Headphones, Pause, Play, RotateCcw, Volume2 } from "lucide-react";
 import { formatClock } from "../../utils";
 
@@ -16,8 +16,6 @@ interface AudioPlayerCardProps {
   replay?: boolean;
 }
 
-type Status = "idle" | "playing" | "paused" | "ended";
-
 const BAR_COUNT = 44;
 
 function barHeight(i: number): number {
@@ -31,85 +29,11 @@ function barHeight(i: number): number {
  * file lỗi → tự động chuyển về player mô phỏng theo `durationSec`.
  */
 export function AudioPlayerCard({ label, title, durationSec = 30, src, replay = false }: AudioPlayerCardProps) {
-  const [status, setStatus] = useState<Status>("idle");
-  const [elapsed, setElapsed] = useState(0);
-  const [realDuration, setRealDuration] = useState<number | null>(null);
-  const [useReal, setUseReal] = useState(Boolean(src));
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const timerRef = useRef<number | null>(null);
-
-  const duration = useReal && realDuration ? realDuration : durationSec;
-
-  /** Player mô phỏng — chỉ chạy khi không có audio thật đang hoạt động. */
-  useEffect(() => {
-    if (useReal || status !== "playing") return;
-    timerRef.current = window.setInterval(() => {
-      setElapsed((prev) => {
-        const next = prev + 0.1;
-        if (next >= durationSec) {
-          setStatus("ended");
-          return durationSec;
-        }
-        return next;
-      });
-    }, 100);
-    return () => {
-      if (timerRef.current !== null) window.clearInterval(timerRef.current);
-    };
-  }, [status, durationSec, useReal]);
-
-  /** audioUrl đổi (sang group khác) → reset trạng thái về đầu. */
-  useEffect(() => {
-    setStatus("idle");
-    setElapsed(0);
-    setRealDuration(null);
-    setUseReal(Boolean(src));
-  }, [src]);
-
-  const toggle = () => {
-    const audio = audioRef.current;
-    // Chế độ replay (xem sau thi): hết lượt vẫn nghe lại được từ đầu.
-    if (status === "ended") {
-      if (!replay) return;
-      setElapsed(0);
-      if (audio) audio.currentTime = 0;
-      if (useReal && audio) {
-        audio
-          .play()
-          .then(() => setStatus("playing"))
-          .catch(() => {
-            setUseReal(false);
-            setStatus("playing");
-          });
-        return;
-      }
-      setStatus("playing");
-      return;
-    }
-    if (useReal && audio) {
-      if (status === "playing") {
-        audio.pause();
-        setStatus("paused");
-        return;
-      }
-      audio
-        .play()
-        .then(() => setStatus("playing"))
-        .catch(() => {
-          // File lỗi / trình duyệt chặn → rơi về mô phỏng theo durationSec.
-          setUseReal(false);
-          setStatus("playing");
-        });
-      return;
-    }
-    if (status === "idle") setStatus("playing");
-    else if (status === "playing") setStatus("paused");
-    else if (status === "paused") setStatus("playing");
-  };
+  const { status, elapsed, duration, toggle, useReal, audioProps } = usePracticeAudio({ src, durationSec, replay, tickMs: 100 });
 
   const progress = duration > 0 ? Math.min(1, elapsed / duration) : 0;
 
-  const statusText: Record<Status, string> = replay
+  const statusText: Record<PracticeAudioStatus, string> = replay
     ? {
         idle: "Sẵn sàng — nghe lại bao nhiêu lần cũng được",
         playing: "Đang phát — kết thúc vẫn nghe lại được",
@@ -127,24 +51,7 @@ export function AudioPlayerCard({ label, title, durationSec = 30, src, replay = 
 
   return (
     <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
-      {useReal && (
-        <audio
-          ref={audioRef}
-          src={src}
-          preload="metadata"
-          onLoadedMetadata={(e) => {
-            const d = e.currentTarget.duration;
-            if (Number.isFinite(d) && d > 0) setRealDuration(d);
-          }}
-          onTimeUpdate={(e) => setElapsed(e.currentTarget.currentTime)}
-          onEnded={() => setStatus("ended")}
-          onError={() => {
-            setUseReal(false);
-            setStatus((prev) => (prev === "playing" ? "playing" : "idle"));
-          }}
-          className="hidden"
-        />
-      )}
+      {useReal && <audio {...audioProps} />}
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">

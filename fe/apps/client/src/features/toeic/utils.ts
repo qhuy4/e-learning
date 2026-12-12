@@ -1,3 +1,5 @@
+import { clearAutoSaveKinds } from "../exams/lib/practice-autosave";
+import { countWords } from "../exams/lib/practice-format";
 import {
   DEFAULT_TOEIC_CONFIG,
   SPEAKING_TASK_COUNT,
@@ -19,16 +21,6 @@ import type {
 } from "./types";
 
 /** "45:00" / "1:15:00" style clock. */
-export function formatClock(totalSeconds: number): string {
-  const sec = Math.max(0, Math.floor(totalSeconds));
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = sec % 60;
-  const mm = String(m).padStart(2, "0");
-  const ss = String(s).padStart(2, "0");
-  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
-}
-
 /** Groups consecutive questions that share the same stimulus (conversation / passage). */
 export function groupQuestions(questions: ToeicQuestion[]): QuestionGroup[] {
   const groups: QuestionGroup[] = [];
@@ -46,11 +38,6 @@ export function groupQuestions(questions: ToeicQuestion[]): QuestionGroup[] {
     }
   }
   return groups;
-}
-
-export function countWords(text: string): number {
-  const trimmed = text.trim();
-  return trimmed ? trimmed.split(/\s+/).length : 0;
 }
 
 export function cefrLevel(total: number): string {
@@ -246,37 +233,8 @@ export function loadSubmittedSnapshot(): SubmittedSnapshot | null {
  * examId: F5 / mất mạng giữa chừng không mất bài làm.
  * ------------------------------------------------------------------ */
 
-function autoKey(kind: string, examId: number | null): string {
-  return `exam:auto:${kind}:${examId ?? "mock"}`;
-}
-
-export function readAutoSave<T>(kind: string, examId: number | null, fallback: T): T {
-  try {
-    const raw = window.sessionStorage.getItem(autoKey(kind, examId));
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
-
-export function writeAutoSave(kind: string, examId: number | null, value: unknown): void {
-  try {
-    window.sessionStorage.setItem(autoKey(kind, examId), JSON.stringify(value));
-  } catch {
-    /* storage unavailable (private mode) */
-  }
-}
-
-/** Nộp bài xong → xoá bản lưu để lượt thi mới bắt đầu sạch. */
 export function clearAutoSave(examId: number | null): void {
-  try {
-    (["answers", "flags", "drafts"] as const).forEach((kind) =>
-      window.sessionStorage.removeItem(autoKey(kind, examId)),
-    );
-  } catch {
-    /* storage unavailable */
-  }
+  clearAutoSaveKinds(examId, ["answers", "flags", "drafts"]);
 }
 
 /* ------------------------------------------------------------------ *
@@ -329,3 +287,6 @@ export function rebuildAnswersFromRows(
   }
   return { answers, drafts, speaking };
 }
+
+export { formatClock, countWords } from "../exams/lib/practice-format";
+export { readAutoSave, writeAutoSave } from "../exams/lib/practice-autosave";
