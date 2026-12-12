@@ -1,9 +1,10 @@
 import { courseService } from "@/features/courses/services/course.service";
-import { NavLink, Outlet, useParams, useNavigate } from "react-router";
+import { Link, NavLink, Outlet, useParams, useNavigate } from "react-router";
 import { ChevronLeft, CopyPlus, Eye, Mail, TriangleAlert, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useGetCourseDetail, useCancelReview, useCreatePreviewToken, useUpdateCourse } from "@/features/courses/hook/use-courses";
+import { useGetCourseDetail, useCancelReview, useUpdateCourse } from "@/features/courses/hook/use-courses";
+import { useCoursePreview } from "@/features/courses/hook/use-course-preview";
 import { getErrorMessage } from "@/shared/utils/error";
 import { Button, buttonVariants } from "@fe/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -33,42 +34,11 @@ export default function CourseDetailLayout() {
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const { mutateAsync: cancelReview, isPending: isCanceling } = useCancelReview();
   const { mutateAsync: updateCourse, isPending: isSubmitting } = useUpdateCourse();
-  const { mutate: createPreviewToken, isPending: isPreviewing } =
-    useCreatePreviewToken();
+  const { openPreview, isPreviewing } = useCoursePreview();
 
   const isPendingReview = course?.status === CourseStatus.PENDING_REVIEW;
   const isRejected = course?.status === CourseStatus.REJECTED;
   const canSubmitForReview = course?.status === CourseStatus.DRAFT || isRejected;
-
-  const handlePreview = () => {
-    if (!courseId) return;
-
-    const tid = toast.loading("Đang mở bản xem trước...");
-    const tab = window.open("about:blank", "_blank");
-    if (tab) {
-      tab.document.title = "Đang mở bản xem trước...";
-      tab.document.body.textContent = "Đang mở bản xem trước...";
-    }
-
-    createPreviewToken(courseId, {
-      onSuccess: (res) => {
-        toast.success("Đang mở bản xem trước...", {
-          id: tid,
-          duration: 2500,
-        });
-        const url = `${CLIENT_URL}/courses/preview/${res.token}`;
-        if (tab) {
-          tab.location.href = url;
-        } else {
-          window.open(url, "_blank", "noopener,noreferrer");
-        }
-      },
-      onError: (err) => {
-        tab?.close();
-        toast.error(getErrorMessage(err), { id: tid });
-      },
-    });
-  };
 
   const handleCancelReview = async () => {
     if (!courseId) return;
@@ -147,7 +117,7 @@ export default function CourseDetailLayout() {
             variant="outline"
             size="sm"
             className="h-8 text-xs"
-            onClick={handlePreview}
+            onClick={() => courseId && void openPreview(courseId)}
             disabled={!courseId || isPreviewing}
         >
           <Eye className="h-3.5 w-3.5 mr-1" />
@@ -234,7 +204,7 @@ export default function CourseDetailLayout() {
       )}
       {/* Tabs */}
       <div className="border-b">
-        <nav className="flex gap-0 -mb-px">
+        <nav className="flex flex-wrap gap-0 -mb-px">
           {COURSE_TABS.map((tab) => {
             const href = tab.to ? `/courses/${courseId}${tab.to}` : `/courses/${courseId}`;
             return (
@@ -255,6 +225,10 @@ export default function CourseDetailLayout() {
               </NavLink>
             );
           })}
+          <Link to={`/qa?courseId=${courseId}`}
+            className="border-b-2 border-transparent px-4 py-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground">
+            Hỏi đáp chung
+          </Link>
         </nav>
       </div>
 

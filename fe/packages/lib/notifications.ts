@@ -33,6 +33,7 @@ export const NotificationType = {
   BOOKING_REMINDER: "booking.reminder",
 
   QUESTION_CREATED: "question.created",
+  QUESTION_FOLLOWED_UP: "question.followed_up",
   QUESTION_ANSWERED: "question.answered",
   ANSWER_ACCEPTED: "answer.accepted",
 
@@ -83,6 +84,7 @@ export const NOTIFICATION_TYPE_LABELS: Record<string, string> = {
   [NotificationType.BOOKING_REMINDER]: "Nhắc buổi học",
 
   [NotificationType.QUESTION_CREATED]: "Câu hỏi mới",
+  [NotificationType.QUESTION_FOLLOWED_UP]: "Lượt hỏi tiếp",
   [NotificationType.QUESTION_ANSWERED]: "Câu hỏi đã trả lời",
   [NotificationType.ANSWER_ACCEPTED]: "Câu trả lời được chấp nhận",
 
