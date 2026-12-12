@@ -1,6 +1,6 @@
+import { SortHeader } from "@fe/components/data-table/sort-header";
+import { formatTableDate } from "@fe/components/data-table/table-date";
 import { createColumnHelper } from "@tanstack/react-table";
-import { ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
-import type { HeaderContext } from "@tanstack/react-table";
 
 import { type DataTableFeatures } from "@/components/common/data-table/data-table-features.ts";
 import { Badge } from "@fe/components/ui/badge.tsx";
@@ -11,59 +11,9 @@ import {
   CouponScope,
 } from "@/features/coupons/types/coupon";
 
-const columnHelper = createColumnHelper<DataTableFeatures, any>();
+import type { AdminCoupon } from "@/features/coupons/types/coupon";
 
-interface TableMetaType {
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
-  onSortChange?: (sortBy: string, sortOrder: "asc" | "desc") => void;
-  onToggleActive?: (id: string) => void;
-  onDelete?: (id: string) => void;
-}
-
-function SortHeader<TValue>({
-  label,
-  columnId,
-  info,
-}: {
-  label: string;
-  columnId: string;
-  info: HeaderContext<DataTableFeatures, any, TValue>;
-}) {
-  const meta = info.table.options.meta as TableMetaType | undefined;
-  const isSorted = meta?.sortBy === columnId;
-  const sortOrder = isSorted ? meta?.sortOrder : null;
-
-  return (
-    <button
-      type="button"
-      className="flex items-center gap-1 cursor-pointer select-none hover:text-foreground font-medium text-left bg-transparent border-none p-0 outline-none"
-      onClick={(e) => {
-        e.stopPropagation();
-        const nextOrder = sortOrder === "asc" ? "desc" : "asc";
-        meta?.onSortChange?.(columnId, nextOrder);
-      }}
-    >
-      <span>{label}</span>
-      {sortOrder === "asc" ? (
-        <ArrowUp className="h-3.5 w-3.5 ml-1" />
-      ) : sortOrder === "desc" ? (
-        <ArrowDown className="h-3.5 w-3.5 ml-1" />
-      ) : (
-        <ArrowUpDown className="h-3.5 w-3.5 ml-1 text-muted-foreground/30" />
-      )}
-    </button>
-  );
-}
-
-function formatDate(date: Date | string | null) {
-  if (!date) return "—";
-  return new Date(date).toLocaleDateString("vi-VN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
+const columnHelper = createColumnHelper<DataTableFeatures, AdminCoupon>();
 
 export function createCouponColumns() {
   return columnHelper.columns([
@@ -115,7 +65,7 @@ export function createCouponColumns() {
       header: (info) => <SortHeader label="Hết hạn" columnId="validUntil" info={info} />,
       cell: (info) => (
         <span className="text-sm text-muted-foreground">
-          {formatDate(info.getValue() as Date)}
+          {formatTableDate(info.getValue() as Date)}
         </span>
       ),
     }),
@@ -123,7 +73,7 @@ export function createCouponColumns() {
       header: (info) => <SortHeader label="Ngày tạo" columnId="createdAt" info={info} />,
       cell: (info) => (
         <span className="text-sm text-muted-foreground">
-          {formatDate(info.getValue() as Date)}
+          {formatTableDate(info.getValue() as Date)}
         </span>
       ),
     }),

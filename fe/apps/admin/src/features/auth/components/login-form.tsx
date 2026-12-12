@@ -1,59 +1,7 @@
-import { useState, type FormEvent } from "react";
-import { LockKeyhole, Mail } from "lucide-react";
-import { useNavigate } from "react-router";
-import { useLogin } from "@/features/auth/hook/useLogin.ts";
-import {
-    PortalAuthAlert,
-    PortalAuthField,
-    PortalAuthSubmit,
-} from "@fe/components/ui/portal-auth-screen";
+import { PortalLoginForm } from "@fe/components/ui/portal-login-form";
+import { useLogin } from "@/features/auth/hook/useLogin";
 
 export function LoginForm() {
-    const [email, setEmail] = useState("");
-    const [password, setPassword] = useState("");
-    const navigate = useNavigate();
-    const { login, loading, error } = useLogin();
-
-    async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-        if (loading) return;
-
-        try {
-            await login({ email, password });
-            navigate("/", { replace: true });
-        } catch {
-            // useLogin đã chuyển lỗi thành thông báo hiển thị trên form.
-        }
-    }
-
-    return (
-        <form onSubmit={handleSubmit} className="portal-auth-form">
-            <PortalAuthField
-                label="Email"
-                name="email"
-                type="email"
-                icon={Mail}
-                autoComplete="email"
-                placeholder="Email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                required
-            />
-            <PortalAuthField
-                label="Mật khẩu"
-                name="password"
-                password
-                icon={LockKeyhole}
-                autoComplete="current-password"
-                placeholder="Nhập mật khẩu"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                required
-            />
-            {error && <PortalAuthAlert>{error}</PortalAuthAlert>}
-            <PortalAuthSubmit busy={loading}>
-                {loading ? "Đang đăng nhập…" : "Đăng nhập"}
-            </PortalAuthSubmit>
-        </form>
-    );
+    const login = useLogin();
+    return <PortalLoginForm {...login} />;
 }

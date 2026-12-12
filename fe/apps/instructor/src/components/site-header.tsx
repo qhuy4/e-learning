@@ -1,6 +1,6 @@
 import { Separator } from "@fe/components/ui/separator";
 import { SidebarTrigger } from "@fe/components/ui/sidebar";
-import { useTheme } from "@/components/theme-provider.tsx";
+import { useTheme } from "@fe/components/ui/portal-theme-context";
 import { Button } from "@fe/components/ui/button.tsx";
 import { Moon, Sun } from "lucide-react";
 import { useLocation } from "react-router";
