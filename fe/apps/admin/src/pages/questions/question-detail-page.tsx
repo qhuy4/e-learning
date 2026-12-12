@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { Button } from "@fe/components/ui/button";
 import { Badge } from "@fe/components/ui/badge";
 import { Separator } from "@fe/components/ui/separator";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useConfirmDialog } from "@/hooks/use-confirm-dialog";
 import {
   useQuestion,
   useUpdateQuestionStatus,
@@ -16,6 +18,7 @@ import {
   questionStatusLabel,
   questionStatusClassName,
   QuestionStatus,
+  isQuestionVisible,
 } from "@/features/questions/types/question";
 
 function formatDate(date: Date | string | null) {
@@ -55,6 +58,7 @@ export default function QuestionDetailPage() {
   const deleteMutation = useDeleteQuestion();
   const updateAnswerStatusMutation = useUpdateAnswerStatus(id ?? "");
   const deleteAnswerMutation = useDeleteAnswer(id ?? "");
+  const { confirm, confirmState, handleConfirm, handleCancel } = useConfirmDialog();
 
   if (isLoading) {
     return (
@@ -92,7 +96,7 @@ export default function QuestionDetailPage() {
   }
 
   const handleToggleStatus = () => {
-    const newStatus = question.status === QuestionStatus.VISIBLE
+    const newStatus = isQuestionVisible(question.status)
       ? QuestionStatus.HIDDEN
       : QuestionStatus.VISIBLE;
     const loadingId = toast.loading("Đang cập nhật...");
@@ -109,8 +113,12 @@ export default function QuestionDetailPage() {
     );
   };
 
-  const handleDelete = () => {
-    if (!confirm("Bạn có chắc chắn muốn xóa câu hỏi này? Tất cả câu trả lời cũng sẽ bị xóa.")) return;
+  const handleDelete = async () => {
+    if (!(await confirm({
+      title: "Xóa câu hỏi khóa học?",
+      description: "Câu hỏi và tất cả câu trả lời của học viên, giảng viên sẽ bị xóa.",
+      confirmLabel: "Xóa câu hỏi",
+    }))) return;
     const loadingId = toast.loading("Đang xóa...");
     deleteMutation.mutate(id!, {
       onSuccess: () => {
@@ -133,21 +141,28 @@ export default function QuestionDetailPage() {
         onSuccess: () => {
           toast.success(newStatus === QuestionStatus.VISIBLE ? "Đã hiển thị câu trả lời" : "Đã ẩn câu trả lời");
         },
+        onError: () => toast.error("Không thể cập nhật câu trả lời."),
       },
     );
   };
 
-  const handleDeleteAnswer = (answerId: string) => {
-    if (!confirm("Bạn có chắc chắn muốn xóa câu trả lời này?")) return;
+  const handleDeleteAnswer = async (answerId: string) => {
+    if (!(await confirm({
+      title: "Xóa câu trả lời?",
+      description: "Câu trả lời này sẽ bị xóa khỏi cuộc hỏi đáp.",
+      confirmLabel: "Xóa câu trả lời",
+    }))) return;
     deleteAnswerMutation.mutate(answerId, {
       onSuccess: () => {
         toast.success("Đã xóa câu trả lời");
       },
+      onError: () => toast.error("Không thể xóa câu trả lời."),
     });
   };
 
   return (
     <div className="p-6">
+      <ConfirmDialog {...confirmState} onConfirm={handleConfirm} onCancel={handleCancel} />
       <Button variant="ghost" className="mb-4" onClick={() => navigate("/questions")}>
         <ArrowLeft className="mr-2 h-4 w-4" />
         Quay lại
@@ -162,7 +177,7 @@ export default function QuestionDetailPage() {
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={handleToggleStatus} disabled={updateStatusMutation.isPending}>
-            {question.status === QuestionStatus.VISIBLE ? (
+            {isQuestionVisible(question.status) ? (
               <><EyeOff className="mr-2 h-4 w-4" /> Ẩn câu hỏi</>
             ) : (
               <><Eye className="mr-2 h-4 w-4" /> Hiện câu hỏi</>
@@ -210,8 +225,8 @@ export default function QuestionDetailPage() {
                   <div key={answer.id} className="rounded-lg border p-4 space-y-2">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <Badge className={questionStatusClassName[answer.status]}>
-                          {questionStatusLabel[answer.status]}
+                        <Badge className={questionStatusClassName[answer.status === 1 ? 1 : 0]}>
+                          {answer.status === 1 ? "Hiển thị" : "Ẩn"}
                         </Badge>
                         <span className="text-xs text-muted-foreground">
                           {formatDate(answer.createdAt)}
@@ -221,6 +236,8 @@ export default function QuestionDetailPage() {
                         <Button
                           variant="ghost"
                           size="sm"
+                          aria-label={answer.status === 1 ? "Ẩn câu trả lời" : "Hiện câu trả lời"}
+                          disabled={updateAnswerStatusMutation.isPending}
                           onClick={() => handleToggleAnswerStatus(answer.id, answer.status)}
                         >
                           {answer.status === QuestionStatus.VISIBLE ? (
@@ -233,6 +250,8 @@ export default function QuestionDetailPage() {
                           variant="ghost"
                           size="sm"
                           className="text-destructive hover:text-destructive"
+                          aria-label="Xóa câu trả lời"
+                          disabled={deleteAnswerMutation.isPending}
                           onClick={() => handleDeleteAnswer(answer.id)}
                         >
                           <Trash2 className="size-3.5" />

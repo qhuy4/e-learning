@@ -16,6 +16,7 @@ export interface AdminQuestionResponseSource {
   user?: CourseQuestionUserRef;
   answers?: CourseQuestionAnswerRef[];
   answerCount?: number;
+  hasInstructorAnswer?: boolean;
 }
 
 export class AdminQuestionResponseMapper {
@@ -30,6 +31,7 @@ export class AdminQuestionResponseMapper {
       course: question.course,
       user: question.user,
       answerCount: question.answerCount,
+      hasInstructorAnswer: question.hasInstructorAnswer,
       answers: question.answers,
     };
   }

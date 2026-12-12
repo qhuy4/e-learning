@@ -9,6 +9,7 @@ export interface InstructorQuestionItem {
   course?: { id: number; title: string };
   user?: { id: number; name: string };
   answerCount: number;
+  hasInstructorAnswer: boolean;
 }
 
 export interface InstructorQuestionsPage {
@@ -25,6 +26,7 @@ export class GetInstructorQuestionsQuery {
       courseId?: number;
       status?: number;
       keyword?: string;
+      answerState?: 'answered' | 'unanswered';
     },
   ) {}
 }
