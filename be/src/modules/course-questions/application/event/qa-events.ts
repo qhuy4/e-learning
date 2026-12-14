@@ -10,6 +10,16 @@ export class QuestionCreatedEvent {
   ) {}
 }
 
+export class QuestionFollowedUpEvent {
+  constructor(
+    public readonly questionId: number,
+    public readonly courseId: number,
+    public readonly askerId: number,
+    public readonly askerName: string,
+    public readonly preview: string,
+  ) {}
+}
+
 export class QuestionAnsweredEvent {
   constructor(
     public readonly questionId: number,

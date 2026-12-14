@@ -1,4 +1,4 @@
-import { Body, Controller, HttpStatus, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, HttpCode, HttpStatus, Post, Req, Res } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
 import { Request, Response } from 'express';
 
@@ -10,6 +10,9 @@ import { LogoutCommand } from '@/modules/auth/application/command/logout.command
 import { INSTRUCTOR_LOGIN_ROLES } from '@/common/constants/allow-role';
 import { ErrorCode } from '@/common/enum/error-code.enum';
 import { AppException } from '@/common/exception/app.exception';
+import { ForgotPasswordDto } from '@/modules/auth/presentation/dto/forgot-password.dto';
+import { ResetPasswordDto } from '@/modules/auth/presentation/dto/reset-password.dto';
+import { PasswordRecoveryService } from '@/modules/auth/services/password-recovery.service';
 
 const COOKIE_OPTIONS = {
   httpOnly: true,
@@ -21,7 +24,10 @@ const COOKIE_OPTIONS = {
 
 @Controller('instructor/auth')
 export class InstructorAuthController {
-  constructor(private readonly commandBus: CommandBus) {}
+  constructor(
+    private readonly commandBus: CommandBus,
+    private readonly passwordRecovery: PasswordRecoveryService,
+  ) {}
 
   @Post('login')
   async loginInstructor(
@@ -77,5 +83,26 @@ export class InstructorAuthController {
       sameSite: 'lax',
       path: '/instructor/auth',
     });
+  }
+
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  async forgotPassword(
+    @Body() dto: ForgotPasswordDto,
+  ): Promise<{ message: string }> {
+    // Chỉ gửi email cho tài khoản có role giảng viên, và link trong email
+    // trỏ về cổng giảng viên (FRONTEND_INSTRUCTOR_URL).
+    return this.passwordRecovery.requestReset(dto.email, {
+      audience: 'instructor',
+      allowedRoles: INSTRUCTOR_LOGIN_ROLES,
+    });
+  }
+
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  async resetPassword(
+    @Body() dto: ResetPasswordDto,
+  ): Promise<{ message: string }> {
+    return this.passwordRecovery.reset(dto);
   }
 }

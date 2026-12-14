@@ -86,3 +86,4 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 # Local-only files (không commit / không merge / không push)
 SoDo/
 .opencode/
+Diagram/

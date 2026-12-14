@@ -1,14 +1,13 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { authService } from "@/features/auth/services/auth.service";
+import { isStrongPassword, passwordHint } from "@fe/lib/password-rule";
 import {
     AuthAlert,
     AuthField,
     AuthScreen,
     AuthSubmit,
     authError,
-    isStrongPassword,
-    passwordHint,
 } from "./AuthScreen";
 
 export const StudentRegisterPage = () => {

@@ -4,12 +4,17 @@
     --auth-accent: light-dark(#b53c3f, #ffa9a5);
     --auth-flush: color-mix(in srgb, var(--primary) 12%, var(--background));
     --auth-border: color-mix(in srgb, var(--foreground) 14%, var(--background));
+    color-scheme: light;
     position: relative;
     isolation: isolate;
     overflow: hidden;
     background: var(--background);
     color: var(--auth-ink);
     font-family: "Nunito", system-ui, sans-serif;
+}
+
+.dark .auth-screen {
+    color-scheme: dark;
 }
 
 .auth-screen::before,
@@ -78,12 +83,21 @@
     font-size: 0.825rem;
 }
 
+.auth-screen--forgot .auth-screen-kicker {
+    border-radius: 999px;
+    padding: 0.4rem 0.75rem;
+    background: light-dark(#e8f6f4, #16352f);
+    color: light-dark(#16766e, #8ddace);
+    font-size: 0.825rem;
+}
+
 .auth-screen-intro-title,
 .auth-screen-panel h1 {
     color: var(--auth-ink);
     font-weight: 800;
     letter-spacing: -0.035em;
     line-height: 1.12;
+    text-wrap: balance;
 }
 
 .auth-screen-intro-title {
@@ -222,6 +236,20 @@
     margin-block-start: 1.1rem;
 }
 
+.auth-screen--forgot .auth-screen-intro-title {
+    max-width: 13em;
+    font-size: clamp(2rem, 3.4vw, 3.1rem);
+}
+
+.auth-screen--forgot .auth-screen-illustration {
+    max-width: 19rem;
+    margin-block-start: 0.95rem;
+}
+
+.auth-screen--forgot .auth-screen-form {
+    margin-block-start: 1.1rem;
+}
+
 .auth-screen-field-label {
     font-size: 0.875rem;
     font-weight: 750;
@@ -310,6 +338,54 @@
     font-size: 0.9rem;
 }
 
+.auth-screen-note {
+    color: var(--auth-copy);
+    font-size: 0.85rem;
+    line-height: 1.5;
+}
+
+.auth-screen-done {
+    display: grid;
+    gap: 0.75rem;
+    justify-items: center;
+    text-align: center;
+}
+
+.auth-screen-done-icon {
+    display: grid;
+    width: 3.4rem;
+    height: 3.4rem;
+    place-items: center;
+    border-radius: 999px;
+    background: light-dark(#e8f6f4, #16352f);
+    color: light-dark(#16766e, #8ddace);
+}
+
+.auth-screen-done-title {
+    color: var(--auth-ink);
+    font-size: 1.1rem;
+    font-weight: 800;
+}
+
+.auth-screen-done-copy {
+    max-width: 38ch;
+    color: var(--auth-copy);
+    font-size: 0.925rem;
+    line-height: 1.55;
+}
+
+.auth-screen-done-copy strong {
+    color: var(--auth-ink);
+    overflow-wrap: anywhere;
+}
+
+.auth-screen-done-actions {
+    display: grid;
+    gap: 0.6rem;
+    width: 100%;
+    margin-block-start: 0.35rem;
+}
+
 @media (min-width: 50rem) {
     .auth-screen-layout {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -323,5 +399,16 @@
     .auth-screen--register .auth-screen-intro {
         align-self: start;
         padding-block-start: 1.2rem;
+    }
+
+    .auth-screen--forgot .auth-screen-intro {
+        align-self: start;
+        padding-block-start: 1.2rem;
+    }
+}
+
+@media (min-width: 30rem) {
+    .auth-screen-done-actions {
+        grid-template-columns: 1fr 1fr;
     }
 }

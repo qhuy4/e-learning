@@ -4,7 +4,12 @@ import type { HeaderContext } from "@tanstack/react-table";
 
 import { type DataTableFeatures } from "@/components/common/data-table/data-table-features.ts";
 import { Badge } from "@fe/components/ui/badge.tsx";
-import { OrderStatus, orderStatusLabel, orderStatusClassName } from "@/features/orders/types/admin-order";
+import {
+  formatOrderAmount,
+  formatOrderDate,
+  getOrderStatusClassName,
+  getOrderStatusLabel,
+} from "@/features/orders/types/admin-order";
 
 const columnHelper = createColumnHelper<DataTableFeatures, any>();
 
@@ -18,10 +23,12 @@ function SortHeader<TValue>({
   label,
   columnId,
   info,
+  align = "start",
 }: {
   label: string;
   columnId: string;
   info: HeaderContext<DataTableFeatures, any, TValue>;
+  align?: "start" | "end";
 }) {
   const meta = info.table.options.meta as TableMetaType | undefined;
   const isSorted = meta?.sortBy === columnId;
@@ -30,7 +37,9 @@ function SortHeader<TValue>({
   return (
     <button
       type="button"
-      className="flex items-center gap-1 cursor-pointer select-none hover:text-foreground font-medium text-left bg-transparent border-none p-0 outline-none"
+      className={`flex items-center gap-1 cursor-pointer select-none hover:text-foreground font-medium bg-transparent border-none p-0 outline-none ${
+        align === "end" ? "w-full justify-end text-right" : "text-left"
+      }`}
       onClick={(e) => {
         e.stopPropagation();
         const nextOrder = sortOrder === "asc" ? "desc" : "asc";
@@ -49,55 +58,60 @@ function SortHeader<TValue>({
   );
 }
 
-function formatDate(date: Date | string | null) {
-  if (!date) return "—";
-  return new Date(date).toLocaleDateString("vi-VN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-}
-
-function formatCurrency(amount: number) {
-  return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(amount);
-}
-
 export function createOrderColumns() {
   return columnHelper.columns([
     columnHelper.accessor("orderCode", {
       header: (info) => <SortHeader label="Mã đơn" columnId="orderCode" info={info} />,
       cell: (info) => (
-        <div className="font-medium">{info.getValue()}</div>
+        <span className="font-mono text-sm font-semibold whitespace-nowrap">
+          {info.getValue()}
+        </span>
       ),
     }),
     columnHelper.accessor("userName", {
-      header: (info) => <SortHeader label="Học viên" columnId="userName" info={info} />,
-      cell: (info) => (
-        <div className="max-w-[200px] truncate">{info.getValue()}</div>
-      ),
+      header: () => <span className="font-medium">Học viên</span>,
+      cell: (info) => {
+        const name = info.getValue() || "—";
+        const email = info.row.original.userEmail;
+        return (
+          <div className="min-w-0 max-w-[240px]">
+            <div className="truncate font-medium">{name}</div>
+            {email && (
+              <div className="truncate text-xs text-muted-foreground">{email}</div>
+            )}
+          </div>
+        );
+      },
     }),
     columnHelper.accessor("itemCount", {
       header: "Số khóa học",
-      cell: (info) => <span>{info.getValue()}</span>,
+      cell: (info) => (
+        <span className="tabular-nums text-sm">{info.getValue() ?? 0}</span>
+      ),
     }),
     columnHelper.accessor("total", {
-      header: (info) => <SortHeader label="Tổng tiền" columnId="total" info={info} />,
-      cell: (info) => <span className="font-medium">{formatCurrency(info.getValue())}</span>,
+      header: (info) => (
+        <SortHeader label="Tổng tiền" columnId="total" info={info} align="end" />
+      ),
+      cell: (info) => (
+        <div className="text-right font-semibold tabular-nums whitespace-nowrap">
+          {formatOrderAmount(info.getValue())}
+        </div>
+      ),
     }),
     columnHelper.accessor("status", {
       header: (info) => <SortHeader label="Trạng thái" columnId="status" info={info} />,
-      cell: (info) => {
-        const status = String(info.getValue()) as OrderStatus;
-        const label = orderStatusLabel[status] ?? "N/A";
-        const className = orderStatusClassName[status] ?? "";
-        return <Badge className={className}>{label}</Badge>;
-      },
+      cell: (info) => (
+        <Badge className={`rounded-full whitespace-nowrap ${getOrderStatusClassName(info.getValue())}`}>
+          {getOrderStatusLabel(info.getValue())}
+        </Badge>
+      ),
     }),
     columnHelper.accessor("createdAt", {
       header: (info) => <SortHeader label="Ngày tạo" columnId="createdAt" info={info} />,
       cell: (info) => (
-        <span className="text-sm text-muted-foreground">
-          {formatDate(info.getValue() as Date)}
+        <span className="text-sm text-muted-foreground whitespace-nowrap">
+          {formatOrderDate(info.getValue() as Date, true)}
         </span>
       ),
     }),

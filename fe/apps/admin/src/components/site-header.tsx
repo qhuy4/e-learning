@@ -16,6 +16,12 @@ const PAGE_TITLES: Record<string, string> = {
   "/coupons/create": "Tạo mã giảm giá",
   "/categories/create": "Tạo danh mục",
   "/settings": "Cài đặt",
+  // Giữ tiêu đề cho các trang được mở qua URL khi mục tương ứng đang ẩn khỏi menu.
+  "/review-reports": "Báo cáo đánh giá",
+  "/achievements": "Thành tựu",
+  "/exams": "Danh sách đề thi",
+  "/exam-types": "Loại đề thi",
+  "/exam-formats": "Định dạng đề thi",
 };
 
 export function SiteHeader() {

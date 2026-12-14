@@ -34,6 +34,9 @@ import QuestionDetailPage from "@/pages/qa/question-detail-page"
 import LessonCommentsPage from "@/pages/lesson-comments/lesson-comments-page"
 import LessonCommentDetailPage from "@/pages/lesson-comments/lesson-comment-detail-page"
 import LoginPage from "@/pages/authen/login-page"
+import ForgotPasswordPage from "@/pages/authen/forgot-password-page"
+import ResetPasswordPage from "@/pages/authen/reset-password-page"
+import LogoutPage from "@/pages/authen/logout-page"
 import TeachingProfilePage from "@/pages/teaching-profile/teaching-profile-page"
 import SessionPricingPage from "@/pages/session-pricing/session-pricing-page"
 import SkillProfilePage from "@/pages/skill-profile/skill-profile-page"
@@ -51,6 +54,8 @@ function MeetingRoomWrapper() {
 export const router = createBrowserRouter([
     { path: "/apply", element: <InstructorApplyPage /> },
     { path: "/activate", element: <InstructorActivatePage /> },
+    // Ngoài 2 route guard để đăng xuất được cả khi token còn hoặc đã hết hạn.
+    { path: "/logout", element: <LogoutPage /> },
     {
         element: <ProtectedRoute/>,
         children: [
@@ -116,6 +121,8 @@ export const router = createBrowserRouter([
         element: <PublicRoute />,
         children: [
             { path: "/login", element: <LoginPage /> },
+            { path: "/forgot-password", element: <ForgotPasswordPage /> },
+            { path: "/reset-password", element: <ResetPasswordPage /> },
         ],
     },
 ]);

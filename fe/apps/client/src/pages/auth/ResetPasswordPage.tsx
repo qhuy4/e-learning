@@ -1,73 +1,168 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
-import { CheckCircle2, Eye, EyeOff, KeyRound, Loader2, XCircle } from "lucide-react";
+import { KeyRound, ShieldAlert } from "lucide-react";
 import { authService } from "@/features/auth/services/auth.service";
+import { Button } from "@fe/components/ui/button";
+import { isStrongPassword, passwordHint } from "@fe/lib/password-rule";
+import {
+    AuthAlert,
+    AuthField,
+    AuthScreen,
+    AuthSubmit,
+} from "./AuthScreen";
 
 export const ResetPasswordPage = () => {
-  const [searchParams] = useSearchParams();
-  const token = searchParams.get("token") ?? "";
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [success, setSuccess] = useState(false);
-  const [error, setError] = useState("");
+    const [searchParams] = useSearchParams();
+    const token = searchParams.get("token") ?? "";
+    const [password, setPassword] = useState("");
+    const [confirmPassword, setConfirmPassword] = useState("");
+    const [submitting, setSubmitting] = useState(false);
+    const [success, setSuccess] = useState(false);
+    const [error, setError] = useState("");
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!token) {
-      setError("This password reset link is invalid or has expired.");
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError("Password confirmation does not match.");
-      return;
-    }
-    setSubmitting(true);
-    setError("");
-    try {
-      await authService.resetPassword({ token, password, confirmPassword });
-      setSuccess(true);
-    } catch {
-      setError("This password reset link is invalid, expired, or already used.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
+    function submit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        if (submitting) return;
 
-  return (
-    <div className="flex min-h-[70vh] items-center justify-center bg-m3-surface px-4 py-12">
-      <div className="w-full max-w-md rounded-2xl bg-m3-surface-container-lowest p-8 shadow-lg">
-        {success ? (
-          <div className="text-center">
-            <CheckCircle2 className="mx-auto size-16 text-[#146a5f]" />
-            <h1 className="mt-5 font-headline-lg font-bold text-m3-on-surface">Password updated</h1>
-            <p className="mt-2 text-m3-on-surface-variant">Your previous sessions have been signed out. Please sign in with your new password.</p>
-            <Link to="/student/login" className="mt-7 inline-flex rounded-full bg-[#F38181] px-6 py-3 font-bold text-white hover:bg-[#e76f6f]">Go to login</Link>
-          </div>
-        ) : (
-          <>
-            <KeyRound className="size-12 text-[#F38181]" />
-            <h1 className="mt-4 font-headline-lg font-bold text-m3-on-surface">Create a new password</h1>
-            <p className="mt-2 text-sm text-m3-on-surface-variant">Use at least 8 characters including uppercase, lowercase, and a special character.</p>
-            <form onSubmit={submit} className="mt-6 space-y-4">
-              <label className="block text-sm font-bold" htmlFor="newPassword">New password</label>
-              <div className="relative">
-                <input id="newPassword" required minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} type={showPassword ? "text" : "password"} className="h-12 w-full rounded-xl bg-m3-surface-container-low px-4 pr-12 outline-none focus:ring-2 focus:ring-[#F38181]/30" />
-                <button type="button" onClick={() => setShowPassword((value) => !value)} className="absolute right-3 top-1/2 -translate-y-1/2 text-m3-on-surface-variant" aria-label="Toggle password visibility">
-                  {showPassword ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
-                </button>
-              </div>
-              <label className="block text-sm font-bold" htmlFor="confirmPassword">Confirm new password</label>
-              <input id="confirmPassword" required minLength={8} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} type={showPassword ? "text" : "password"} className="h-12 w-full rounded-xl bg-m3-surface-container-low px-4 outline-none focus:ring-2 focus:ring-[#F38181]/30" />
-              {error && <p className="flex gap-2 rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-sm font-semibold text-destructive"><XCircle className="size-5 shrink-0" />{error}</p>}
-              <button disabled={submitting} className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#F38181] font-bold text-white disabled:opacity-60">
-                {submitting && <Loader2 className="size-5 animate-spin" />} Reset password
-              </button>
+        if (!token) {
+            setError("Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.");
+            return;
+        }
+        if (!isStrongPassword(password)) {
+            setError(passwordHint);
+            return;
+        }
+        if (password !== confirmPassword) {
+            setError("Mật khẩu nhập lại chưa khớp.");
+            return;
+        }
+
+        setSubmitting(true);
+        setError("");
+        authService
+            .resetPassword({ token, password, confirmPassword })
+            .then(() => setSuccess(true))
+            .catch(() =>
+                setError(
+                    "Không thể đặt lại mật khẩu. Liên kết có thể đã hết hạn hoặc đã được sử dụng.",
+                ),
+            )
+            .finally(() => setSubmitting(false));
+    }
+
+    if (!token && !success) {
+        return (
+            <AuthScreen
+                mode="forgot"
+                title="Liên kết không hợp lệ"
+                description={
+                    <>
+                        Liên kết đặt lại mật khẩu thiếu mã xác thực hoặc đã hết
+                        hạn.
+                    </>
+                }
+            >
+                <div className="auth-screen-done">
+                    <span className="auth-screen-done-icon">
+                        <ShieldAlert size={26} aria-hidden />
+                    </span>
+                    <p className="auth-screen-done-title">
+                        Vui lòng yêu cầu liên kết mới
+                    </p>
+                    <p className="auth-screen-done-copy">
+                        Liên kết chỉ sử dụng được một lần. Bạn hãy gửi lại yêu
+                        cầu đặt lại mật khẩu.
+                    </p>
+                    <div className="auth-screen-done-actions">
+                        <Link to="/student/forgot-password">
+                            <Button>Gửi lại yêu cầu</Button>
+                        </Link>
+                        <Link to="/student/login">
+                            <Button variant="outline">Đăng nhập</Button>
+                        </Link>
+                    </div>
+                </div>
+            </AuthScreen>
+        );
+    }
+
+    if (success) {
+        return (
+            <AuthScreen
+                mode="forgot"
+                title="Đã đổi mật khẩu"
+                description={
+                    <>
+                        Mật khẩu mới của bạn đã được lưu. Hãy đăng nhập lại để
+                        tiếp tục học tập.
+                    </>
+                }
+            >
+                <div className="auth-screen-done">
+                    <span className="auth-screen-done-icon">
+                        <KeyRound size={26} aria-hidden />
+                    </span>
+                    <p className="auth-screen-done-title">
+                        Tài khoản đã sẵn sàng
+                    </p>
+                    <p className="auth-screen-done-copy">
+                        Các phiên đăng nhập trước đó đã được đăng xuất để bảo
+                        mật tài khoản.
+                    </p>
+                    <div className="auth-screen-done-actions">
+                        <Link to="/student/login">
+                            <Button>Đăng nhập ngay</Button>
+                        </Link>
+                    </div>
+                </div>
+            </AuthScreen>
+        );
+    }
+
+    return (
+        <AuthScreen
+            mode="forgot"
+            title="Đặt lại mật khẩu"
+            description={
+                <>
+                    Đặt mật khẩu mới cho tài khoản <strong>PiEMind</strong> của
+                    bạn.
+                </>
+            }
+        >
+            <form onSubmit={submit} className="grid gap-4">
+                <AuthField
+                    label="Mật khẩu mới"
+                    name="password"
+                    password
+                    autoComplete="new-password"
+                    placeholder="Mật khẩu mới"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                />
+                <AuthField
+                    label="Nhập lại mật khẩu"
+                    name="confirmPassword"
+                    password
+                    autoComplete="new-password"
+                    placeholder="Nhập lại mật khẩu"
+                    required
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                />
+                <p className="auth-screen-note">{passwordHint}</p>
+                {error && <AuthAlert>{error}</AuthAlert>}
+                <AuthSubmit busy={submitting}>
+                    {submitting ? "Đang lưu…" : "Đặt lại mật khẩu"}
+                </AuthSubmit>
             </form>
-          </>
-        )}
-      </div>
-    </div>
-  );
+            <p className="auth-screen-switch">
+                Không phải yêu cầu của bạn?{" "}
+                <Link to="/student/login" className="auth-screen-link">
+                    Quay lại đăng nhập
+                </Link>
+            </p>
+        </AuthScreen>
+    );
 };

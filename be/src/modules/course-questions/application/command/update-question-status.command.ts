@@ -3,6 +3,7 @@ export class UpdateQuestionStatusCommand {
     public readonly data: {
       id: number;
       status: number;
+      expectedStatus?: number;
     },
   ) {}
 }

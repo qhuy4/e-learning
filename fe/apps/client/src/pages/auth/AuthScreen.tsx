@@ -5,24 +5,19 @@ import {
     Eye,
     EyeOff,
     GraduationCap,
+    KeyRound,
     Layers3,
     LoaderCircle,
     LockKeyhole,
     Mail,
+    ShieldCheck,
+    Timer,
     UserRound,
 } from "lucide-react";
 import { Input } from "@fe/components/ui/input";
 import { Button } from "@fe/components/ui/button";
 import { isAxiosError } from "axios";
 import "./auth-screen.css";
-
-export const passwordHint =
-    "Tối thiểu 8 ký tự, gồm chữ hoa, chữ thường và ký tự đặc biệt.";
-export const isStrongPassword = (value: string) =>
-    value.length >= 8 &&
-    /[A-Z]/.test(value) &&
-    /[a-z]/.test(value) &&
-    /[^A-Za-z0-9]/.test(value);
 
 export function authError(error: unknown) {
     const payload = isAxiosError(error)
@@ -37,6 +32,8 @@ export function authError(error: unknown) {
     };
 }
 
+export type AuthScreenMode = "login" | "register" | "forgot";
+
 export function AuthScreen({
     title,
     description,
@@ -46,13 +43,12 @@ export function AuthScreen({
     title: string;
     description: ReactNode;
     children: ReactNode;
-    mode?: "login" | "register";
+    mode?: AuthScreenMode;
 }) {
-    const registering = mode === "register";
     return (
         <section className={`auth-screen auth-screen--${mode}`}>
             <div className="auth-screen-layout client-page">
-                <AuthIntro registering={registering} />
+                <AuthIntro mode={mode} />
                 <div className="auth-screen-panel">
                     <h1>{title}</h1>
                     <p className="auth-screen-description">{description}</p>
@@ -81,7 +77,69 @@ const learningBenefits = [
     },
 ];
 
-function AuthIntro({ registering }: { registering: boolean }) {
+const recoverySteps = [
+    {
+        icon: Mail,
+        title: "Kiểm tra hộp thư",
+        description: "Liên kết đặt lại được gửi tới email đăng ký của bạn.",
+    },
+    {
+        icon: Timer,
+        title: "Liên kết có hạn dùng",
+        description: "Hãy hoàn tất đặt lại sớm để liên kết không hết hiệu lực.",
+    },
+    {
+        icon: KeyRound,
+        title: "Mỗi liên kết dùng một lần",
+        description: "Đặt lại xong, bạn quay lại đăng nhập với mật khẩu mới.",
+    },
+];
+
+function AuthIntro({ mode }: { mode: AuthScreenMode }) {
+    if (mode === "forgot") {
+        return (
+            <aside className="auth-screen-intro">
+                <p className="auth-screen-kicker">
+                    <ShieldCheck size={18} aria-hidden />
+                    Bảo mật tài khoản
+                </p>
+                <p className="auth-screen-intro-title">
+                    <span className="auth-screen-title-line">Lấy lại quyền truy cập</span>{" "}
+                    <span className="auth-screen-title-line">
+                        tài khoản <strong>PiEMind</strong>
+                    </span>
+                </p>
+                <p className="auth-screen-intro-copy">
+                    Nhập email đã dùng khi đăng ký, chúng tôi sẽ gửi liên kết
+                    đặt lại mật khẩu cho bạn.
+                </p>
+                <ul className="auth-screen-benefits">
+                    {recoverySteps.map(
+                        ({ icon: Icon, title, description }) => (
+                            <li key={title}>
+                                <span className="auth-screen-benefit-icon">
+                                    <Icon size={21} aria-hidden />
+                                </span>
+                                <div>
+                                    <strong>{title}</strong>
+                                    <p>{description}</p>
+                                </div>
+                            </li>
+                        ),
+                    )}
+                </ul>
+                <img
+                    className="auth-screen-illustration"
+                    src="/auth-login-books.png"
+                    alt=""
+                    width={567}
+                    height={277}
+                />
+            </aside>
+        );
+    }
+
+    const registering = mode === "register";
     return (
         <aside className="auth-screen-intro">
             <p className="auth-screen-kicker">

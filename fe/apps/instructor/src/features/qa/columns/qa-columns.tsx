@@ -29,8 +29,8 @@ export function createQuestionColumns(): ColumnDef<DataTableFeatures, Question>[
       accessorKey: "answerCount",
       header: "Trả lời",
       cell: ({ row }) => (
-        <Badge variant="outline" className="border-0">
-          {row.original.answerCount}
+        <Badge variant="outline" className={row.original.hasInstructorAnswer ? "border-emerald-500/30 text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>
+          {row.original.hasInstructorAnswer ? "Đã trả lời" : "Chưa trả lời"}
         </Badge>
       ),
     },

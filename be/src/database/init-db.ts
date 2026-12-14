@@ -887,7 +887,7 @@ export async function initDatabaseTables(dataSource: DataSource) {
         raw_score INT NOT NULL,
         score_pct INT NOT NULL,
         responses JSONB NOT NULL,
-        form_version VARCHAR(40) NOT NULL,
+        form_version VARCHAR(255) NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
       CREATE INDEX IF NOT EXISTS idx_student_listening_attempts_user_created
