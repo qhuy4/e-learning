@@ -79,10 +79,10 @@ export const CourseReviewsSection: React.FC<CourseReviewsSectionProps> = ({
               <Edit3 className="w-4 h-4" />
               {userReview ? "Chỉnh sửa đánh giá của bạn" : "Viết đánh giá"}
             </button>
-          ) : isEnrolled ? (
+          ) : !isEnrolled ? (
             <div className="inline-flex items-center gap-2 px-4 py-2 bg-piemind-yellow/25 border border-piemind-yellow/60 text-foreground text-sm font-medium rounded-xl">
               <Lock className="w-4 h-4 text-muted-foreground shrink-0" />
-              <span>Cần mua/đăng ký khóa học để viết đánh giá</span>
+              <span>Ghi danh khóa học để viết đánh giá</span>
             </div>
           ) : null}
         </div>
@@ -186,7 +186,7 @@ export const CourseReviewsSection: React.FC<CourseReviewsSectionProps> = ({
       )}
 
       {/* Review Form Modal */}
-      {isFormOpen && (
+      {isFormOpen && canReview && (
         <ReviewFormModal
           courseId={courseId}
           isOpen={isFormOpen}

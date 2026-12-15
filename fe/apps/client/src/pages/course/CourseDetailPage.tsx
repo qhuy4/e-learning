@@ -1,7 +1,8 @@
 import { CourseSuspensionNotice } from '@/features/courses/components/CourseSuspensionNotice';
 import { CourseStatus } from '@/features/courses/types/course.enums';
-import { ChevronRight, School } from "lucide-react";
-import { Link, useParams } from "react-router";
+import { BookOpen, ChevronRight, MessagesSquare, School } from "lucide-react";
+import { Link, useParams, useSearchParams } from "react-router";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@fe/components/ui/tabs";
 import { CourseHeader } from "@/features/courses/components/CourseDetail/CourseHeader";
 import { CourseContent } from "@/features/courses/components/CourseDetail/CourseContent";
 import { CourseSidebar } from "@/features/courses/components/CourseDetail/CourseSidebar";
@@ -11,10 +12,15 @@ import { CourseReviewsSection } from "@/features/reviews/components/CourseReview
 import { useCourseBySlug } from "@/features/courses/hooks/use-courses";
 import { useEnrollmentCheck } from "@/features/enrollment/hooks/use-enrollment";
 import { useAuth } from "@/features/auth/hooks/use-auth";
+import { CourseQuestions } from "@/features/courses/components/CourseDetail/CourseQuestions";
 
 export const CourseDetailPage = () => {
   const { slug } = useParams<{ slug: string }>();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get("tab") === "qa" ? "qa" : "content";
+  const rawQuestionId = Number(searchParams.get("question"));
+  const questionId = Number.isSafeInteger(rawQuestionId) && rawQuestionId > 0 ? rawQuestionId : null;
 
   const { data: course, isLoading, isError } = useCourseBySlug(slug ?? "");
   const rawData = (course as any)?.data ?? course;
@@ -25,6 +31,16 @@ export const CourseDetailPage = () => {
     isAuthenticated,
   );
   const isEnrolled = isAuthenticated && (enrollmentCheck?.enrolled === true || Number(courseData?.status) === CourseStatus.SUSPENDED);
+
+  const selectQuestion = (id: number | null) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set("tab", "qa");
+      if (id === null) next.delete("question");
+      else next.set("question", String(id));
+      return next;
+    }, { preventScrollReset: true });
+  };
 
   if (isLoading) {
     return (
@@ -73,7 +89,7 @@ export const CourseDetailPage = () => {
       {Number(courseData.status) === CourseStatus.SUSPENDED && <CourseSuspensionNotice />}
 
       {/* Course Header Hero */}
-      <CourseHeader course={courseData} isEnrolled={isEnrolled} />
+      <CourseHeader course={courseData} showReviewStats />
 
       {/* Learning Outcomes */}
       <CourseLearningOutcomes course={courseData} />
@@ -82,7 +98,35 @@ export const CourseDetailPage = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Main Content */}
         <main className="lg:col-span-8 flex flex-col gap-6">
-          <CourseContent course={courseData} isEnrolled={isEnrolled} />
+            <Tabs value={activeTab} onValueChange={(tab) => {
+              if (tab === "qa") selectQuestion(null);
+              else setSearchParams((current) => {
+                const next = new URLSearchParams(current);
+                next.delete("tab");
+                next.delete("question");
+                return next;
+              }, { preventScrollReset: true });
+            }} className="gap-5">
+              <TabsList aria-label="Khám phá khóa học" variant="line" className="h-auto w-full justify-start gap-3 border-b border-border p-0 sm:gap-6">
+                <TabsTrigger value="content" className="h-auto flex-none gap-2 rounded-none px-1 py-3 font-semibold after:bottom-[-1px] after:bg-primary group-data-horizontal/tabs:after:bottom-[-1px] sm:px-2">
+                  <BookOpen className="size-4" /> Nội dung <span className="hidden sm:inline">khóa học</span>
+                </TabsTrigger>
+                <TabsTrigger value="qa" className="h-auto flex-none gap-2 rounded-none px-1 py-3 font-semibold after:bg-primary group-data-horizontal/tabs:after:bottom-[-1px] sm:px-2">
+                  <MessagesSquare className="size-4" /> Hỏi đáp chung
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="content"><CourseContent course={courseData} isEnrolled={isEnrolled} /></TabsContent>
+              <TabsContent value="qa">
+                <CourseQuestions
+                  key={`${user?.id ?? "guest"}:${courseData.id}`}
+                  courseId={Number(courseData.id)}
+                  viewerId={isAuthenticated ? user?.id : undefined}
+                  courseSlug={courseData.slug}
+                  questionId={questionId}
+                  onSelectQuestion={selectQuestion}
+                />
+              </TabsContent>
+            </Tabs>
         </main>
 
         {/* Right: Sidebar */}
@@ -92,7 +136,7 @@ export const CourseDetailPage = () => {
       </div>
 
       {/* Đánh giá từ học viên */}
-      {isEnrolled && <CourseReviewsSection courseId={courseData.id} isEnrolled />}
+      <CourseReviewsSection key={courseData.id} courseId={courseData.id} isEnrolled={isEnrolled} />
 
       {/* Related Courses */}
       {slug && <RelatedCourses courseSlug={slug} />}

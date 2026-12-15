@@ -37,7 +37,9 @@ export class CourseQuestionRepository implements ICourseQuestionRepository {
       query.andWhere('q.course_id = :courseId', { courseId });
     }
 
-    if (status !== undefined) {
+    if (status === 0) {
+      query.andWhere('q.status IN (0, 3)');
+    } else if (status !== undefined) {
       query.andWhere('q.status = :status', { status });
     }
 
@@ -77,19 +79,33 @@ export class CourseQuestionRepository implements ICourseQuestionRepository {
     const entity = await this.repository.findOne({
       where: { id: id.toString() },
       relations: { course: true, user: true, answers: { user: true } },
-      order: { answers: { createdAt: 'ASC' } },
+      order: { answers: { createdAt: 'ASC', id: 'ASC' } },
     });
     if (!entity) return null;
     return CourseQuestionMapper.toDomain(entity);
   }
 
-  async updateStatus(id: number, status: number) {
-    await this.repository.update(id.toString(), { status });
+  async updateStatus(id: number, status: number, expectedStatus?: number) {
+    const where = expectedStatus === undefined
+      ? { id: String(id) }
+      : { id: String(id), status: expectedStatus };
+    const { affected } = await this.repository.update(where, { status });
+    if (!affected) return null;
     return this.findById(id);
   }
 
   async delete(id: number) {
-    await this.repository.delete(id.toString());
+    await this.repository.manager.transaction(async (manager) => {
+      const questions = manager.getRepository(CourseQuestionOrmEntity);
+      const question = await questions.findOne({
+        where: { id: String(id) },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!question) return;
+
+      await manager.getRepository(CourseQuestionAnswerOrmEntity).delete({ questionId: question.id });
+      await questions.delete(question.id);
+    });
   }
 
   async updateAnswerStatus(id: number, status: number) {

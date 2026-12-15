@@ -1,5 +1,5 @@
 import { ICommandHandler, CommandHandler } from '@nestjs/cqrs';
-import { Inject } from '@nestjs/common';
+import { ConflictException, Inject } from '@nestjs/common';
 import { UpdateQuestionStatusCommand } from '@/modules/course-questions/application/command/update-question-status.command';
 import {
   ICourseQuestionRepository,
@@ -20,6 +20,12 @@ export class UpdateQuestionStatusHandler implements ICommandHandler<UpdateQuesti
     if (!existing) {
       throw new AppException(ErrorCode.COURSE_QUESTION_NOT_FOUND, 404);
     }
-    return this.questionRepository.updateStatus(command.data.id, command.data.status);
+    const updated = await this.questionRepository.updateStatus(
+      command.data.id,
+      command.data.status,
+      command.data.expectedStatus,
+    );
+    if (!updated) throw new ConflictException('Trạng thái câu hỏi đã thay đổi. Vui lòng tải lại.');
+    return updated;
   }
 }

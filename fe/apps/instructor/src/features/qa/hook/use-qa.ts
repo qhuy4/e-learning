@@ -33,8 +33,9 @@ export function useUpdateQuestionStatus() {
   return useMutation({
     mutationFn: ({ id, status }: { id: number; status: number }) =>
       qaService.updateQuestionStatus(id, status),
-    onSuccess: () => {
+    onSuccess: (_, { id }) => {
       queryClient.invalidateQueries({ queryKey: ["instructor-questions"] });
+      queryClient.invalidateQueries({ queryKey: ["instructor-question-detail", id] });
     },
   });
 }

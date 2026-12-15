@@ -77,7 +77,7 @@ export const LearningTabs = ({
             [
               ['overview', 'Tổng quan'],
               ...(lesson.type === 'quiz' ? [] : [['notes', 'Ghi chú']]),
-              ['qa', 'Hỏi đáp'],
+              ['qa', 'Thảo luận bài học'],
               ['resources', 'Tài liệu'],
             ] as Array<[string, string]>
           ).map(([value, label]) => (
@@ -106,6 +106,11 @@ export const LearningTabs = ({
 
         {/* TAB HỎI ĐÁP — bình luận nhiều cấp, giảng viên trả lời trực tiếp */}
         <TabsContent value="qa" className="pt-4 focus-visible:outline-none focus-visible:ring-0">
+          {courseSlug && (
+            <Link to={`/courses/${courseSlug}?tab=qa`} className="mb-3 inline-flex text-sm font-semibold text-piemind-pink hover:underline">
+              Mở hỏi đáp chung của khóa học →
+            </Link>
+          )}
           <LessonComments lessonId={lesson.id} />
         </TabsContent>
 

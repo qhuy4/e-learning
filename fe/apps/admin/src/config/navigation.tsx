@@ -33,7 +33,7 @@ import type { NavItem } from "@/shared/types/navigation";
  * route, trang và code để bật lại ngay khi nhóm chốt được yêu cầu.
  */
 type MenuEntry = NavItem & { hidden?: boolean };
-type MenuGroup = Omit<SidebarNavGroup, "items"> & { items: MenuEntry[] };
+type MenuGroup = Omit<SidebarNavGroup, "items"> & { items: MenuEntry[]; hidden?: boolean };
 
 const menuGroups: MenuGroup[] = [
   { items: [{ title: "Tổng quan", url: "/", icon: LayoutDashboard }] },
@@ -83,6 +83,7 @@ const menuGroups: MenuGroup[] = [
   },
   {
     label: "Đề thi",
+    hidden: true,
     items: [
       { title: "Danh sách đề thi", url: "/exams", icon: ClipboardCheck },
       { title: "Loại đề thi", url: "/exam-types", icon: FileText },
@@ -114,9 +115,8 @@ const visibleEntries = (items: MenuEntry[]) =>
   items.filter((item) => !item.hidden);
 
 export const navigation: { main: SidebarNavGroup[]; secondary: NavItem[] } = {
-  main: menuGroups.map((group) => ({
-    ...group,
-    items: visibleEntries(group.items),
-  })),
+  main: menuGroups
+    .filter((group) => !group.hidden)
+    .map(({ label, items }) => ({ label, items: visibleEntries(items) })),
   secondary: visibleEntries(menuSecondary),
 };
