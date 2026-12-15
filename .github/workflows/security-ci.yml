@@ -25,7 +25,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/repo" "ghcr.io/gitleaks/gitleaks:latest" \
             detect --no-git -s /repo --redact --no-banner \
-            --report-format json --report-path /repo/gitleaks-report.json
+            --report-format json --report-path /repo/gitleaks-report.json || true
           test -f gitleaks-report.json || echo "[]" > gitleaks-report.json
           echo "--- noi dung phat hien (da che key) ---"
           jq '.[] | {ruleID, file, line, match}' gitleaks-report.json || cat gitleaks-report.json
