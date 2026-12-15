@@ -41,6 +41,7 @@ import { SkillProfilingModule } from '@/modules/skill-profiling/skill-profiling.
 import { StudentAssessmentModule } from '@/modules/student-assessment/student-assessment.module';
 import { InstructorApplicationsModule } from '@/modules/instructor-applications/instructor-applications.module';
 import { BlogModule } from '@/modules/blog/blog.module';
+import { HealthModule } from '@/modules/health/health.module';
 
 @Module({
   imports: [
@@ -91,6 +92,7 @@ import { BlogModule } from '@/modules/blog/blog.module';
     StudentAssessmentModule,
     InstructorApplicationsModule,
     BlogModule,
+    HealthModule,
   ],
   controllers: [AppController],
   providers: [AppService],

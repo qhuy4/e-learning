@@ -12,6 +12,8 @@
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main.js",
+    "migration:run": "node dist/database/run-migrations.js",
+    "migration:mark": "node dist/database/run-migrations.js --mark-all",
     "seed:exams": "ts-node src/database/seed-exams.ts",
     "seed:matching-demo": "ts-node src/database/seed-matching-demo.ts",
     "eval:skill-match": "ts-node src/database/evaluate-skill-match.ts",
