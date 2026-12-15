@@ -32,18 +32,20 @@ fi
 rollback_internal() {
   if (( have_old )); then
     echo "Deploy failed; pinning containers back to the previous release" >&2
-    "${old[@]}" up -d --no-deps --wait --wait-timeout 120 backend frontend || true
+    "${old[@]}" up -d --no-deps --wait --wait-timeout 120 backend frontend < /dev/null || true
   fi
 }
 trap rollback_internal ERR
 
-"${compose[@]}" pull backend frontend
+# Moi lenh docker phai gan '< /dev/null': docker de no duyet het stdin cua
+# chinh script (neu script van duoc chay kieu 'bash -s < deploy.sh').
+"${compose[@]}" pull backend frontend < /dev/null
 
 # Chạy SQL migration từ image MỚI trước khi đổi container.
 # Ledger schema_migrations + baseline tự động (xem run-migrations.ts).
-"${compose[@]}" run --rm --no-deps backend node dist/database/run-migrations.js
+"${compose[@]}" run --rm --no-deps -T backend node dist/database/run-migrations.js < /dev/null
 
-"${compose[@]}" up -d --no-deps --wait --wait-timeout 120 backend frontend
+"${compose[@]}" up -d --no-deps --wait --wait-timeout 120 backend frontend < /dev/null
 
 # Smoke test nội bộ: /health ping DB thật + API sống + release.txt đúng SHA.
 curl -fsS --retry 5 --retry-connrefused 'http://127.0.0.1:3001/health' \

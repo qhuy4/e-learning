@@ -124,13 +124,26 @@ jobs:
           umask 077
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      # Chay script tu file tren /tmp (khong pipe stdin): 'bash -s < script'
+      # bi docker hap het stdin -> mat phan cuoi script van chay (exit 0).
+      - name: Copy release scripts to VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          scp -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            .github/release/deploy.sh \
+            "$VPS_USER@$VPS_HOST:/tmp/deploy-$GITHUB_RUN_ID.sh"
+          scp -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            .github/release/rollback.sh \
+            "$VPS_USER@$VPS_HOST:/tmp/rollback-$GITHUB_RUN_ID.sh"
       - name: Deploy to VPS
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
         run: |
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$VPS_USER@$VPS_HOST" \
-            "bash -s -- $GITHUB_SHA" < .github/release/deploy.sh
+            "bash /tmp/deploy-$GITHUB_RUN_ID.sh $GITHUB_SHA"
       - name: Check public release endpoints
         run: |
           curl -fsS --retry 3 --retry-delay 5 'https://api.piemind.tech/health' | jq -e '.success == true'
@@ -146,7 +159,15 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
         run: |
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$VPS_USER@$VPS_HOST" \
-            "bash -s" < .github/release/rollback.sh
+            "bash /tmp/rollback-$GITHUB_RUN_ID.sh"
+      - name: Remove release script copies
+        if: always()
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$VPS_USER@$VPS_HOST" \
+            "rm -f /tmp/deploy-$GITHUB_RUN_ID.sh /tmp/rollback-$GITHUB_RUN_ID.sh"
       - name: Release timing summary
         if: always()
         run: |
@@ -163,24 +184,3 @@ jobs:
             echo "- deploy_done_at: $deploy_done_at"
             echo "- elapsed: **${elapsed_min} min** (muc tieu <= 15 min)"
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Notify release result
-        if: always()
-        env:
-          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          if [[ -z "$BOT_TOKEN" || -z "$CHAT_ID" ]]; then
-            echo "Telegram secrets missing; skip notification."
-            exit 0
-          fi
-          case "${{ job.status }}" in
-            success)   icon="✅" ;;
-            cancelled) icon="⛔" ;;
-            *)         icon="❌" ;;
-          esac
-          msg=$(printf '%s PieMind release %s\nsha: %s\nstatus: %s\n%s' \
-            "$icon" "${{ github.ref_name }}" "${GITHUB_SHA::7}" "${{ job.status }}" "$RUN_URL")
-          curl -fsS -m 10 -X POST "https://api.telegram.org/bot$BOT_TOKEN/sendMessage" \
-            --data-urlencode "chat_id=$CHAT_ID" \
-            --data-urlencode "text=$msg" || true
