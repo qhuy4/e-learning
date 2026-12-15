@@ -11,9 +11,11 @@
 // ============================================================
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const feRoot = new URL('..', import.meta.url).pathname.replace(/^\//, '');
+// dirname + fileURLToPath: duong dan tuyet doi dung ca Windows/Linux
+const feRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const apps = ['admin', 'client', 'instructor'];
 const baselinePath = join(feRoot, 'lint-baseline.json');
 const updateMode = process.argv.includes('--update');
