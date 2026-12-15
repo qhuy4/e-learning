@@ -3,6 +3,18 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Brackets } from 'typeorm';
 import { GetInstructorQuestionsQuery } from '@/modules/course-questions/application/query/get-instructor-questions.query';
 import { CourseQuestionOrmEntity } from '@/modules/course-questions/infrastructure/entity/course-question.orm-entity';
+import { CourseQuestionAnswerOrmEntity } from '@/modules/course-questions/infrastructure/entity/course-question-answer.orm-entity';
+
+// The last visible turn from either participant determines who should respond next.
+const ownerReplied = `COALESCE((
+  SELECT reply.user_id = :instructorId
+  FROM course_question_answers reply
+  WHERE reply.question_id = q.id
+    AND reply.status = 1
+    AND reply.user_id IN (q.user_id, :instructorId)
+  ORDER BY reply.id DESC
+  LIMIT 1
+), FALSE)`;
 
 @QueryHandler(GetInstructorQuestionsQuery)
 export class GetInstructorQuestionsHandler implements IQueryHandler<GetInstructorQuestionsQuery> {
@@ -13,7 +25,7 @@ export class GetInstructorQuestionsHandler implements IQueryHandler<GetInstructo
 
   async execute(query: GetInstructorQuestionsQuery) {
     const { instructorId, options } = query;
-    const { page, limit, courseId, status, keyword } = options;
+    const { page, limit, courseId, status, keyword, answerState } = options;
 
     const qb = this.repo
       .createQueryBuilder('q')
@@ -25,8 +37,14 @@ export class GetInstructorQuestionsHandler implements IQueryHandler<GetInstructo
       qb.andWhere('q.course_id = :courseId', { courseId });
     }
 
-    if (status !== undefined) {
+    if (status === 0) {
+      qb.andWhere('q.status IN (0, 3)');
+    } else if (status !== undefined) {
       qb.andWhere('q.status = :status', { status });
+    }
+
+    if (answerState) {
+      qb.andWhere(answerState === 'answered' ? ownerReplied : `NOT ${ownerReplied}`);
     }
 
     if (keyword) {
@@ -39,23 +57,27 @@ export class GetInstructorQuestionsHandler implements IQueryHandler<GetInstructo
       );
     }
 
-    qb.orderBy('q.last_activity_at', 'DESC')
+    qb.orderBy('q.last_activity_at', 'DESC', 'NULLS LAST')
+      .addOrderBy('q.id', 'DESC')
       .skip((page - 1) * limit)
       .take(limit);
 
     const [entities, total] = await qb.getManyAndCount();
 
-    const ids = entities.map((e) => Number(e.id));
-    const answerCounts: Record<number, number> = {};
+    const ids = entities.map((e) => e.id);
+    const answersByQuestion = new Map<string, { count: number; owner_replied: boolean }>();
     if (ids.length > 0) {
-      const counts = await this.repo.query<
-        Array<{ question_id: string; count: number }>
-      >(
-        `SELECT question_id, COUNT(*)::int AS count FROM course_question_answers WHERE question_id = ANY($1) GROUP BY question_id`,
-        [ids.map(String)],
-      );
+      const counts = await this.repo.createQueryBuilder('q')
+        .select('q.id', 'question_id')
+        .addSelect((count) => count.select('COUNT(*)::int')
+          .from(CourseQuestionAnswerOrmEntity, 'a')
+          .where('a.question_id = q.id'), 'count')
+        .addSelect(ownerReplied, 'owner_replied')
+        .where('q.id IN (:...ids)', { ids })
+        .setParameter('instructorId', instructorId)
+        .getRawMany<{ question_id: string; count: number; owner_replied: boolean }>();
       for (const row of counts) {
-        answerCounts[Number(row.question_id)] = row.count;
+        answersByQuestion.set(row.question_id, row);
       }
     }
 
@@ -71,7 +93,8 @@ export class GetInstructorQuestionsHandler implements IQueryHandler<GetInstructo
         ? { id: Number(q.course.id), title: q.course.title }
         : undefined,
       user: q.user ? { id: Number(q.user.id), name: q.user.name } : undefined,
-      answerCount: answerCounts[Number(q.id)] ?? 0,
+      answerCount: answersByQuestion.get(q.id)?.count ?? 0,
+      hasInstructorAnswer: answersByQuestion.get(q.id)?.owner_replied ?? false,
     }));
 
     return {

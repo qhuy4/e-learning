@@ -31,6 +31,7 @@ export const NotificationType = {
 
   // Course Q&A
   QUESTION_CREATED: 'question.created',
+  QUESTION_FOLLOWED_UP: 'question.followed_up',
   QUESTION_ANSWERED: 'question.answered',
   ANSWER_ACCEPTED: 'answer.accepted',
 

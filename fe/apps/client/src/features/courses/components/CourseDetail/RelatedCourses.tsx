@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { BookOpen, Star, Heart } from "lucide-react";
+import { BookOpen, Star } from "lucide-react";
 import { useRelatedCourses } from "@/features/courses/hooks/use-courses";
 import { formatVND } from "@fe/lib/utils";
 import type { CatalogCourse } from "../Catalog/types";
@@ -56,12 +56,6 @@ export const RelatedCourses = ({ courseSlug }: RelatedCoursesProps) => {
                   }}
                 />
               )}
-              <button
-                onClick={(e) => e.preventDefault()}
-                className="absolute top-3 right-3 w-8 h-8 rounded-full bg-card/90 backdrop-blur shadow-sm flex items-center justify-center text-muted-foreground hover:text-piemind-pink hover:bg-card transition-colors"
-              >
-                <Heart className="w-4 h-4" />
-              </button>
             </div>
 
             <div className="p-4">

@@ -1,4 +1,3 @@
-import { requireSuspendedCourseAccess } from '@/modules/courses/application/require-course-visibility';
 import { DataSource } from 'typeorm';
 import {
   Controller,
@@ -9,6 +8,8 @@ import {
   Body,
   ParseIntPipe,
   UseGuards,
+  NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
@@ -23,6 +24,9 @@ import { CourseQuestionsPage } from '@/modules/course-questions/application/quer
 import { CreateQuestionResult } from '@/modules/course-questions/application/command/create-question.command';
 import { AnswerQuestionResult } from '@/modules/course-questions/application/command/answer-question.command';
 import { CourseQuestion } from '@/modules/course-questions/domain/entity/course-question.entity';
+import { requireCourseQuestionAccess } from '../application/require-course-question-access';
+import { isVisibleCourseQuestion } from '../domain/course-question-status';
+import { CourseQuestionContentDto } from './dto/course-question-content.dto';
 
 @Controller()
 export class StudentCourseQuestionsController {
@@ -41,14 +45,14 @@ export class StudentCourseQuestionsController {
     @Query('limit') limit?: string,
     @Query('status') status?: string,
   ) {
-    await requireSuspendedCourseAccess(this.db, courseId, userId);
+    await requireCourseQuestionAccess(this.db, courseId, userId);
     const result = await this.queryBus.execute<
       GetCourseQuestionsQuery,
       CourseQuestionsPage
     >(
       new GetCourseQuestionsQuery(courseId, {
-        page: page ? parseInt(page, 10) : 1,
-        limit: limit ? parseInt(limit, 10) : 10,
+        page: Math.min(100_000, Math.max(1, parseInt(page ?? '', 10) || 1)),
+        limit: Math.min(50, Math.max(1, parseInt(limit ?? '', 10) || 10)),
         status: status !== undefined ? parseInt(status, 10) : undefined,
       }),
     );
@@ -72,8 +76,9 @@ export class StudentCourseQuestionsController {
   async createQuestion(
     @CurrentUser('id') userId: number,
     @Param('courseId', ParseIntPipe) courseId: number,
-    @Body('content') content: string,
+    @Body() { content }: CourseQuestionContentDto,
   ) {
+    await requireCourseQuestionAccess(this.db, courseId, userId);
     return this.commandBus.execute<CreateQuestionCommand, CreateQuestionResult>(
       new CreateQuestionCommand(courseId, userId, content),
     );
@@ -82,12 +87,33 @@ export class StudentCourseQuestionsController {
   @Get('course-questions/:id')
   @UseGuards(JwtOptionalAuthGuard)
   async findOne(@Param('id', ParseIntPipe) id: number, @CurrentUser('id') userId?: number) {
-    const question = await this.queryBus.execute<
-      GetAdminQuestionDetailQuery,
-      CourseQuestion
-    >(new GetAdminQuestionDetailQuery({ id }));
-    await requireSuspendedCourseAccess(this.db, question.courseId, userId);
-    return AdminQuestionResponseMapper.toResponse(question);
+    const { question, instructorId } = await this.getVisibleQuestion(id, userId);
+    const answers = (question.answers ?? [])
+      .filter((answer) => answer.status === 1)
+      .map((answer) => ({ ...answer, isInstructor: answer.userId === instructorId }));
+    return {
+      ...AdminQuestionResponseMapper.toResponse(question),
+      courseId: question.courseId,
+      userId: question.userId,
+      answers,
+      answerCount: answers.length,
+    };
+  }
+
+  @Post('course-questions/:id/follow-ups')
+  @UseGuards(JwtAuthGuard)
+  async createFollowUp(
+    @CurrentUser('id') userId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() { content }: CourseQuestionContentDto,
+  ) {
+    const { question } = await this.getVisibleQuestion(id, userId);
+    if (question.userId !== Number(userId)) {
+      throw new ForbiddenException('Chỉ người đặt câu hỏi mới có thể hỏi tiếp.');
+    }
+    return this.commandBus.execute<AnswerQuestionCommand, AnswerQuestionResult>(
+      new AnswerQuestionCommand(id, userId, content),
+    );
   }
 
   @Post('course-questions/:id/answers')
@@ -95,10 +121,23 @@ export class StudentCourseQuestionsController {
   async createAnswer(
     @CurrentUser('id') userId: number,
     @Param('id', ParseIntPipe) id: number,
-    @Body('content') content: string,
+    @Body() { content }: CourseQuestionContentDto,
   ) {
+    await this.getVisibleQuestion(id, userId);
     return this.commandBus.execute<AnswerQuestionCommand, AnswerQuestionResult>(
       new AnswerQuestionCommand(id, userId, content),
     );
+  }
+
+  private async getVisibleQuestion(id: number, userId?: number) {
+    const question = await this.queryBus.execute<
+      GetAdminQuestionDetailQuery,
+      CourseQuestion
+    >(new GetAdminQuestionDetailQuery({ id }));
+    if (!isVisibleCourseQuestion(question.status)) {
+      throw new NotFoundException('Không tìm thấy câu hỏi.');
+    }
+    const instructorId = await requireCourseQuestionAccess(this.db, question.courseId, userId);
+    return { question, instructorId };
   }
 }

@@ -21,7 +21,7 @@ export interface ICourseQuestionRepository {
 
   findById(id: number): Promise<CourseQuestion | null>;
 
-  updateStatus(id: number, status: number): Promise<CourseQuestion | null>;
+  updateStatus(id: number, status: number, expectedStatus?: number): Promise<CourseQuestion | null>;
 
   delete(id: number): Promise<void>;
 
