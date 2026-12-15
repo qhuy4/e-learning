@@ -10,6 +10,10 @@ build/
 .next/
 out/
 
+# Uploaded files
+uploads/
+be/uploads/
+
 
 coverage/
 .nyc_output/
@@ -78,3 +82,14 @@ pids
 
 # Diagnostic reports (https://nodejs.org/api/report.html)
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+
+# Local-only files (không commit / không merge / không push)
+SoDo/
+.opencode/
+Diagram/
+
+# Production deploy artifacts (chi ignore thứ nhạy cảm, GIỮ file docs/monitoring)
+deploy/.env
+deploy/data/
+deploy/backups/
+deploy/certbot/

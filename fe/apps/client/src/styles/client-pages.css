@@ -1,0 +1,50 @@
+.client-page {
+    width: 100%;
+    max-width: 1200px;
+    margin-inline: auto;
+    padding-inline: clamp(1rem, 3vw, 2rem);
+}
+
+.client-page.client-page-wide {
+    max-width: 1280px;
+}
+
+.client-page-description {
+    color: var(--m3-on-surface-variant);
+    font-family: "Nunito", system-ui, sans-serif;
+    font-size: var(--text-base);
+    font-weight: 400;
+    line-height: var(--leading-relaxed);
+}
+
+.course-select {
+    background: light-dark(#fff, var(--background));
+    font-family: system-ui, sans-serif;
+}
+
+.course-select[data-slot="select-trigger"] {
+    min-height: 2.35rem;
+    border-color: var(--border);
+}
+
+.course-select[data-slot="select-trigger"]:is(
+        :focus-visible,
+        [aria-expanded="true"]
+    ) {
+    border-color: light-dark(#bb393a, #ff9d97);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 24%, transparent);
+}
+
+.course-select [role="option"][aria-selected="true"] {
+    background: light-dark(#fdf0f3, #38212a);
+    color: light-dark(#96364c, #ffc1ce);
+}
+
+.course-select [role="option"]:is([data-highlighted], :hover, :focus) {
+    background: light-dark(#fae0e7, #492934);
+    color: light-dark(#872d43, #ffd3dd);
+}
+
+.course-select [role="option"] :is(span, svg) {
+    color: inherit;
+}
