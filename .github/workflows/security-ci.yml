@@ -1,0 +1,77 @@
+name: Security Scan
+
+# Chạy trên PR (gate) + định kỳ quét lại default branch.
+# Chính sách: CRITICAL chặn merge; HIGH ghi nhận + fix trong 7 ngày.
+on:
+  workflow_call:
+  pull_request:
+    branches: [main, dev, production]
+  schedule:
+    # 02:20 sáng thứ Sáu giờ ICT — quét lại default branch ngoài chu kỳ PR
+    - cron: "20 19 * * 4"
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    name: Quét secret cứng trong mã nguồn (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Gitleaks detect
+        run: |
+          docker run --rm -v "$PWD:/repo" "zricethezav/gitleaks:v8" \
+            detect -s /repo --redact --no-banner \
+            --report-format json --report-path /repo/gitleaks-report.json
+          test -f gitleaks-report.json || echo "[]" > gitleaks-report.json
+          findings=$(jq 'length' gitleaks-report.json)
+          echo "secret findings: $findings" >> "$GITHUB_STEP_SUMMARY"
+          test "$findings" -eq 0
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gitleaks-report-${{ github.run_id }}
+          path: gitleaks-report.json
+          retention-days: 30
+
+  deps-audit:
+    name: Quét phụ thuộc (npm audit — ${{ matrix.dir }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [be, fe]
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ${{ matrix.dir }}/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: npm audit (gate = CRITICAL)
+        run: |
+          npm audit --audit-level=low --json > audit-report.json || true
+          critical=$(jq -r '.metadata.vulnerabilities.critical // 0' audit-report.json)
+          high=$(jq -r '.metadata.vulnerabilities.high // 0' audit-report.json)
+          {
+            echo "### npm audit ${{ matrix.dir }}"
+            echo "- high: $high (fix trong 7 ngày)"
+            echo "- critical: $critical (chặn merge)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$critical" -eq 0
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-${{ matrix.dir }}-${{ github.run_id }}
+          path: ${{ matrix.dir }}/audit-report.json
+          retention-days: 30

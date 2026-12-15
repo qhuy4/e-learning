@@ -2,13 +2,13 @@
 name: PieMind Backend CI
 
 on:
+  workflow_call:
   workflow_dispatch:
 
   push:
     branches:
       - main
       - dev
-      - production
     paths:
       - "be/**"
       - ".github/workflows/backend-ci.yml"
