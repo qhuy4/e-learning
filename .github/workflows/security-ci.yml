@@ -27,6 +27,8 @@ jobs:
             detect --no-git -s /repo --redact --no-banner \
             --report-format json --report-path /repo/gitleaks-report.json
           test -f gitleaks-report.json || echo "[]" > gitleaks-report.json
+          echo "--- noi dung phat hien (da che key) ---"
+          jq '.[] | {ruleID, file, line, match}' gitleaks-report.json || cat gitleaks-report.json
           findings=$(jq 'length' gitleaks-report.json)
           echo "secret findings: $findings" >> "$GITHUB_STEP_SUMMARY"
           test "$findings" -eq 0
