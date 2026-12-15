@@ -20,8 +20,8 @@ sha=$(sed -nE 's/.*e-learning-be:([0-9a-f]{40})[[:space:]]*$/\1/p' compose.previ
 [[ $sha =~ ^[0-9a-f]{40}$ ]]
 
 compose=(docker compose -f compose.yaml -f compose.override.yaml -f compose.previous.yaml)
-"${compose[@]}" pull backend frontend
-"${compose[@]}" up -d --no-deps --wait --wait-timeout 120 backend frontend
+"${compose[@]}" pull backend frontend < /dev/null
+"${compose[@]}" up -d --no-deps --wait --wait-timeout 120 backend frontend < /dev/null
 
 # Verify đúng bản good: backend healthy + 3 site FE đúng SHA cũ.
 curl -fsS --retry 5 --retry-connrefused 'http://127.0.0.1:3001/health' \
