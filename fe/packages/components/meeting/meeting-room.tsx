@@ -6,6 +6,8 @@ import {
     RoomEvent,
     Track,
     type Participant,
+    type RemoteTrackPublication,
+    type TrackPublication,
 } from "livekit-client";
 import {
     Loader2,
@@ -117,7 +119,7 @@ export function MeetingRoom({ meetingRoomId, userName, locale, backTo, joinMeeti
     const remoteStageRef = useRef<HTMLDivElement>(null);
     const remoteFeedRef = useRef<HTMLDivElement>(null);
     const localVideoRef = useRef<HTMLDivElement>(null);
-    const attachedRef = useRef<HTMLMediaElement[]>([]);
+    const attachedRef = useRef(new Map<Track, HTMLMediaElement>());
     const connectTokenRef = useRef(0);
 
     const [connectionState, setConnectionState] = useState<ConnectionState>(
@@ -179,55 +181,52 @@ export function MeetingRoom({ meetingRoomId, userName, locale, backTo, joinMeeti
         setIsScreenShareOn(local.isScreenShareEnabled);
     }, [copy.remoteRole, localName]);
 
-    const clearAttachments = useCallback(() => {
-        attachedRef.current.forEach((element) => element.remove());
-        attachedRef.current = [];
+    const detachRemoteTrack = useCallback((track: Track) => {
+        const element = attachedRef.current.get(track);
+        if (!element) return;
+        track.detach(element);
+        element.remove();
+        attachedRef.current.delete(track);
     }, []);
 
-    const attachRemoteTrack = useCallback(
-        (
-            track: {
-                kind: string;
-                attach: () => HTMLMediaElement;
-                sid?: string;
-            },
-            isScreen: boolean,
-        ) => {
-            const stage = remoteFeedRef.current;
-            if (!stage) return;
+    const clearAttachments = useCallback(() => {
+        for (const track of attachedRef.current.keys()) detachRemoteTrack(track);
+    }, [detachRemoteTrack]);
 
-            if (track.kind === "audio") {
+    const attachRemoteTrack = useCallback(
+        (track: Track, publication: RemoteTrackPublication) => {
+            if (attachedRef.current.has(track)) return;
+
+            if (track.kind === Track.Kind.Audio) {
                 const element = track.attach();
                 element.autoplay = true;
                 if (track.sid) element.dataset.sid = track.sid;
                 document.body.appendChild(element);
-                attachedRef.current.push(element);
+                attachedRef.current.set(track, element);
                 return;
             }
 
-            if (track.kind === "video") {
+            const stage = remoteFeedRef.current;
+            if (stage && track.kind === Track.Kind.Video) {
+                const isScreen = publication.source === Track.Source.ScreenShare;
+                const feed = isScreen ? "screen" : "camera";
+                for (const [previousTrack, element] of attachedRef.current) {
+                    if (element.dataset.feed === feed) detachRemoteTrack(previousTrack);
+                }
+
                 const element = track.attach() as HTMLVideoElement;
                 element.autoplay = true;
                 element.playsInline = true;
-                element.className = "w-full h-full object-contain bg-black";
-
-                const feed = isScreen ? "screen" : "camera";
-                stage
-                    .querySelectorAll(`[data-feed='${feed}']`)
-                    .forEach((node) => node.remove());
-                if (isScreen) {
-                    stage
-                        .querySelectorAll("[data-feed='camera']")
-                        .forEach((node) => node.remove());
-                }
-
+                element.hidden = publication.isMuted;
+                // Keep the camera attached under the shared screen so it can be revealed when sharing stops.
+                element.className = `absolute inset-0 h-full w-full bg-black object-contain ${isScreen ? "z-10" : "z-0"}`;
                 element.dataset.feed = feed;
                 if (track.sid) element.dataset.sid = track.sid;
                 stage.appendChild(element);
-                attachedRef.current.push(element);
+                attachedRef.current.set(track, element);
             }
         },
-        [],
+        [detachRemoteTrack],
     );
 
     const attachLocalCamera = useCallback(async (room: Room) => {
@@ -344,31 +343,13 @@ export function MeetingRoom({ meetingRoomId, userName, locale, backTo, joinMeeti
             });
 
             room.on(RoomEvent.TrackSubscribed, (track, publication) => {
-                attachRemoteTrack(
-                    track as Parameters<typeof attachRemoteTrack>[0],
-                    publication.source === Track.Source.ScreenShare,
-                );
+                attachRemoteTrack(track, publication);
                 if (roomRef.current) syncFromRoom(roomRef.current);
             });
 
             room.on(RoomEvent.TrackUnsubscribed, (track) => {
-                const sid = track.sid;
-                const remaining: HTMLMediaElement[] = [];
-                attachedRef.current.forEach((element) => {
-                    if (sid && element.dataset.sid === sid) {
-                        element.remove();
-                        return;
-                    }
-                    if (
-                        document.body.contains(element) ||
-                        remoteFeedRef.current?.contains(element)
-                    ) {
-                        remaining.push(element);
-                    } else {
-                        element.remove();
-                    }
-                });
-                attachedRef.current = remaining;
+                detachRemoteTrack(track);
+                if (roomRef.current) syncFromRoom(roomRef.current);
             });
 
             room.on(RoomEvent.LocalTrackPublished, () => {
@@ -387,17 +368,16 @@ export function MeetingRoom({ meetingRoomId, userName, locale, backTo, joinMeeti
                 if (roomRef.current) syncFromRoom(roomRef.current);
             });
 
-            room.on(RoomEvent.TrackMuted, (publication, participant) => {
-                if (publication.source !== Track.Source.Microphone) return;
-                void participant;
+            const syncMutedTrack = (publication: TrackPublication) => {
+                if (publication.track?.kind === Track.Kind.Video) {
+                    const element = attachedRef.current.get(publication.track);
+                    if (element) element.hidden = publication.isMuted;
+                }
                 if (roomRef.current) syncFromRoom(roomRef.current);
-            });
+            };
 
-            room.on(RoomEvent.TrackUnmuted, (publication, participant) => {
-                if (publication.source !== Track.Source.Microphone) return;
-                void participant;
-                if (roomRef.current) syncFromRoom(roomRef.current);
-            });
+            room.on(RoomEvent.TrackMuted, syncMutedTrack);
+            room.on(RoomEvent.TrackUnmuted, syncMutedTrack);
 
             room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
                 const speakingIds = new Set(speakers.map((s) => s.identity));
@@ -447,6 +427,7 @@ export function MeetingRoom({ meetingRoomId, userName, locale, backTo, joinMeeti
         attachLocalCamera,
         attachRemoteTrack,
         clearAttachments,
+        detachRemoteTrack,
         meetingRoomId,
         joinMeetingRoom,
         copy.joinFallback,
@@ -644,7 +625,7 @@ export function MeetingRoom({ meetingRoomId, userName, locale, backTo, joinMeeti
                 >
                     <div
                         ref={remoteFeedRef}
-                        className="absolute inset-0 flex items-center justify-center bg-black/60"
+                        className="absolute inset-0 isolate bg-black/60"
                     />
 
                     {isJoining && (
