@@ -15,6 +15,8 @@ interface QuizSettingsProps {
   maxAttempts: number | "";
   setMaxAttempts: (val: number | "") => void;
   passingScore: number | "";
+  passingScoreError?: string;
+  totalPoints: number;
   setPassingScore: (val: number | "") => void;
   showAnswerAfterSubmit: boolean;
   setShowAnswerAfterSubmit: (val: boolean) => void;
@@ -30,6 +32,8 @@ export function QuizSettings({
   maxAttempts,
   setMaxAttempts,
   passingScore,
+  passingScoreError,
+  totalPoints,
   setPassingScore,
   showAnswerAfterSubmit,
   setShowAnswerAfterSubmit,
@@ -78,16 +82,25 @@ export function QuizSettings({
             </div>
           </div>
           <div className="space-y-2">
-            <Label className="flex items-center gap-1.5">
+            <Label htmlFor="passing-score" className="flex items-center gap-1.5">
               <Award className="h-3.5 w-3.5 text-muted-foreground" />
               Điểm đạt
             </Label>
             <Input 
+              id="passing-score"
               type="number" 
+              min={0}
+              max={totalPoints}
+              step={1}
+              aria-describedby="passing-score-help"
+              aria-invalid={!!passingScoreError}
               placeholder="Vd: 50"
               value={passingScore}
               onChange={(e) => setPassingScore(e.target.value ? Number(e.target.value) : "")} 
             />
+            <p id="passing-score-help" className={`text-xs ${passingScoreError ? "text-destructive" : "text-muted-foreground"}`} aria-live="polite">
+              {passingScoreError ?? `Tổng điểm ${totalPoints}. Nhập 0 nếu không yêu cầu điểm đạt.`}
+            </p>
           </div>
         </div>
         
