@@ -2,12 +2,14 @@ import {
   IsDateString,
   IsEmail,
   IsEnum,
+  IsObject,
   IsOptional,
   IsString,
   MinLength,
   ValidateNested,
 } from 'class-validator';
-import { Transform, Type } from 'class-transformer';
+import { BadRequestException } from '@nestjs/common';
+import { plainToInstance, Transform, Type } from 'class-transformer';
 
 import {
   GenderApi,
@@ -85,12 +87,17 @@ export class UpdateUserDto {
 
   @IsOptional()
   @Transform(({ value }) => {
-    if (typeof value === 'string') {
-      return JSON.parse(value);
+    if (typeof value !== 'string') {
+      return value;
     }
 
-    return value;
+    try {
+      return plainToInstance(UpdateUserProfileDto, JSON.parse(value));
+    } catch {
+      throw new BadRequestException('Thông tin hồ sơ không hợp lệ.');
+    }
   })
+  @IsObject()
   @ValidateNested()
   @Type(() => UpdateUserProfileDto)
   profile?: UpdateUserProfileDto;
