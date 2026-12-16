@@ -46,27 +46,3 @@ export function useReviewCourse() {
         },
     })
 }
-
-export function useToggleLessonPreview(courseId: string) {
-    const queryClient = useQueryClient()
-
-    return useMutation({
-        mutationFn: ({lessonId, isPreview}: {lessonId: string; isPreview: boolean}) =>
-            adminCourseService.toggleLessonPreview(lessonId, isPreview),
-        onSuccess: () => {
-            void queryClient.invalidateQueries({queryKey: adminCourseKeys.detail(courseId)})
-        },
-    })
-}
-
-export function useToggleLessonStatus(courseId: string) {
-    const queryClient = useQueryClient()
-
-    return useMutation({
-        mutationFn: ({lessonId, status}: {lessonId: string; status: number}) =>
-            adminCourseService.toggleLessonStatus(lessonId, status),
-        onSuccess: () => {
-            void queryClient.invalidateQueries({queryKey: adminCourseKeys.detail(courseId)})
-        },
-    })
-}

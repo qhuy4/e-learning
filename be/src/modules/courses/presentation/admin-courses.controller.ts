@@ -12,6 +12,7 @@ import {
   Body,
   UseGuards,
   ParseEnumPipe,
+  ForbiddenException,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
 import { RolesGuard } from '@/common/guards/roles.guard';
@@ -26,7 +27,6 @@ import {
 } from '@/modules/courses/application/query/get-admin-courses.query';
 import { GetAdminCourseByIdQuery } from '@/modules/courses/application/query/get-admin-course-by-id.query';
 import { ReviewCourseCommand } from '@/modules/courses/application/command/review-course.command';
-import { UpdateLessonCommand } from '@/modules/lessons/application/command/update-lesson.command';
 
 @Controller('admin/courses')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -109,26 +109,12 @@ export class AdminCoursesController {
   }
 
   @Patch('lessons/:lessonId/preview')
-  togglePreview(
-    @Param('lessonId') lessonId: string,
-    @Body() body: { isPreview: boolean },
-  ) {
-    return this.commandBus.execute(
-      new UpdateLessonCommand(Number(lessonId), {
-        isPreview: body.isPreview,
-      }),
-    );
+  togglePreview() {
+    throw new ForbiddenException('Quản trị viên chỉ được xem nội dung bài học.');
   }
 
   @Patch('lessons/:lessonId/status')
-  toggleStatus(
-    @Param('lessonId') lessonId: string,
-    @Body() body: { status: number },
-  ) {
-    return this.commandBus.execute(
-      new UpdateLessonCommand(Number(lessonId), {
-        status: body.status,
-      }),
-    );
+  toggleStatus() {
+    throw new ForbiddenException('Quản trị viên chỉ được xem nội dung bài học.');
   }
 }

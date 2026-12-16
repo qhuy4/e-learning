@@ -35,9 +35,9 @@ export function SiteHeader() {
     // Check dynamic routes
     if (location.pathname.startsWith("/courses/") && location.pathname.includes("/lessons/"))
       return "Bài học";
-    if (location.pathname.startsWith("/courses/")) return "Chỉnh sửa khóa học";
+    if (location.pathname.startsWith("/courses/")) return "Chi tiết khóa học";
     if (location.pathname.startsWith("/blog/")) return "Chỉnh sửa bài viết";
-    if (location.pathname.startsWith("/lessons/")) return "Chỉnh sửa bài học";
+    if (location.pathname.startsWith("/lessons/")) return "Xem bài học";
     if (location.pathname.startsWith("/students/")) {
       if (location.pathname.endsWith("/edit")) return "Chỉnh sửa học viên";
       return "Chi tiết học viên";
