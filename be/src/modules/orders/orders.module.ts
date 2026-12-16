@@ -12,7 +12,7 @@ import { ORDER_REPOSITORY } from '@/modules/orders/domain/repository/order.repos
 import { GetAdminOrdersHandler } from '@/modules/orders/application/query-handler/get-admin-orders.handler';
 import { GetAdminOrderByIdHandler } from '@/modules/orders/application/query-handler/get-admin-order-by-id.handler';
 import { GetMyOrdersHandler } from '@/modules/orders/application/query-handler/get-my-orders.handler';
-import { GetMyOrderByIdHandler } from '@/modules/orders/application/query-handler/get-my-order-by-id.handler';
+import { GetMyOrderByIdHandler, GetMyPendingCourseOrderHandler } from '@/modules/orders/application/query-handler/get-my-order-by-id.handler';
 import { UpdateOrderStatusHandler } from '@/modules/orders/application/command-handler/update-order-status.handler';
 import { CreateOrderHandler } from '@/modules/orders/application/command-handler/create-order.handler';
 
@@ -22,7 +22,7 @@ import { StudentOrdersController } from '@/modules/orders/presentation/student-o
 import { EnrollmentsModule } from '@/modules/enrollments/enrollments.module';
 import { CouponsModule } from '@/modules/coupons/coupons.module';
 
-const QueryHandlers = [GetAdminOrdersHandler, GetAdminOrderByIdHandler, GetMyOrdersHandler, GetMyOrderByIdHandler];
+const QueryHandlers = [GetAdminOrdersHandler, GetAdminOrderByIdHandler, GetMyOrdersHandler, GetMyOrderByIdHandler, GetMyPendingCourseOrderHandler];
 const CommandHandlers = [UpdateOrderStatusHandler, CreateOrderHandler];
 
 @Module({

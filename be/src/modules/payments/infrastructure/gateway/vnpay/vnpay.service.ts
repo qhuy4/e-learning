@@ -37,6 +37,21 @@ export class VnpayService implements PaymentGatewayService {
         : undefined);
   }
 
+  canSettleLocalSandboxReturn(): boolean {
+    const environment = this.configService.get<string>('NODE_ENV');
+    if (environment && environment !== 'development' && environment !== 'test') {
+      return false;
+    }
+    const gateway = new URL(this.payUrl);
+    if (!URL.canParse(this.returnUrl)) return false;
+    const callback = new URL(this.returnUrl);
+    return (
+      gateway.origin === 'https://sandbox.vnpayment.vn' &&
+      ['http:', 'https:'].includes(callback.protocol) &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(callback.hostname)
+    );
+  }
+
   createPaymentUrl(input: CreatePaymentInput): Promise<CreatePaymentOutput> {
     assertVnpayPaymentAmount(input.amount);
     const returnUrl = input.returnUrl ?? this.returnUrl;

@@ -24,7 +24,10 @@ import { Payment } from '../domain/entity/payment.entity';
 import { VnpayService } from '../infrastructure/gateway/vnpay/vnpay.service';
 import { StripeService } from '../infrastructure/gateway/stripe/stripe.service';
 
-describe('course checkout security on HTTP routes', () => {
+describe.each([
+  { environment: 'development', local: true },
+  { environment: 'production', local: false },
+])('course checkout security on HTTP routes ($environment)', ({ environment, local }) => {
   let app: INestApplication;
   let currentOrder: Record<string, any>;
   let currentPayment: Payment;
@@ -51,8 +54,10 @@ describe('course checkout security on HTTP routes', () => {
   const checkout = { run: (work) => work(manager), once: (_m, _o, _u, _k, _p, work) => work() };
   const secret = 'integration-test-only-secret';
   const config = { get: (key: string, fallback?: string) => ({
+    NODE_ENV: environment,
     VNP_TMN_CODE: 'TEST1234', VNP_HASH_SECRET: secret,
-    VNP_RETURN_URL: 'http://localhost/test-callback', VNP_URL: 'https://example.invalid',
+    VNP_RETURN_URL: 'http://localhost/test-callback',
+    VNP_URL: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
   } as Record<string, string>)[key] ?? fallback };
 
   beforeAll(async () => {
@@ -104,13 +109,21 @@ describe('course checkout security on HTTP routes', () => {
 
     const params: Record<string, string> = { vnp_TmnCode: 'TEST1234', vnp_TxnRef: 'C5P11',
       vnp_Amount: '25000000', vnp_ResponseCode: '00', vnp_TransactionStatus: '00', vnp_TransactionNo: '42' };
-    const raw = Object.keys(params).sort().map((key) => `${key}=${encodeURIComponent(params[key])}`).join('&');
-    const query = { ...params, vnp_SecureHash: createHmac('sha512', secret).update(raw).digest('hex') };
+    const sign = (fields: Record<string, string>) => {
+      const raw = Object.keys(fields).sort().map((key) => `${key}=${encodeURIComponent(fields[key])}`).join('&');
+      return { ...fields, vnp_SecureHash: createHmac('sha512', secret).update(raw).digest('hex') };
+    };
+    const query = sign(params);
     await request(app.getHttpServer()).get('/payments/webhook/vnpay').query({ ...query, vnp_Amount: '100' }).expect(400);
-    expect(orders.updateStatus).not.toHaveBeenCalled();
-    await request(app.getHttpServer()).get('/payments/webhook/vnpay').query(query).expect(302);
+    await request(app.getHttpServer()).get('/payments/webhook/vnpay').query(sign({ ...params, vnp_Amount: '100' })).expect(302);
+    await request(app.getHttpServer()).get('/payments/webhook/vnpay').query(sign({ ...params, vnp_TransactionStatus: '02' })).expect(302);
     expect(currentOrder.status).toBe(1);
-    await request(app.getHttpServer()).get('/payments/webhook/vnpay/ipn').query(query).expect(200).expect(({ body }) => expect(body.RspCode).toBe('00'));
+    expect(enrollment.create).not.toHaveBeenCalled();
+    await request(app.getHttpServer()).get('/payments/webhook/vnpay').query(query).expect(302);
+    expect(currentOrder.status).toBe(local ? 3 : 1);
+    expect(enrollment.create).toHaveBeenCalledTimes(local ? 1 : 0);
+    await request(app.getHttpServer()).get('/payments/webhook/vnpay').query(query).expect(302);
+    await request(app.getHttpServer()).get('/payments/webhook/vnpay/ipn').query(query).expect(200).expect(({ body }) => expect(body.RspCode).toBe(local ? '02' : '00'));
     expect(currentOrder.status).toBe(3);
     expect(enrollment.create).toHaveBeenCalledTimes(1);
   });

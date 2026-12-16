@@ -15,7 +15,7 @@ export class OrderMapper {
         discountAmount: Number(item.discountAmount),
         finalPrice: Number(item.finalPrice),
         createdAt: item.createdAt,
-        course: item.course ? { id: item.course.id, title: item.course.title, thumbnail: item.course.thumbnail } : undefined,
+        course: item.course ? { id: item.course.id, slug: item.course.slug, title: item.course.title, thumbnail: item.course.thumbnail } : undefined,
       }),
     );
 
