@@ -1,0 +1,83 @@
+# ============================================================
+# Monitoring stack (Loki + Promtail + Grafana + Uptime Kuma)
+#
+# Chạy TÁCH BẠCH với app stack trên VPS:
+#   cd deploy/monitoring
+#   docker compose up -d
+#
+# Tất cả port bind 127.0.0.1 — truy cập qua SSH tunnel:
+#   ssh -L 3002:127.0.0.1:3002 -L 3003:127.0.0.1:3003 <user>@<vps>
+# rồi mở http://localhost:3002 (Grafana) / :3003 (Uptime Kuma).
+# RAM ước tính ~350MB — đủ cho VPS đồ án.
+# ============================================================
+
+name: piemind-monitoring
+
+services:
+  loki:
+    image: grafana/loki:3.4
+    container_name: ops-loki
+    restart: unless-stopped
+    command: -config.file=/etc/loki/loki-config.yaml
+    volumes:
+      - ./loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki-data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+    networks:
+      - ops
+
+  promtail:
+    image: grafana/promtail:3.4
+    container_name: ops-promtail
+    restart: unless-stopped
+    command: -config.file=/etc/promtail/promtail-config.yaml
+    volumes:
+      - ./promtail-config.yaml:/etc/promtail/promtail-config.yaml:ro
+      # Đọc log JSON của mọi container trên host + phát hiện container mới
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - promtail-positions:/tmp
+    networks:
+      - ops
+    depends_on:
+      - loki
+
+  grafana:
+    image: grafana/grafana:11.6
+    container_name: ops-grafana
+    restart: unless-stopped
+    environment:
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      # Đọc GF_SECURITY_ADMIN_PASSWORD từ deploy/monitoring/.env (khong commit)
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "127.0.0.1:3002:3000"
+    networks:
+      - ops
+    depends_on:
+      - loki
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:1
+    container_name: ops-kuma
+    restart: unless-stopped
+    volumes:
+      - kuma-data:/app/data
+    ports:
+      - "127.0.0.1:3003:3001"
+    networks:
+      - ops
+
+volumes:
+  loki-data:
+  promtail-positions:
+  grafana-data:
+  kuma-data:
+
+networks:
+  ops:
+    driver: bridge

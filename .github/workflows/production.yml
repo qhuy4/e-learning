@@ -1,0 +1,186 @@
+name: Release PieMind
+on:
+  push:
+    branches: [production]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: piemind-production
+  cancel-in-progress: false
+
+jobs:
+  backend-ci:
+    uses: ./.github/workflows/backend-ci.yml
+  frontend-ci:
+    uses: ./.github/workflows/frontend-ci.yml
+
+  publish:
+    needs: [backend-ci, frontend-ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - name: Login to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      # buildx + GHA cache: chỉ trả giá build lại khi code đổi; giữ tổng thời
+      # gian release <= 15ph ổn định qua các lần deploy.
+      - name: Build + push backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./be
+          file: be/Dockerfile.prod
+          push: true
+          tags: ghcr.io/qhuy4/e-learning-be:${{ github.sha }}
+          cache-from: type=gha,scope=be-prod
+          cache-to: type=gha,scope=be-prod,mode=max
+      - name: Build + push frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./fe
+          file: fe/Dockerfile.prod
+          push: true
+          tags: ghcr.io/qhuy4/e-learning-fe:${{ github.sha }}
+          build-args: |
+            RELEASE_SHA=${{ github.sha }}
+            VITE_API_URL=https://api.piemind.tech
+            VITE_CLIENT_URL=https://piemind.tech
+            VITE_ADMIN_URL=https://admin.piemind.tech
+            VITE_INSTRUCTOR_URL=https://instructor.piemind.tech
+            VITE_CAS_REDIRECT_URI=https://instructor.piemind.tech/payments/cas-callback
+          cache-from: type=gha,scope=fe-prod
+          cache-to: type=gha,scope=fe-prod,mode=max
+      - name: Validate release nginx config
+        run: |
+          docker run --rm "ghcr.io/qhuy4/e-learning-fe:${{ github.sha }}" nginx -t
+
+  security:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    steps:
+      - name: Install Trivy
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
+            | sh -s -- -b /usr/local/bin
+      - name: Login to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Scan release images (Trivy)
+        run: |
+          trivy image --severity HIGH,CRITICAL --format json --output be-cves.json \
+            "ghcr.io/qhuy4/e-learning-be:${{ github.sha }}"
+          trivy image --severity HIGH,CRITICAL --format json --output fe-cves.json \
+            "ghcr.io/qhuy4/e-learning-fe:${{ github.sha }}"
+          trivy image --severity HIGH,CRITICAL --format sarif --output be.sarif \
+            "ghcr.io/qhuy4/e-learning-be:${{ github.sha }}"
+          trivy image --severity HIGH,CRITICAL --format sarif --output fe.sarif \
+            "ghcr.io/qhuy4/e-learning-fe:${{ github.sha }}"
+      - name: Upload SARIF to Code Scanning
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: be.sarif
+          category: trivy-be
+      - name: Upload SARIF to Code Scanning (fe)
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: fe.sarif
+          category: trivy-fe
+      - name: Upload CVE reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-cve-report-${{ github.run_id }}
+          path: "*-cves.json"
+          retention-days: 30
+
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore SSH client configuration
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          umask 077
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      # Chay script tu file tren /tmp (khong pipe stdin): 'bash -s < script'
+      # bi docker hap het stdin -> mat phan cuoi script van chay (exit 0).
+      - name: Copy release scripts to VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          scp -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            .github/release/deploy.sh \
+            "$VPS_USER@$VPS_HOST:/tmp/deploy-$GITHUB_RUN_ID.sh"
+          scp -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            .github/release/rollback.sh \
+            "$VPS_USER@$VPS_HOST:/tmp/rollback-$GITHUB_RUN_ID.sh"
+      - name: Deploy to VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$VPS_USER@$VPS_HOST" \
+            "bash /tmp/deploy-$GITHUB_RUN_ID.sh $GITHUB_SHA"
+      - name: Check public release endpoints
+        run: |
+          curl -fsS --retry 3 --retry-delay 5 'https://api.piemind.tech/health' | jq -e '.success == true'
+          curl -fsS 'https://api.piemind.tech/courses?limit=1' | jq -e '.success == true'
+          for host in piemind.tech admin.piemind.tech instructor.piemind.tech; do
+            curl -fsS "https://$host/" | grep -qi '<!doctype html>'
+            test "$(curl -fsS "https://$host/release.txt")" = "$GITHUB_SHA"
+          done
+      - name: Rollback previous release
+        if: failure()
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$VPS_USER@$VPS_HOST" \
+            "bash /tmp/rollback-$GITHUB_RUN_ID.sh"
+      - name: Remove release script copies
+        if: always()
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$VPS_USER@$VPS_HOST" \
+            "rm -f /tmp/deploy-$GITHUB_RUN_ID.sh /tmp/rollback-$GITHUB_RUN_ID.sh"
+      - name: Release timing summary
+        if: always()
+        run: |
+          commit_at="${{ github.event.head_commit.timestamp }}"
+          deploy_done_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          start_s=$(date -d "$commit_at" +%s)
+          end_s=$(date -d "$deploy_done_at" +%s)
+          elapsed_min=$(( (end_s - start_s) / 60 ))
+          {
+            echo "## Release timing (commit -> deploy xong)"
+            echo ""
+            echo "- commit: \`${GITHUB_SHA::7}\`"
+            echo "- commit_at: $commit_at"
+            echo "- deploy_done_at: $deploy_done_at"
+            echo "- elapsed: **${elapsed_min} min** (muc tieu <= 15 min)"
+          } >> "$GITHUB_STEP_SUMMARY"
