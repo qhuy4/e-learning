@@ -87,3 +87,9 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 SoDo/
 .opencode/
 Diagram/
+
+# Production deploy artifacts (chi ignore thứ nhạy cảm, GIỮ file docs/monitoring)
+deploy/.env
+deploy/data/
+deploy/backups/
+deploy/certbot/

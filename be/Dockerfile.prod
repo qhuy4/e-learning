@@ -1,0 +1,63 @@
+# ============================================================
+# Backend (NestJS) - Production image
+# Build: docker compose -f deploy/docker-compose.yml build api
+#
+# Dùng Debian slim (glibc) thay vì Alpine để tránh lỗi build
+# native module (bcrypt, ...) khi npm ci.
+# ============================================================
+
+# ---------- Stage 1: build ----------
+FROM node:22-bookworm-slim AS builder
+
+WORKDIR /be
+
+# Công cụ build dự phòng nếu một package phải compile từ source
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 make g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+# Cài dependency (dùng lockfile để build tái lập được)
+COPY package.json package-lock.json ./
+RUN npm ci
+
+# Biên dịch TypeScript -> dist
+COPY tsconfig*.json nest-cli.json ./
+COPY src ./src
+RUN npm run build && test -f dist/main.js
+
+# ---------- Stage 2: runtime ----------
+FROM node:22-bookworm-slim
+
+WORKDIR /be
+
+ENV NODE_ENV=production \
+    PORT=3001 \
+    TZ=Asia/Ho_Chi_Minh
+
+# ffmpeg/ffprobe: dùng cho xử lý audio (dictation, chấm speaking)
+# tzdata: để log & cron đúng múi giờ Việt Nam
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ffmpeg tzdata ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -snf /usr/share/zoneinfo/$TZ /etc/localtime \
+    && echo "$TZ" > /etc/timezone \
+    && mkdir -p uploads storage/img
+
+# Giữ nguyên node_modules (bao gồm devDeps) để chạy được các script
+# seed/migration bằng ts-node ngay trong container production.
+COPY --from=builder /be/package.json /be/package-lock.json ./
+COPY --from=builder /be/node_modules ./node_modules
+COPY --from=builder /be/dist ./dist
+
+# src + tsconfig cần cho: npm run seed:exams, seed:matching-demo...
+COPY --from=builder /be/tsconfig.json ./
+COPY --from=builder /be/src ./src
+
+EXPOSE 3001
+
+# Healthcheck HTTP: gọi GET /health (ping DB thật) thay vì chỉ mở TCP 3001.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=5 \
+    CMD node -e "fetch('http://127.0.0.1:3001/health',{signal:AbortSignal.timeout(4000)}).then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+CMD ["node", "dist/main.js"]
