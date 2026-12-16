@@ -56,6 +56,7 @@ function RevenueSplitTab() {
     page,
     limit,
     search,
+    debouncedSearch,
     sortBy,
     sortOrder,
     setPage,
@@ -66,15 +67,14 @@ function RevenueSplitTab() {
 
   const [statusFilter, setStatusFilter] = useState("all");
 
-  const { data, isLoading, refetch, isFetching } = useRevenueSplits(
+  const { data, isLoading, refetch, isFetching } = useRevenueSplits({
     page,
     limit,
-    undefined,
-    undefined,
-    statusFilter !== "all" ? statusFilter : undefined,
+    keyword: debouncedSearch.trim() || undefined,
+    payoutStatus: statusFilter !== "all" ? statusFilter : undefined,
     sortBy,
     sortOrder,
-  );
+  });
 
   const { data: summary } = useRevenueSummary();
 
@@ -165,6 +165,7 @@ function PayoutTab() {
     page,
     limit,
     search,
+    debouncedSearch,
     sortBy,
     sortOrder,
     setPage,
@@ -175,14 +176,14 @@ function PayoutTab() {
 
   const [statusFilter, setStatusFilter] = useState("all");
 
-  const { data, isLoading, refetch, isFetching } = usePayouts(
+  const { data, isLoading, refetch, isFetching } = usePayouts({
     page,
     limit,
-    undefined,
-    statusFilter !== "all" ? Number(statusFilter) : undefined,
+    keyword: debouncedSearch.trim() || undefined,
+    status: statusFilter !== "all" ? Number(statusFilter) : undefined,
     sortBy,
     sortOrder,
-  );
+  });
 
   const payouts = data?.data ?? [];
   const meta = data?.meta;

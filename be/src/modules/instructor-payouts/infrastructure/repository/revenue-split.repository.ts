@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Brackets, Repository } from 'typeorm';
 import { RevenueSplitOrmEntity } from '@/modules/instructor-payouts/infrastructure/entity/revenue-split.orm-entity';
 import { IRevenueSplitRepository } from '@/modules/instructor-payouts/domain/repository/revenue-split.repository';
 import { RevenueSplitMapper } from '@/modules/instructor-payouts/infrastructure/mapper/revenue-split.mapper';
@@ -17,6 +17,7 @@ export class RevenueSplitRepository implements IRevenueSplitRepository {
     limit: number;
     instructorId?: number;
     courseId?: number;
+    keyword?: string;
     payoutStatus?: string;
     sortBy?: string;
     sortOrder?: 'asc' | 'desc';
@@ -26,6 +27,7 @@ export class RevenueSplitRepository implements IRevenueSplitRepository {
       limit,
       instructorId,
       courseId,
+      keyword,
       payoutStatus,
       sortBy,
       sortOrder,
@@ -46,6 +48,14 @@ export class RevenueSplitRepository implements IRevenueSplitRepository {
 
     if (payoutStatus) {
       query.andWhere('rs.payout_status = :payoutStatus', { payoutStatus });
+    }
+
+    if (keyword) {
+      query.andWhere(new Brackets((where) => {
+        where
+          .where('course.title ILIKE :keyword')
+          .orWhere('instructor.name ILIKE :keyword');
+      }), { keyword: `%${keyword.replace(/[\\%_]/g, '\\$&')}%` });
     }
 
     const sortableColumns: Record<string, string> = {
