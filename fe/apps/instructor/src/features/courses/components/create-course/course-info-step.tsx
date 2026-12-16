@@ -10,9 +10,10 @@ import type { Course } from "../../types/course.types";
 interface CourseInfoStepProps {
   data: Course;
   updateData: (data: Partial<Course>) => void;
+  readOnly?: boolean;
 }
 
-export function CourseInfoStep({ data, updateData }: CourseInfoStepProps) {
+export function CourseInfoStep({ data, updateData, readOnly = false }: CourseInfoStepProps) {
   const { data: categoriesData } = useGetCategories();
   const selectedCategories = data.categories || [];
   const [showCategoryPicker, setShowCategoryPicker] = useState(false);
@@ -45,12 +46,13 @@ export function CourseInfoStep({ data, updateData }: CourseInfoStepProps) {
     <CourseInfoFields
       data={data}
       updateData={updateData}
+      readOnly={readOnly}
       priceHelp={{
         invalid: !isValidCoursePrice(Number(data.price ?? 0)),
         message: COURSE_PRICE_MESSAGE + " Giá tính theo số đồng nguyên.",
       }}
       classification={
-        <>
+        <fieldset disabled={readOnly} className="contents">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="cefr-start">CEFR đầu vào</Label>
@@ -197,7 +199,7 @@ export function CourseInfoStep({ data, updateData }: CourseInfoStepProps) {
               )}
             </div>
           </div>
-        </>
+        </fieldset>
       }
     />
   );

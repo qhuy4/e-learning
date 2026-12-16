@@ -13,6 +13,7 @@ import {
   ICourseRepository,
 } from '@/modules/courses/domain/repository/course.repository';
 import { UpdateCourseThumbnailCommand } from '@/modules/courses/application/command/update-course-thumbnail.command';
+import { assertCourseContentEditable } from '../course-content-policy';
 
 @CommandHandler(UpdateCourseThumbnailCommand)
 export class UpdateCourseThumbnailHandler implements ICommandHandler<UpdateCourseThumbnailCommand> {
@@ -31,6 +32,7 @@ export class UpdateCourseThumbnailHandler implements ICommandHandler<UpdateCours
     if (!course) {
       throw new AppException(ErrorCode.COURSE_NOT_FOUND, HttpStatus.NOT_FOUND);
     }
+    assertCourseContentEditable(course);
 
     const exists = await this.storage.exists(command.key);
 
@@ -42,7 +44,7 @@ export class UpdateCourseThumbnailHandler implements ICommandHandler<UpdateCours
 
     course.update({ thumbnail: command.key });
 
-    const updatedCourse = await this.courseRepository.update(course);
+    const updatedCourse = await this.courseRepository.update(course, course.status);
 
     if (oldThumbnail && oldThumbnail !== command.key) {
       await deleteUnusedCourseAsset(this.db, this.storage, oldThumbnail).catch(() => undefined);

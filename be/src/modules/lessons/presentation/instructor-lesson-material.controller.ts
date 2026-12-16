@@ -20,6 +20,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 import { extname } from 'path';
+import { lockCourseContent } from '@/modules/courses/application/course-content-policy';
 
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
 import { CourseOwnershipGuard, RequireCourseOwnership } from '@/common/guards/course-ownership.guard';
@@ -162,25 +163,21 @@ export class InstructorLessonMaterialController {
     });
 
     try {
-      const count = await this.materialRepo.count({
-        where: { lessonId: String(lessonId) },
+      const saved = await this.materialRepo.manager.transaction(async (manager) => {
+        await lockCourseContent(manager, { lessonId });
+        const repository = manager.getRepository(LessonMaterialOrmEntity);
+        const position = await repository.count({ where: { lessonId: String(lessonId) } });
+        return repository.save(repository.create({
+          lessonId: String(lessonId),
+          title: (dto.title?.trim() || file.originalname || 'Tài liệu').slice(0, 255),
+          description: dto.description?.trim() || null,
+          fileKey: key,
+          fileName: (file.originalname || 'file').slice(0, 255),
+          fileSize: String(file.size ?? 0),
+          mimeType: file.mimetype || null,
+          position,
+        }));
       });
-
-      const material = this.materialRepo.create({
-        lessonId: String(lessonId),
-        title: (dto.title?.trim() || file.originalname || 'Tài liệu').slice(
-          0,
-          255,
-        ),
-        description: dto.description?.trim() || null,
-        fileKey: key,
-        fileName: (file.originalname || 'file').slice(0, 255),
-        fileSize: String(file.size ?? 0),
-        mimeType: file.mimetype || null,
-        position: count,
-      });
-
-      const saved = await this.materialRepo.save(material);
       return await this.toDto(saved);
     } catch (err) {
       // Không lưu được DB → dọn file R2 đã tải lên
@@ -213,7 +210,17 @@ export class InstructorLessonMaterialController {
       material.position = dto.position;
     }
 
-    const saved = await this.materialRepo.save(material);
+    const saved = await this.materialRepo.manager.transaction(async (manager) => {
+      await lockCourseContent(manager, { lessonId: material.lessonId });
+      const repository = manager.getRepository(LessonMaterialOrmEntity);
+      const { affected } = await repository.update(material.id, {
+        title: material.title,
+        description: material.description,
+        position: material.position,
+      });
+      if (!affected) throw new NotFoundException('Không tìm thấy tài liệu.');
+      return material;
+    });
     return await this.toDto(saved);
   }
 
@@ -228,7 +235,10 @@ export class InstructorLessonMaterialController {
       throw new NotFoundException('Không tìm thấy tài liệu.');
     }
 
-    await this.materialRepo.remove(material);
+    await this.materialRepo.manager.transaction(async (manager) => {
+      await lockCourseContent(manager, { lessonId: material.lessonId });
+      await manager.getRepository(LessonMaterialOrmEntity).delete(material.id);
+    });
     try {
       await deleteUnusedCourseAsset(this.materialRepo.manager, this.storage, material.fileKey);
     } catch {

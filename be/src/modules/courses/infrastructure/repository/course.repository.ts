@@ -1,6 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, In, IsNull, Not, Repository, SelectQueryBuilder } from 'typeorm';
+import { Brackets, EntityManager, In, IsNull, Repository, SelectQueryBuilder } from 'typeorm';
 import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
 import { Course } from '@/modules/courses/domain/entity/course.entity';
 import { CourseStatus } from '@/modules/courses/domain/enum/course-status.enum';
@@ -162,8 +162,11 @@ export class CourseRepository implements ICourseRepository {
     return entity;
   }
 
-  private async findOrmEntityById(id: number): Promise<CourseOrmEntity | null> {
-    return this.repository
+  private async findOrmEntityById(
+    id: number,
+    repository = this.repository,
+  ): Promise<CourseOrmEntity | null> {
+    return repository
       .createQueryBuilder('course')
       .leftJoinAndSelect(
         'course.sections',
@@ -226,9 +229,10 @@ export class CourseRepository implements ICourseRepository {
     return CourseMapper.toDomain(saved);
   }
 
-  async update(course: Course): Promise<Course> {
-    const result = await this.repository.update(
-      { id: course.id!.toString(), status: Not(CourseStatus.SUSPENDED) },
+  async update(course: Course, expectedStatus: number, manager?: EntityManager): Promise<Course> {
+    const repository = manager?.getRepository(CourseOrmEntity) ?? this.repository;
+    const result = await repository.update(
+      { id: course.id!.toString(), status: expectedStatus, publishedAt: IsNull(), deletedAt: IsNull() },
       {
         title: course.title,
         slug: course.slug,
@@ -251,7 +255,7 @@ export class CourseRepository implements ICourseRepository {
       },
     );
     if (!result.affected) throw new ConflictException('Khóa học hiện không thể chỉnh sửa.');
-    const updated = await this.findOrmEntityById(Number(course.id));
+    const updated = await this.findOrmEntityById(Number(course.id), repository);
     if (!updated) throw new Error('Course not found after update');
 
     return CourseMapper.toDomain(updated);

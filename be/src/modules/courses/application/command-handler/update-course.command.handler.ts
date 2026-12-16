@@ -26,8 +26,7 @@ import {
   FileStorage,
 } from '@/common/storage/domain/interface/file-storage.interface';
 import { AdminCourseDtoMapper } from '@/modules/courses/presentation/mappers/admin-course-dto.mapper';
-import { SectionOrmEntity } from '@/modules/sections/infrastructure/entity/section.orm-entity';
-import { LessonOrmEntity } from '@/modules/lessons/infrastructure/entity/lesson.orm-entity';
+import { assertCourseContentEditable, lockCourseContent } from '../course-content-policy';
 import { CategoryOrmEntity } from '@/modules/categories/infrastructure/entity/category.orm-entity';
 import { CategoryCourseOrmEntity } from '@/modules/categories/infrastructure/entity/category-course.orm-entity';
 import { InstructorProfileTypeOrmEntity } from '@/modules/instructors/infrastructure/entity/instructor-profile.orm.entity';
@@ -53,12 +52,6 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
     @Inject(FILE_STORAGE)
     private readonly storage: FileStorage,
 
-    @InjectRepository(SectionOrmEntity)
-    private readonly sectionRepo: Repository<SectionOrmEntity>,
-
-    @InjectRepository(LessonOrmEntity)
-    private readonly lessonRepo: Repository<LessonOrmEntity>,
-
     @InjectRepository(CategoryOrmEntity)
     private readonly categoryRepo: Repository<CategoryOrmEntity>,
 
@@ -78,9 +71,7 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
       throw new AppException(ErrorCode.COURSE_NOT_FOUND, HttpStatus.NOT_FOUND);
     }
 
-    if (course.status === CourseStatus.SUSPENDED) {
-      throw new ConflictException('Hãy sao chép khóa học bị đình chỉ trước khi chỉnh sửa.');
-    }
+    assertCourseContentEditable(course);
     if (command.data.parentId !== undefined && command.data.parentId !== course.parentId) {
       throw new ConflictException('Không thể đổi phiên bản gốc của khóa học.');
     }
@@ -119,16 +110,6 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
     }
 
     if (
-      newStatus !== undefined &&
-      newStatus !== course.status &&
-      course.status === CourseStatus.ARCHIVED
-    ) {
-      throw new ConflictException(
-        'Version này đã bị thay thế bởi version mới hơn. Hãy sao chép thành version mới để chỉnh sửa.',
-      );
-    }
-
-    if (
       newStatus != null &&
       !isNaN(newStatus) &&
       newStatus === PENDING_REVIEW_STATUS
@@ -148,31 +129,6 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
       ) {
         throw new ForbiddenException(
           'Hồ sơ giảng viên cần được duyệt trước khi gửi khóa học xét duyệt.',
-        );
-      }
-      const sectionCount = await this.sectionRepo.count({
-        where: { courseId: String(command.id) },
-      });
-
-      if (sectionCount === 0) {
-        throw new AppException(
-          ErrorCode.COURSE_NO_SECTIONS,
-          HttpStatus.BAD_REQUEST,
-        );
-      }
-
-      const emptySectionCount = await this.sectionRepo
-        .createQueryBuilder('section')
-        .leftJoin('section.lessons', 'lesson')
-        .where('section.courseId = :courseId', { courseId: String(command.id) })
-        .groupBy('section.id')
-        .having('COUNT(lesson.id) = 0')
-        .getCount();
-
-      if (emptySectionCount > 0) {
-        throw new AppException(
-          ErrorCode.COURSE_NO_LESSONS,
-          HttpStatus.BAD_REQUEST,
         );
       }
     }
@@ -223,37 +179,55 @@ export class UpdateCourseHandler implements ICommandHandler<UpdateCourseCommand>
       this.logger.debug(
         `Saving course id=${course.id}, slug=${course.slug}, status=${course.status}`,
       );
-      const updatedCourse = await this.courseRepository.update(course);
-
-      if (command.data.categories !== undefined) {
-        const courseIdStr = command.id.toString();
-        await this.categoryCourseRepo
-          .createQueryBuilder()
-          .delete()
-          .from(CategoryCourseOrmEntity)
-          .where('course_id = :courseId', { courseId: courseIdStr })
-          .execute();
-
-        if (command.data.categories.length > 0) {
-          const categories = await this.categoryRepo.find({
-            where: { name: In(command.data.categories) },
-          });
-
-          if (categories.length > 0) {
-            const pivots = categories.map((cat) => ({
-              courseId: courseIdStr,
-              categoryId: cat.id,
-            }));
-            await this.categoryCourseRepo
-              .createQueryBuilder()
-              .insert()
-              .into(CategoryCourseOrmEntity)
-              .values(pivots)
-              .orIgnore()
-              .execute();
+      const updatedCourse = await this.db.transaction(async (manager) => {
+        await lockCourseContent(manager, { courseId: command.id });
+        if (submittedForReview) {
+          const [sectionCount] = await manager.query(
+            'SELECT COUNT(*)::int AS total FROM sections WHERE course_id = $1 AND deleted_at IS NULL',
+            [command.id],
+          );
+          if (!sectionCount.total) {
+            throw new AppException(ErrorCode.COURSE_NO_SECTIONS, HttpStatus.BAD_REQUEST);
+          }
+          const [emptySection] = await manager.query(
+            'SELECT s.id FROM sections s WHERE s.course_id = $1 AND s.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM lessons l WHERE l.section_id = s.id AND l.deleted_at IS NULL) LIMIT 1',
+            [command.id],
+          );
+          if (emptySection) {
+            throw new AppException(ErrorCode.COURSE_NO_LESSONS, HttpStatus.BAD_REQUEST);
           }
         }
-      }
+
+        const updatedCourse = await this.courseRepository.update(course, previousStatus, manager);
+        if (command.data.categories !== undefined) {
+          const courseIdStr = command.id.toString();
+          await manager.getRepository(CategoryCourseOrmEntity)
+            .createQueryBuilder()
+            .delete()
+            .from(CategoryCourseOrmEntity)
+            .where('course_id = :courseId', { courseId: courseIdStr })
+            .execute();
+          if (command.data.categories.length > 0) {
+            const categories = await manager.getRepository(CategoryOrmEntity).find({
+              where: { name: In(command.data.categories) },
+            });
+            if (categories.length > 0) {
+              const pivots = categories.map((cat) => ({
+                courseId: courseIdStr,
+                categoryId: cat.id,
+              }));
+              await manager.getRepository(CategoryCourseOrmEntity)
+                .createQueryBuilder()
+                .insert()
+                .into(CategoryCourseOrmEntity)
+                .values(pivots)
+                .orIgnore()
+                .execute();
+            }
+          }
+        }
+        return updatedCourse;
+      });
 
       if (oldThumbnail) {
         void deleteUnusedCourseAsset(this.db, this.storage, oldThumbnail)

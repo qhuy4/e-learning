@@ -7,6 +7,7 @@ import { SectionOrmEntity } from '@/modules/sections/infrastructure/entity/secti
 import { Section } from '@/modules/sections/domain/entity/section.entity';
 import { ISectionRepository } from '@/modules/sections/domain/repository/section.repository';
 import { SectionMapper } from '@/modules/sections/infrastructure/mapper/section.mapper';
+import { lockCourseContent } from '@/modules/courses/application/course-content-policy';
 
 @Injectable()
 export class SectionRepository implements ISectionRepository {
@@ -45,22 +46,26 @@ export class SectionRepository implements ISectionRepository {
   }
 
   async create(section: Section): Promise<Section> {
-    const entity = this.repository.create({
+    return this.repository.manager.transaction(async (manager) => {
+      await lockCourseContent(manager, { courseId: section.courseId });
+      const repository = manager.getRepository(SectionOrmEntity);
+      const entity = repository.create({
       courseId: section.courseId.toString(),
       title: section.title,
       slug: section.slug,
       description: section.description,
       position: section.position,
       isActive: section.isActive,
+      });
+      return SectionMapper.toDomain(await repository.save(entity));
     });
-
-    const saved = await this.repository.save(entity);
-
-    return SectionMapper.toDomain(saved);
   }
 
   async update(section: Section): Promise<Section> {
-    const entity = await this.repository.preload({
+    return this.repository.manager.transaction(async (manager) => {
+      await lockCourseContent(manager, { sectionId: section.id! });
+      const repository = manager.getRepository(SectionOrmEntity);
+      const entity = await repository.preload({
       id: section.id!.toString(),
       courseId: section.courseId.toString(),
       title: section.title,
@@ -68,19 +73,17 @@ export class SectionRepository implements ISectionRepository {
       description: section.description,
       position: section.position,
       isActive: section.isActive,
+      });
+      if (!entity) throw new Error('Section not found');
+      return SectionMapper.toDomain(await repository.save(entity));
     });
-
-    if (!entity) {
-      throw new Error('Section not found');
-    }
-
-    const saved = await this.repository.save(entity);
-
-    return SectionMapper.toDomain(saved);
   }
 
   async delete(id: number): Promise<void> {
-    await this.repository.softDelete(id);
+    await this.repository.manager.transaction(async (manager) => {
+      await lockCourseContent(manager, { sectionId: id });
+      await manager.getRepository(SectionOrmEntity).softDelete(id);
+    });
   }
 
   async findByCourseId(courseId: number): Promise<Section[]> {

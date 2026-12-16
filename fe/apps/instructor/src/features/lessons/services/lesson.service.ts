@@ -1,4 +1,5 @@
 import { instructorApi } from "@/shared/lib/axios";
+import type { LessonDetail } from "../types/lesson.types";
 
 async function postFormData(url: string, formData: FormData) {
   const response = await instructorApi.post(url, formData, {
@@ -35,7 +36,7 @@ export const lessonService = {
   },
 
   getLessonById: async (id: number) => {
-    const response = await instructorApi.get(`/lessons/${id}`);
+    const response = await instructorApi.get<{ data: LessonDetail }>(`/lessons/${id}`);
     return response.data;
   },
 
