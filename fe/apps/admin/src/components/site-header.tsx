@@ -54,6 +54,7 @@ export function SiteHeader() {
     if (location.pathname.startsWith("/categories/") && location.pathname.endsWith("/edit")) return "Chỉnh sửa danh mục";
     if (location.pathname.startsWith("/review-reports/")) return "Chi tiết báo cáo";
     if (location.pathname.startsWith("/questions/")) return "Chi tiết câu hỏi";
+    if (location.pathname.startsWith("/flashcards/")) return "Chi tiết bộ thẻ";
     if (location.pathname.startsWith("/achievements/")) return "Chi tiết thành tựu";
     if (location.pathname.startsWith("/instructor-certificates/")) return "Chi tiết chứng chỉ giảng viên";
     if (location.pathname.startsWith("/notifications/")) return "Chi tiết thông báo";

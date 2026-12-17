@@ -81,11 +81,22 @@ export function FlashcardPractice() {
     }
   };
 
+  // Tài khoản khách chỉ xem được thư viện bộ thẻ hệ thống (không có SRS/tiến trình).
+  const loadGuestSets = async () => {
+    setLoading(true);
+    try {
+      const setsRes = await api.get("/student/flashcards/sets");
+      setSets(setsRes.data.data ?? []);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (isAuthenticated) {
       void loadData();
     } else {
-      setLoading(false);
+      void loadGuestSets();
     }
   }, [isAuthenticated]);
 
@@ -189,23 +200,110 @@ export function FlashcardPractice() {
     await loadData();
   };
 
+  // Tài khoản khách: xem trước thư viện bộ thẻ chủ đề; bấm "Học ngay" → yêu cầu đăng nhập
+  // (tiến độ ôn tập/lưu thẻ là dữ liệu riêng theo từng tài khoản).
   if (!isAuthenticated) {
+    const loginUrl = `/student/login?redirect=${encodeURIComponent("/practice/flashcards")}`;
     return (
-      <section className="rounded-3xl border border-border bg-card px-6 py-20 text-center shadow-sm">
-        <span className="mx-auto flex size-16 items-center justify-center rounded-3xl bg-primary/10 text-primary">
-          <Layers3 className="size-8" />
-        </span>
-        <h2 className="mt-6 text-2xl font-black text-foreground">Trung tâm Flashcard Từ vựng</h2>
-        <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-          Đăng nhập để luyện tập 600 từ vựng TOEIC, tạo sổ từ cá nhân và ôn tập ghi nhớ ngắt quãng mỗi ngày.
-        </p>
-        <Link
-          to="/student/login?redirect=/practice"
-          className="mt-6 inline-flex h-11 items-center justify-center rounded-xl bg-primary px-6 text-sm font-bold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
-        >
-          Đăng nhập để bắt đầu
-        </Link>
-      </section>
+      <div className="space-y-6">
+        {/* Top banner & CTA đăng nhập */}
+        <div className="flex flex-col gap-5 rounded-3xl border border-border bg-gradient-to-r from-primary/10 via-card to-card p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-8">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-primary">
+              <Sparkles className="size-3.5" />
+              Học & Ôn từ vựng thông minh
+            </span>
+            <h2 className="mt-2 text-2xl font-black text-foreground sm:text-3xl">
+              Trung tâm Flashcard
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Xem trước các bộ thẻ từ vựng theo chủ đề. Đăng nhập để luyện tập và lưu tiến độ
+              ghi nhớ riêng cho tài khoản của bạn.
+            </p>
+          </div>
+          <Link
+            to={loginUrl}
+            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-bold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
+          >
+            <Play className="size-4" />
+            Đăng nhập để luyện tập
+          </Link>
+        </div>
+
+        {/* Category filter */}
+        <div className="flex items-center justify-end">
+          <div className="flex items-center gap-1.5 rounded-xl bg-muted/60 p-1">
+            {["ALL", "TOEIC", "IELTS", "GENERAL"].map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategoryFilter(cat)}
+                className={`rounded-lg px-3 py-1 text-xs font-extrabold transition-all ${
+                  categoryFilter === cat
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {cat === "ALL" ? "Tất cả" : cat}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Thư viện bộ thẻ (chỉ xem trước) */}
+        {loading ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="h-52 animate-pulse rounded-3xl border border-border bg-muted/50" />
+            ))}
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredPresetSets.map((set) => (
+              <div
+                key={set.id}
+                className="flex flex-col justify-between rounded-3xl border border-border bg-card p-6 shadow-sm"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary">
+                      {set.level ?? "Căn bản"}
+                    </span>
+                    <span className="text-xs font-semibold text-muted-foreground">
+                      {set.category}
+                    </span>
+                  </div>
+                  <h3 className="mt-3 text-lg font-black text-foreground">{set.title}</h3>
+                  <p className="mt-1.5 text-xs text-muted-foreground line-clamp-2">
+                    {set.description || "Bộ từ vựng trọng tâm được biên soạn kỹ lưỡng."}
+                  </p>
+                </div>
+                <div className="mt-4 flex items-center justify-between gap-3 border-t border-border/60 pt-4">
+                  <span className="text-xs font-bold text-muted-foreground">
+                    {set.cardCount} thẻ
+                  </span>
+                  <Link
+                    to={loginUrl}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
+                  >
+                    <Play className="size-3.5" />
+                    Học ngay
+                  </Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {filteredPresetSets.length === 0 && !loading ? (
+          <div className="rounded-2xl border border-dashed border-border bg-card py-16 text-center">
+            <Library className="mx-auto size-10 text-muted-foreground" />
+            <h3 className="mt-4 text-base font-bold text-foreground">
+              Chưa có bộ thẻ nào cho chủ đề này
+            </h3>
+          </div>
+        ) : null}
+      </div>
     );
   }
 
