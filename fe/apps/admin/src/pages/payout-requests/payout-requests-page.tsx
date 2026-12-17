@@ -18,6 +18,7 @@ export default function PayoutRequestsPage() {
     page,
     limit,
     search,
+    debouncedSearch,
     sortBy,
     sortOrder,
     setPage,
@@ -28,14 +29,14 @@ export default function PayoutRequestsPage() {
 
   const [statusFilter, setStatusFilter] = useState("0");
 
-  const { data, isLoading, refetch, isFetching } = usePayouts(
+  const { data, isLoading, refetch, isFetching } = usePayouts({
     page,
     limit,
-    undefined,
-    statusFilter !== "all" ? Number(statusFilter) : undefined,
+    keyword: debouncedSearch.trim() || undefined,
+    status: statusFilter !== "all" ? Number(statusFilter) : undefined,
     sortBy,
     sortOrder,
-  );
+  });
 
   const payouts = data?.data ?? [];
   const meta = data?.meta;

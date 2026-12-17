@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Brackets, Repository } from 'typeorm';
 import { InstructorPayoutOrmEntity } from '@/modules/instructor-payouts/infrastructure/entity/instructor-payout.orm-entity';
 import { RevenueSplitOrmEntity } from '@/modules/instructor-payouts/infrastructure/entity/revenue-split.orm-entity';
 import { IInstructorPayoutRepository } from '@/modules/instructor-payouts/domain/repository/instructor-payout.repository';
@@ -19,11 +19,12 @@ export class InstructorPayoutRepository implements IInstructorPayoutRepository {
     page: number;
     limit: number;
     instructorId?: number;
+    keyword?: string;
     status?: number;
     sortBy?: string;
     sortOrder?: 'asc' | 'desc';
   }) {
-    const { page, limit, instructorId, status, sortBy, sortOrder } = options;
+    const { page, limit, instructorId, keyword, status, sortBy, sortOrder } = options;
 
     const query = this.repository
       .createQueryBuilder('p')
@@ -36,6 +37,15 @@ export class InstructorPayoutRepository implements IInstructorPayoutRepository {
 
     if (status !== undefined) {
       query.andWhere('p.status = :status', { status });
+    }
+
+    if (keyword) {
+      query.andWhere(new Brackets((where) => {
+        where
+          .where('instructor.name ILIKE :keyword')
+          .orWhere('instructor.email ILIKE :keyword')
+          .orWhere('p.transaction_ref ILIKE :keyword');
+      }), { keyword: `%${keyword.replace(/[\\%_]/g, '\\$&')}%` });
     }
 
     const sortableColumns: Record<string, string> = {

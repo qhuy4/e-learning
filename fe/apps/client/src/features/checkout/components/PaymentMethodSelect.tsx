@@ -1,6 +1,7 @@
 interface PaymentMethodSelectProps {
   value: string;
   onChange: (value: string) => void;
+  disabled?: boolean;
 }
 
 const METHODS = [
@@ -11,6 +12,7 @@ const METHODS = [
 export const PaymentMethodSelect = ({
   value,
   onChange,
+  disabled,
 }: PaymentMethodSelectProps) => {
   return (
     <div>
@@ -25,7 +27,7 @@ export const PaymentMethodSelect = ({
           return (
             <label
               key={method.id}
-              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-all ${
+              className={`flex items-start gap-3 rounded-xl border p-4 transition-all ${disabled ? "cursor-not-allowed" : "cursor-pointer"} ${
                 active
                   ? "border-piemind-pink bg-piemind-pink/[0.04] ring-1 ring-piemind-pink"
                   : "border-border bg-card hover:border-input"
@@ -36,6 +38,7 @@ export const PaymentMethodSelect = ({
                 name="paymentMethod"
                 value={method.id}
                 checked={active}
+                disabled={disabled}
                 onChange={() => onChange(method.id)}
                 className="sr-only"
               />

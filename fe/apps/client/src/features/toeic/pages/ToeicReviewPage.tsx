@@ -1,3 +1,4 @@
+import { range } from "@/features/exams/lib/practice-route";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { AlertTriangle, ArrowLeft, Check, Flag, ListChecks, Send, Timer, X } from "lucide-react";
@@ -17,10 +18,6 @@ import { SPEAKING_GROUPS } from "../mocks/speaking-mock";
 import { countWords, formatClock, saveSubmittedSnapshot, startRouteForConfig } from "../utils";
 
 type ReviewFilter = "all" | "listening" | "reading";
-
-function range(from: number, to: number): number[] {
-  return Array.from({ length: to - from + 1 }, (_, i) => from + i);
-}
 
 /** Review page (standalone): stats + grid for the current mode + submit. */
 export function ToeicReviewPage() {

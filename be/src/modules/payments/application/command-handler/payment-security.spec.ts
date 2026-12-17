@@ -12,7 +12,7 @@ describe('payment amount and ownership checks', () => {
   const orders = { findById: jest.fn(), updateStatus: jest.fn() };
   const manager = { query: jest.fn() };
   const checkout = { run: (work) => work(manager), once: (_m, _o, _u, _k, _p, work) => work() };
-  const vnpay = { createPaymentUrl: jest.fn() };
+  const vnpay = { createPaymentUrl: jest.fn(), canSettleLocalSandboxReturn: () => false };
   const handler = new ProcessPaymentHandler(payments as never, vnpay as never, {} as never, orders as never, checkout as never);
   const callback = new ProcessPaymentCallbackHandler(
     payments as never,

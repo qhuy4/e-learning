@@ -15,7 +15,7 @@ import { CurrentUser } from '@/common/decorators/current-user.decorator';
 
 import { CreateOrderCommand } from '@/modules/orders/application/command/create-order.command';
 import { GetMyOrdersQuery } from '@/modules/orders/application/query/get-my-orders.query';
-import { GetMyOrderByIdQuery } from '@/modules/orders/application/query/get-my-order-by-id.query';
+import { GetMyOrderByIdQuery, GetMyPendingCourseOrderQuery } from '@/modules/orders/application/query/get-my-order-by-id.query';
 import { CreateOrderDto } from '@/modules/orders/presentation/dto/create-order.dto';
 
 @Controller('orders')
@@ -53,6 +53,14 @@ export class StudentOrdersController {
         status: status ? Number(status) : undefined,
       }),
     );
+  }
+
+  @Get('my/pending-course/:courseId')
+  findMyPendingCourseOrder(
+    @CurrentUser('id') userId: number,
+    @Param('courseId', ParseIntPipe) courseId: number,
+  ) {
+    return this.queryBus.execute(new GetMyPendingCourseOrderQuery({ userId, courseId }));
   }
 
   @Get('my/:id')

@@ -34,6 +34,7 @@ export interface Course {
   createdAt?: string | null;
   createdAtEstimated?: boolean;
   updatedAt?: string | null;
+  publishedAt?: string | null;
   parentId?: number;
   benefits?: string[];
   sections?: Section[];

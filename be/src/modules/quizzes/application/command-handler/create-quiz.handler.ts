@@ -7,6 +7,7 @@ import { QuizQuestionOrmEntity } from '../../infrastructure/entity/quiz-question
 import { QuizOptionOrmEntity } from '../../infrastructure/entity/quiz-option.orm-entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { validateQuizPassingScore } from '../validate-quiz-passing-score';
 
 @CommandHandler(CreateQuizCommand)
 export class CreateQuizHandler implements ICommandHandler<CreateQuizCommand> {
@@ -16,6 +17,7 @@ export class CreateQuizHandler implements ICommandHandler<CreateQuizCommand> {
     @InjectRepository(QuizOptionOrmEntity) private readonly optionRepo: Repository<QuizOptionOrmEntity>
   ) {}
   async execute(command: CreateQuizCommand) {
+    validateQuizPassingScore(command.dto.passingScore ?? 0, command.dto.questions ?? []);
     const quiz = Quiz.create({ ...command.dto, createdBy: command.createdBy ? Number(command.createdBy) : null });
     const savedQuiz = await this.quizRepo.create(quiz);
 

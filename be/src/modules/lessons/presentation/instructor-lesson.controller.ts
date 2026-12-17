@@ -17,6 +17,8 @@ import { extname } from 'path';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
 import { CourseOwnershipGuard, RequireCourseOwnership } from '@/common/guards/course-ownership.guard';
+import { CurrentUser } from '@/common/decorators/current-user.decorator';
+import { UserRole } from '@/modules/users/domain/enum/user.role';
 
 import { CreateLessonDto } from '@/modules/lessons/presentation/dto/create-lesson.dto';
 import { UpdateLessonDto } from '@/modules/lessons/presentation/dto/update-lesson.dto';
@@ -59,8 +61,8 @@ export class InstructorLessonController {
 
   @Get(':id')
   @RequireCourseOwnership('lesson')
-  getById(@Param('id', ParseIntPipe) id: number) {
-    return this.queryBus.execute(new GetLessonByIdQuery(id));
+  getById(@Param('id', ParseIntPipe) id: number, @CurrentUser('role') role: UserRole) {
+    return this.queryBus.execute(new GetLessonByIdQuery(id, true, Number(role) === UserRole.INSTRUCTOR));
   }
 
   @Post()

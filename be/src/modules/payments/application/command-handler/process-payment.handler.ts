@@ -119,9 +119,13 @@ export class ProcessPaymentHandler implements ICommandHandler<ProcessPaymentComm
                OR EXISTS (SELECT 1 FROM order_items other_item JOIN orders o ON o.id=other_item.order_id
                  JOIN payments p ON p.order_id=o.id
                  WHERE o.user_id=$2 AND o.id<>$1 AND other_item.course_id=current_item.course_id
-                   AND o.status IN ('1','3') AND p.status IN ('1','2','3'))
+                   AND o.status IN ('1','3') AND p.status IN ('1','2','3')
+                   -- Ignore the legacy local revenue fixtures, which were seeded without enrollments.
+                   AND NOT ($3 AND o.status='3' AND p.status='3' AND p.gateway='VNPAY'
+                     AND o.order_code LIKE 'TEST-INS1-%'
+                     AND p.transaction_id IS NOT DISTINCT FROM ('TEST-INS1-PAY-' || o.id::text)))
              ) LIMIT 1`,
-            [orderId, userId],
+            [orderId, userId, gateway === PaymentGateway.VNPAY && this.vnpayService.canSettleLocalSandboxReturn()],
           );
           if (blocked)
             throw new ConflictException(

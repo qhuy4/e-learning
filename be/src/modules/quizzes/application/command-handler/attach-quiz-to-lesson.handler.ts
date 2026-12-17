@@ -17,6 +17,6 @@ export class AttachQuizToLessonHandler implements ICommandHandler<AttachQuizToLe
     if (command.userId && quiz.createdBy !== Number(command.userId)) throw new UnauthorizedException('You do not own this quiz');
     
     const entity = LessonQuiz.create({ lessonId: Number(command.lessonId), quizId: Number(command.quizId) });
-    return this.lessonQuizRepo.create(entity);
+    return this.lessonQuizRepo.create(entity, command.userId == null ? null : Number(command.userId));
   }
 }

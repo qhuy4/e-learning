@@ -1,5 +1,23 @@
 import { api } from "@/shared/lib/axios";
 
+export const isFailedPayment = (status: number | null | undefined) => status === 4 || status === 5;
+
+export interface CheckoutOrder {
+  id: number;
+  status: number;
+  subtotal: number;
+  discountAmount: number;
+  total: number;
+  paymentId: number | null;
+  paymentStatus: number | null;
+  paymentGateway: string | null;
+  paymentCheckoutOpen: boolean;
+  items: { courseId: number; courseTitle: string; courseSlug: string | null }[];
+}
+
+export const isOrderAwaitingConfirmation = (order: CheckoutOrder) => order.paymentStatus === 3 ||
+  ((order.paymentStatus === 1 || order.paymentStatus === 2) && !order.paymentCheckoutOpen);
+
 export interface CheckoutCourse {
   id: number;
   instructorId: number;
@@ -42,6 +60,16 @@ export interface CouponValidationResult extends CheckoutCoupon {
 }
 
 export const checkoutService = {
+  getPendingCourseOrder: async (courseId: number): Promise<CheckoutOrder | null> => {
+    const { data } = await api.get(`/orders/my/pending-course/${courseId}`);
+    return data.data;
+  },
+
+  getOrder: async (id: string): Promise<CheckoutOrder> => {
+    const { data } = await api.get(`/orders/my/${id}`);
+    return data.data;
+  },
+
   getCourseBySlug: async (slug: string): Promise<CheckoutCourse> => {
     const { data: res } = await api.get(`/courses/${slug}`);
     return res.data;

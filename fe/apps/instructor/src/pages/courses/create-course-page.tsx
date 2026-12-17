@@ -26,10 +26,8 @@ import {
 } from "@fe/components/ui/tabs";
 import { Separator } from "@fe/components/ui/separator";
 import { COURSE_PRICE_MESSAGE, isValidCoursePrice } from "@fe/lib/vnd-pricing";
-
-function isEditable(status: number) {
-  return status === 1 || status === 4;
-}
+import { canEditCourseContent, courseContentReadOnlyMessage } from "@fe/lib/course-editing";
+import CourseContentTab from "./course-content-tab";
 
 const CLIENT_URL = import.meta.env.VITE_CLIENT_URL ?? "http://localhost:5173";
 
@@ -43,7 +41,7 @@ export default function CreateCoursePage() {
   const { mutate: updateCourse, isPending: isUpdating } = useUpdateCourse();
   const { mutate: createPreviewToken, isPending: isCreatingPreview } =
     useCreatePreviewToken();
-  const { data: courseResponse, refetch } = useGetCourseDetail(
+  const { data: courseResponse, isLoading: isCourseLoading, refetch } = useGetCourseDetail(
     isEditMode ? courseId : undefined,
   );
 
@@ -78,7 +76,9 @@ export default function CreateCoursePage() {
 
   const currentStatus = courseData.status ?? 1;
   const statusCfg = COURSE_STATUS_CONFIG[currentStatus];
-  const canEdit = !isEditMode || isEditable(currentStatus);
+  const selectedCourse = courseResponse?.data;
+  const canEdit = !isEditMode || Boolean(selectedCourse &&
+    canEditCourseContent(selectedCourse.status, selectedCourse.publishedAt));
 
   const validatePrice = () => {
     if (isValidCoursePrice(Number(courseData.price ?? 0))) return true;
@@ -293,6 +293,19 @@ export default function CreateCoursePage() {
     return null;
   };
 
+  if (isEditMode && !selectedCourse) {
+    return (
+      <div className="container mx-auto max-w-6xl space-y-3 py-8">
+        <p role="status">
+          {isCourseLoading ? "Đang tải khóa học..." : "Không thể tải khóa học."}
+        </p>
+        <Button variant="outline" onClick={() => navigate(`/courses/${courseId}`)}>
+          Quay lại khóa học
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="container mx-auto py-6 max-w-6xl">
       <div className="flex items-center gap-3 mb-6">
@@ -308,7 +321,7 @@ export default function CreateCoursePage() {
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-xl font-semibold tracking-tight">
-              {isEditMode ? "Chỉnh sửa khóa học" : "Tạo khóa học mới"}
+              {isEditMode ? canEdit ? "Chỉnh sửa khóa học" : "Xem khóa học" : "Tạo khóa học mới"}
             </h1>
             {isEditMode && statusCfg && (
               <Badge
@@ -330,11 +343,7 @@ export default function CreateCoursePage() {
               ? "Điền thông tin để tạo khóa học mới. Sau khi tạo bạn có thể thêm bài học."
               : canEdit
                 ? "Cập nhật thông tin và nội dung khóa học của bạn."
-                : currentStatus === 2
-                  ? "Khóa học đang chờ admin duyệt. Bạn không thể chỉnh sửa trong lúc này."
-                  : currentStatus === 5
-                    ? "Khóa học đã được xuất bản. Liên hệ admin nếu cần chỉnh sửa."
-                    : ""}
+                : courseContentReadOnlyMessage}
           </p>
         </div>
 
@@ -386,6 +395,7 @@ export default function CreateCoursePage() {
           <CourseInfoStep
             data={courseData}
             updateData={canEdit ? updateCourseData : () => {}}
+            readOnly={!canEdit}
           />
         </TabsContent>
 
@@ -393,11 +403,11 @@ export default function CreateCoursePage() {
           value="chapters"
           className="m-0 focus-visible:outline-none focus-visible:ring-0"
         >
-          <CourseContentStep
-            data={courseData}
-            canReorder={canEdit}
-            updateData={canEdit ? updateCourseData : () => {}}
-          />
+          {canEdit ? (
+            <CourseContentStep data={courseData} canReorder updateData={updateCourseData} />
+          ) : (
+            <CourseContentTab />
+          )}
         </TabsContent>
       </Tabs>
     </div>

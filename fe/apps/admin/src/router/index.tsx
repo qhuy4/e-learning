@@ -14,7 +14,7 @@ import SettingsPage from "@/pages/settings/settings-page.tsx";
 import {ProtectedRoute} from "@/router/protectedRoute.tsx";
 import {PublishRoute} from "@/router/publishRoute.tsx";
 
-import {CreateLessonPage} from "@/features/lessons/pages/create-lesson-page";
+import {ViewLessonPage} from "@/features/lessons/pages/view-lesson-page";
 import InstructorsPage from "@/pages/instructors/instructors-page.tsx";
 import {InstructorDetailPage} from "@/pages/instructors/instructor-detail-page.tsx";
 import {InstructorEditPage} from "@/pages/instructors/instructor-edit-page.tsx";
@@ -188,12 +188,13 @@ export const router = createBrowserRouter([
                     },
                     {
                         path: "lessons/create",
-                        element: <CreateLessonPage />,
+                        element: <ViewLessonPage />,
                     },
                     {
                         path: "lessons/:id/edit",
-                        element: <CreateLessonPage />,
+                        element: <ViewLessonPage />,
                     },
+                    { path: "lessons/:id", element: <ViewLessonPage /> },
                     {
                         path: "instructors",
                         children: [

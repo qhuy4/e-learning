@@ -107,6 +107,7 @@ export const router = createBrowserRouter([
                     { path: "recommendations", element: <RecommendationsPage /> },
                     { path: "lessons/create", element: <CreateLessonPage /> },
                     { path: "lessons/:id/edit", element: <CreateLessonPage /> },
+                    { path: "lessons/:id", element: <CreateLessonPage /> },
                     { path: "quizzes/create", element: <CreateQuizPage /> },
                     { path: "quizzes/:id/edit", element: <CreateQuizPage /> },
                 ],

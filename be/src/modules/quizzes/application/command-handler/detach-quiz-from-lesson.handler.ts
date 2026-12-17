@@ -15,7 +15,11 @@ export class DetachQuizFromLessonHandler implements ICommandHandler<DetachQuizFr
     if (!quiz) throw new NotFoundException('Quiz not found');
     if (command.userId && quiz.createdBy !== Number(command.userId)) throw new UnauthorizedException('You do not own this quiz');
     
-    await this.lessonQuizRepo.delete(Number(command.lessonId), Number(command.quizId));
+    await this.lessonQuizRepo.delete(
+      Number(command.lessonId),
+      Number(command.quizId),
+      command.userId == null ? null : Number(command.userId),
+    );
     return { success: true };
   }
 }

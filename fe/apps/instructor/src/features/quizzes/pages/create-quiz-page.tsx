@@ -6,7 +6,8 @@ import { ChevronLeft } from "lucide-react";
 import { Button } from "@fe/components/ui/button";
 
 import { useCreateQuiz, useUpdateQuiz, useGetQuizById, useAttachQuizToLesson } from "../hook/use-quizzes";
-import { useGetCourseDetail } from "@/features/courses/hook/use-courses";
+import { useLessonCourse } from "@/features/lessons/hook/use-lesson-course";
+import { courseContentReadOnlyMessage } from "@fe/lib/course-editing";
 import { QuizQuestionType } from "../types/quiz.types";
 import type { Quiz, QuizQuestion, QuizOption } from "../types/quiz.types";
 import { getErrorMessage } from "@/shared/utils/error";
@@ -19,11 +20,13 @@ export default function CreateQuizPage() {
   const [searchParams] = useSearchParams();
   const { id } = useParams();
   const lessonId = searchParams.get("lessonId");
-  const courseId = searchParams.get("courseId");
+  const requestedCourseId = searchParams.get("courseId");
   const isEditing = !!id;
 
   const { data: quizResponse, isLoading: isLoadingQuiz } = useGetQuizById(isEditing ? Number(id) : undefined);
-  const { data: courseData } = useGetCourseDetail(courseId ?? undefined);
+  const { lessonQuery, lesson, courseId, courseTitle, sectionTitle, editable, checkingPermission } =
+    useLessonCourse(Number(lessonId), requestedCourseId);
+  const canEditLesson = !lessonId || editable;
 
   const { mutateAsync: createQuiz, isPending: isCreating } = useCreateQuiz();
   const { mutateAsync: updateQuiz, isPending: isUpdating } = useUpdateQuiz();
@@ -39,6 +42,10 @@ export default function CreateQuizPage() {
   const [passingScore, setPassingScore] = useState<number | "">(0);
   const [showAnswerAfterSubmit, setShowAnswerAfterSubmit] = useState(true);
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
+  const totalPoints = questions.reduce((sum, question) => sum + question.points, 0);
+  const passingScoreError = passingScore !== "" && (!Number.isInteger(passingScore) || passingScore < 0 || passingScore > totalPoints)
+    ? `Điểm đạt phải là số nguyên từ 0 đến ${totalPoints}.`
+    : undefined;
 
   useEffect(() => {
     if (quizResponse?.data) {
@@ -54,21 +61,6 @@ export default function CreateQuizPage() {
       }
     }
   }, [quizResponse]);
-
-  const course = courseData?.data;
-  let currentSection = null;
-  let currentLesson = null;
-
-  if (course?.sections && lessonId) {
-    for (const section of course.sections) {
-      const lesson = section.lessons?.find((l: any) => l.id === Number(lessonId));
-      if (lesson) {
-        currentSection = section;
-        currentLesson = lesson;
-        break;
-      }
-    }
-  }
 
   const handleAddQuestion = () => {
     setQuestions([
@@ -160,6 +152,7 @@ export default function CreateQuizPage() {
   };
 
   const handleSave = async () => {
+    if (!canEditLesson) return;
     if (!title.trim()) {
       toast.error("Vui lòng nhập tên Quiz");
       return;
@@ -174,6 +167,8 @@ export default function CreateQuizPage() {
       toast.error("Vui lòng thêm ít nhất 1 câu hỏi");
       return;
     }
+
+    if (passingScoreError) return;
 
     // Validate questions
     for (let i = 0; i < questions.length; i++) {
@@ -232,8 +227,17 @@ export default function CreateQuizPage() {
     }
   };
 
-  if (isEditing && isLoadingQuiz) {
+  if ((isEditing && isLoadingQuiz) || (lessonId && (lessonQuery.isLoading || checkingPermission))) {
     return <div className="container mx-auto py-8">Đang tải...</div>;
+  }
+
+  if (!canEditLesson) {
+    return (
+      <div className="container mx-auto space-y-3 py-8">
+        <p role="alert">{courseContentReadOnlyMessage}</p>
+        <Button variant="outline" onClick={toCourse}>Quay lại chương trình học</Button>
+      </div>
+    );
   }
 
   return (
@@ -247,19 +251,19 @@ export default function CreateQuizPage() {
             <h1 className="text-xl font-semibold tracking-tight">
               {isEditing ? "Chỉnh sửa Quiz" : "Tạo Quiz mới"}
             </h1>
-            {course && (
+            {courseTitle && (
               <div className="flex items-center text-sm text-muted-foreground mt-0.5 gap-2">
-                <span className="truncate max-w-[200px]" title={course.title}>Khóa: {course.title}</span>
-                {currentSection && (
+                <span className="truncate max-w-[200px]" title={courseTitle}>Khóa: {courseTitle}</span>
+                {sectionTitle && (
                   <>
                     <span>/</span>
-                    <span className="truncate max-w-[200px]" title={currentSection.title}>Chương: {currentSection.title}</span>
+                    <span className="truncate max-w-[200px]" title={sectionTitle}>Chương: {sectionTitle}</span>
                   </>
                 )}
-                {currentLesson && (
+                {lesson && (
                   <>
                     <span>/</span>
-                    <span className="font-medium text-foreground truncate max-w-[200px]" title={currentLesson.title}>Bài học: {currentLesson.title}</span>
+                    <span className="font-medium text-foreground truncate max-w-[200px]" title={lesson.title}>Bài học: {lesson.title}</span>
                   </>
                 )}
               </div>
@@ -268,7 +272,7 @@ export default function CreateQuizPage() {
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => navigate(-1)} disabled={isSaving}>Hủy</Button>
-          <Button onClick={handleSave} disabled={isSaving}>
+          <Button onClick={handleSave} disabled={isSaving || !!passingScoreError}>
             {isSaving ? "Đang lưu..." : "Lưu Quiz"}
           </Button>
         </div>
@@ -301,6 +305,8 @@ export default function CreateQuizPage() {
             timeLimit={timeLimit}
             setTimeLimit={setTimeLimit}
             passingScore={passingScore}
+            passingScoreError={passingScoreError}
+            totalPoints={totalPoints}
             setPassingScore={setPassingScore}
             showAnswerAfterSubmit={showAnswerAfterSubmit}
             setShowAnswerAfterSubmit={setShowAnswerAfterSubmit}
