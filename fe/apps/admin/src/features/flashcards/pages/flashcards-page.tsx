@@ -17,6 +17,8 @@ import {
 import {
   FLASHCARD_ADMIN_CATEGORY_OPTIONS,
   FLASHCARD_CATEGORY_LABELS,
+  getErrorMessage,
+  unwrapArray,
   type FlashcardSet,
 } from "../types/flashcard.types";
 import { Button } from "@fe/components/ui/button";
@@ -52,8 +54,7 @@ export default function AdminFlashcardsPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editSet, setEditSet] = useState<FlashcardSet | null>(null);
 
-  const rawList = ((setsResponse as any)?.data ?? setsResponse) || [];
-  const list: FlashcardSet[] = Array.isArray(rawList) ? rawList : [];
+  const list = unwrapArray<FlashcardSet>(setsResponse);
 
   const filtered = list.filter((item) => {
     const matchKeyword =
@@ -67,7 +68,6 @@ export default function AdminFlashcardsPage() {
   });
 
   const totalCards = list.reduce((acc, cur) => acc + (cur.cardCount || 0), 0);
-  const systemSetCount = list.filter((x) => x.isSystem).length;
   const publishedSetCount = list.filter((x) => x.isPublished).length;
 
   const openCreateForm = () => {
@@ -86,10 +86,8 @@ export default function AdminFlashcardsPage() {
     try {
       await deleteSet(confirmDeleteSet.id);
       toast.success("Đã xóa bộ thẻ thành công!", { id: tid });
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.message || "Lỗi khi xóa bộ thẻ", {
-        id: tid,
-      });
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Lỗi khi xóa bộ thẻ"), { id: tid });
     } finally {
       setConfirmDeleteSet(null);
     }
@@ -102,10 +100,10 @@ export default function AdminFlashcardsPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
             <Layers className="h-8 w-8 text-primary" />
-            Quản lý Flashcard
+            Quản lý Flashcard (Admin)
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Quản trị các bộ thẻ từ vựng hệ thống
+            Quản trị các bộ thẻ từ vựng hệ thống — thêm bộ thẻ, thêm thẻ và nhập hàng loạt
           </p>
         </div>
         <Button onClick={openCreateForm} className="gap-2 shrink-0">
@@ -122,9 +120,8 @@ export default function AdminFlashcardsPage() {
               <Library className="h-6 w-6" />
             </div>
             <div>
-              <p className="text-xs text-muted-foreground font-medium">Tổng bộ thẻ toàn sàn</p>
+              <p className="text-xs text-muted-foreground font-medium">Tổng bộ thẻ hệ thống</p>
               <h3 className="text-2xl font-bold">{list.length}</h3>
-              <p className="text-xs text-muted-foreground">{systemSetCount} bộ hệ thống</p>
             </div>
           </CardContent>
         </Card>
@@ -165,10 +162,10 @@ export default function AdminFlashcardsPage() {
         </div>
         <Select
           value={categoryFilter}
-          onValueChange={(val: any) => setCategoryFilter(val || "ALL")}
+          onValueChange={(value) => setCategoryFilter(String(value ?? "ALL"))}
         >
           <SelectTrigger className="w-full sm:w-[200px]">
-            <SelectValue placeholder="Lọc theo chủ đề" />
+            <SelectValue placeholder="Lọc chủ đề" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="ALL">Tất cả chủ đề</SelectItem>
@@ -301,12 +298,10 @@ export default function AdminFlashcardsPage() {
         </CardContent>
       </Card>
 
-      {/* Tạo / cập nhật bộ thẻ */}
-      <FlashcardSetFormDialog
-        open={formOpen}
-        onOpenChange={setFormOpen}
-        editSet={editSet}
-      />
+      {/* Tạo / cập nhật bộ thẻ (chỉ render khi mở để mỗi lần mở là form mới) */}
+      {formOpen ? (
+        <FlashcardSetFormDialog onOpenChange={setFormOpen} editSet={editSet} />
+      ) : null}
 
       {/* Confirm Delete Dialog */}
       <ConfirmDialog

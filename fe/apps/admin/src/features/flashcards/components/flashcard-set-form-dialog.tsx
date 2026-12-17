@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -27,18 +27,21 @@ import {
   FLASHCARD_ADMIN_CATEGORY_OPTIONS,
   FLASHCARD_CATEGORY_LABELS,
   FLASHCARD_LEVEL_SUGGESTIONS,
+  getErrorMessage,
   type FlashcardSet,
 } from "../types/flashcard.types";
 
 interface FlashcardSetFormDialogProps {
-  open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Có giá trị → chế độ sửa; để trống → chế độ tạo mới. */
   editSet?: FlashcardSet | null;
 }
 
+/**
+ * Parent chỉ render dialog khi mở → mỗi lần mở là mount mới và state
+ * khởi tạo trực tiếp từ `editSet` (không cần useEffect reset form).
+ */
 export default function FlashcardSetFormDialog({
-  open,
   onOpenChange,
   editSet,
 }: FlashcardSetFormDialogProps) {
@@ -46,22 +49,12 @@ export default function FlashcardSetFormDialog({
   const { mutateAsync: createSet } = useCreateAdminFlashcardSet();
   const { mutateAsync: updateSet } = useUpdateAdminFlashcardSet();
 
-  const [code, setCode] = useState("");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [level, setLevel] = useState("");
-  const [category, setCategory] = useState<string>("GENERAL");
-  const [isPublished, setIsPublished] = useState(true);
-
-  useEffect(() => {
-    if (!open) return;
-    setCode(editSet?.code ?? "");
-    setTitle(editSet?.title ?? "");
-    setDescription(editSet?.description ?? "");
-    setLevel(editSet?.level ?? "");
-    setCategory(editSet?.category ?? "GENERAL");
-    setIsPublished(editSet?.isPublished ?? true);
-  }, [open, editSet]);
+  const [code, setCode] = useState(editSet?.code ?? "");
+  const [title, setTitle] = useState(editSet?.title ?? "");
+  const [description, setDescription] = useState(editSet?.description ?? "");
+  const [level, setLevel] = useState(editSet?.level ?? "");
+  const [category, setCategory] = useState(editSet?.category ?? "GENERAL");
+  const [isPublished, setIsPublished] = useState(editSet?.isPublished ?? true);
 
   const handleSubmit = async () => {
     if (!title.trim() || (!isEdit && !code.trim())) {
@@ -82,15 +75,13 @@ export default function FlashcardSetFormDialog({
         toast.success("Tạo bộ thẻ thành công!", { id: tid });
       }
       onOpenChange(false);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.message || "Có lỗi xảy ra", {
-        id: tid,
-      });
+    } catch (err) {
+      toast.error(getErrorMessage(err), { id: tid });
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{isEdit ? "Cập nhật bộ thẻ" : "Tạo bộ thẻ mới"}</DialogTitle>
@@ -160,7 +151,7 @@ export default function FlashcardSetFormDialog({
 
             <div className="grid gap-2">
               <Label>Chủ đề</Label>
-              <Select value={category} onValueChange={(val: any) => setCategory(val || "GENERAL")}>
+              <Select value={category} onValueChange={(value) => setCategory(value ?? "GENERAL")}>
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="Chọn chủ đề" />
                 </SelectTrigger>

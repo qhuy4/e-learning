@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -15,18 +15,20 @@ import {
   useAddAdminFlashcardCard,
   useUpdateAdminFlashcardCard,
 } from "../hooks/use-admin-flashcards";
-import type { FlashcardItem } from "../types/flashcard.types";
+import { getErrorMessage, type FlashcardItem } from "../types/flashcard.types";
 
 interface FlashcardItemFormDialogProps {
-  open: boolean;
   onOpenChange: (open: boolean) => void;
   setId: number;
   /** Có giá trị → chế độ sửa thẻ; để trống → thêm thẻ mới. */
   editCard?: FlashcardItem | null;
 }
 
+/**
+ * Parent chỉ render dialog khi mở → mỗi lần mở là mount mới và state
+ * khởi tạo trực tiếp từ `editCard` (không cần useEffect reset form).
+ */
 export default function FlashcardItemFormDialog({
-  open,
   onOpenChange,
   setId,
   editCard,
@@ -35,20 +37,15 @@ export default function FlashcardItemFormDialog({
   const { mutateAsync: addCard } = useAddAdminFlashcardCard();
   const { mutateAsync: updateCard } = useUpdateAdminFlashcardCard();
 
-  const [term, setTerm] = useState("");
-  const [definition, setDefinition] = useState("");
-  const [pronunciation, setPronunciation] = useState("");
-  const [exampleSentence, setExampleSentence] = useState("");
-  const [exampleTranslation, setExampleTranslation] = useState("");
-
-  useEffect(() => {
-    if (!open) return;
-    setTerm(editCard?.term ?? "");
-    setDefinition(editCard?.definition ?? "");
-    setPronunciation(editCard?.pronunciation ?? "");
-    setExampleSentence(editCard?.exampleSentence ?? "");
-    setExampleTranslation(editCard?.exampleTranslation ?? "");
-  }, [open, editCard]);
+  const [term, setTerm] = useState(editCard?.term ?? "");
+  const [definition, setDefinition] = useState(editCard?.definition ?? "");
+  const [pronunciation, setPronunciation] = useState(editCard?.pronunciation ?? "");
+  const [exampleSentence, setExampleSentence] = useState(
+    editCard?.exampleSentence ?? "",
+  );
+  const [exampleTranslation, setExampleTranslation] = useState(
+    editCard?.exampleTranslation ?? "",
+  );
 
   const handleSubmit = async () => {
     if (!term.trim() || !definition.trim()) {
@@ -74,15 +71,13 @@ export default function FlashcardItemFormDialog({
         toast.success("Thêm thẻ thành công!", { id: tid });
       }
       onOpenChange(false);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.message || "Có lỗi xảy ra", {
-        id: tid,
-      });
+    } catch (err) {
+      toast.error(getErrorMessage(err), { id: tid });
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{isEdit ? "Cập nhật thẻ" : "Thêm thẻ mới"}</DialogTitle>

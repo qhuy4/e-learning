@@ -38,8 +38,10 @@ export const useCreateAdminFlashcardSet = () => {
 export const useUpdateAdminFlashcardSet = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, data }: { id: number | string; data: UpdateFlashcardSetPayload }) =>
-      adminFlashcardService.updateSet(id, data),
+    mutationFn: (variables: {
+      id: number | string;
+      data: UpdateFlashcardSetPayload;
+    }) => adminFlashcardService.updateSet(variables.id, variables.data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: SETS_KEY });
     },
@@ -71,15 +73,11 @@ export const useAddAdminFlashcardCard = () => {
 export const useUpdateAdminFlashcardCard = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      setId,
-      data,
-    }: {
+    mutationFn: (variables: {
       id: number | string;
       setId: number;
       data: UpsertFlashcardItemPayload;
-    }) => adminFlashcardService.updateCard(id, data),
+    }) => adminFlashcardService.updateCard(variables.id, variables.data),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: cardsKey(variables.setId) });
     },
@@ -89,8 +87,8 @@ export const useUpdateAdminFlashcardCard = () => {
 export const useDeleteAdminFlashcardCard = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, setId }: { id: number | string; setId: number }) =>
-      adminFlashcardService.deleteCard(id),
+    mutationFn: (variables: { id: number | string; setId: number }) =>
+      adminFlashcardService.deleteCard(variables.id),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: cardsKey(variables.setId) });
       queryClient.invalidateQueries({ queryKey: SETS_KEY });
@@ -101,13 +99,10 @@ export const useDeleteAdminFlashcardCard = () => {
 export const useBatchImportFlashcardCards = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      setId,
-      cards,
-    }: {
+    mutationFn: (variables: {
       setId: number;
       cards: UpsertFlashcardItemPayload[];
-    }) => adminFlashcardService.batchImportCards(setId, cards),
+    }) => adminFlashcardService.batchImportCards(variables.setId, variables.cards),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: cardsKey(variables.setId) });
       queryClient.invalidateQueries({ queryKey: SETS_KEY });

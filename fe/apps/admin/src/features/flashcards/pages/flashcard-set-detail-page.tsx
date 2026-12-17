@@ -17,7 +17,10 @@ import {
 } from "../hooks/use-admin-flashcards";
 import {
   FLASHCARD_CATEGORY_LABELS,
+  getErrorMessage,
+  unwrapArray,
   type FlashcardItem,
+  type FlashcardSet,
 } from "../types/flashcard.types";
 import { Button } from "@fe/components/ui/button";
 import { Badge } from "@fe/components/ui/badge";
@@ -49,8 +52,7 @@ export default function AdminFlashcardSetDetailPage() {
   const [batchImportOpen, setBatchImportOpen] = useState(false);
   const [confirmDeleteCard, setConfirmDeleteCard] = useState<FlashcardItem | null>(null);
 
-  const rawSetList = ((setsResponse as any)?.data ?? setsResponse) || [];
-  const setList: any[] = Array.isArray(rawSetList) ? rawSetList : [];
+  const setList = unwrapArray<FlashcardSet>(setsResponse);
   const currentSet = setList.find((s) => Number(s.id) === setId);
 
   // BE admin chỉ trả bộ thẻ hệ thống: chờ danh sách tải xong và chỉ fetch thẻ
@@ -58,9 +60,7 @@ export default function AdminFlashcardSetDetailPage() {
   const { data: cardsResponse, isLoading } = useGetAdminFlashcardCards(
     !setsLoading && currentSet ? setId : undefined,
   );
-
-  const rawCards = ((cardsResponse as any)?.data ?? cardsResponse) || [];
-  const cards: FlashcardItem[] = Array.isArray(rawCards) ? rawCards : [];
+  const cards = unwrapArray<FlashcardItem>(cardsResponse);
 
   const filteredCards = cards.filter((card) => {
     if (!keyword) return true;
@@ -87,17 +87,15 @@ export default function AdminFlashcardSetDetailPage() {
     try {
       await deleteCard({ id: confirmDeleteCard.id, setId });
       toast.success("Đã xóa thẻ thành công!", { id: tid });
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.message || "Lỗi khi xóa thẻ", {
-        id: tid,
-      });
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Lỗi khi xóa thẻ"), { id: tid });
     } finally {
       setConfirmDeleteCard(null);
     }
   };
 
   // Chờ danh sách bộ thẻ tải xong mới kết luận "không tìm thấy",
-  // tránh gọi /sets/:id/cards cho bộ không thuộc phạm vi admin (gây log 404).
+  // tránh gọi /sets/:id/cards cho bộ ngoài phạm vi admin (gây log 404).
   if (!setsLoading && !currentSet) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center py-24 gap-4">
@@ -287,20 +285,22 @@ export default function AdminFlashcardSetDetailPage() {
         </Button>
       </div>
 
-      {/* Thêm / cập nhật thẻ */}
-      <FlashcardItemFormDialog
-        open={itemFormOpen}
-        onOpenChange={setItemFormOpen}
-        setId={setId}
-        editCard={editCard}
-      />
+      {/* Thêm / cập nhật thẻ (chỉ render khi mở để mỗi lần mở là form mới) */}
+      {itemFormOpen ? (
+        <FlashcardItemFormDialog
+          onOpenChange={setItemFormOpen}
+          setId={setId}
+          editCard={editCard}
+        />
+      ) : null}
 
-      {/* Nhập hàng loạt */}
-      <FlashcardBatchImportDialog
-        open={batchImportOpen}
-        onOpenChange={setBatchImportOpen}
-        setId={setId}
-      />
+      {/* Nhập hàng loạt (chỉ render khi mở) */}
+      {batchImportOpen ? (
+        <FlashcardBatchImportDialog
+          onOpenChange={setBatchImportOpen}
+          setId={setId}
+        />
+      ) : null}
 
       {/* Confirm Delete Card Dialog */}
       <ConfirmDialog

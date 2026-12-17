@@ -11,19 +11,25 @@ import {
 import { Button } from "@fe/components/ui/button";
 import { Textarea } from "@fe/components/ui/textarea";
 import { Badge } from "@fe/components/ui/badge";
+import { useBatchImportFlashcardCards } from "../hooks/use-admin-flashcards";
 import {
-  useBatchImportFlashcardCards,
-} from "../hooks/use-admin-flashcards";
-import { parseBatchImportLines } from "../types/flashcard.types";
+  getErrorMessage,
+  parseBatchImportLines,
+  unwrapPayload,
+} from "../types/flashcard.types";
 
 interface FlashcardBatchImportDialogProps {
-  open: boolean;
   onOpenChange: (open: boolean) => void;
   setId: number;
 }
 
+interface BatchImportResult {
+  ok?: boolean;
+  importedCount?: number;
+  totalRequested?: number;
+}
+
 export default function FlashcardBatchImportDialog({
-  open,
   onOpenChange,
   setId,
 }: FlashcardBatchImportDialogProps) {
@@ -42,22 +48,21 @@ export default function FlashcardBatchImportDialog({
 
     const tid = toast.loading("Đang nhập hàng loạt thẻ...");
     try {
-      const result: any = await batchImport({ setId, cards: parsed });
-      const importedCount = result?.data?.importedCount ?? parsed.length;
+      const result = unwrapPayload<BatchImportResult>(
+        await batchImport({ setId, cards: parsed }),
+      );
+      const importedCount = result?.importedCount ?? parsed.length;
       toast.success(`Nhập thành công ${importedCount}/${parsed.length} thẻ!`, {
         id: tid,
       });
-      setRaw("");
       onOpenChange(false);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.message || "Có lỗi xảy ra", {
-        id: tid,
-      });
+    } catch (err) {
+      toast.error(getErrorMessage(err), { id: tid });
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Nhập thẻ hàng loạt</DialogTitle>

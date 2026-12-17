@@ -70,6 +70,37 @@ export const FLASHCARD_LEVEL_SUGGESTIONS = [
 ];
 
 /**
+ * Tách payload khỏi envelope `{ success, data, meta }` mà backend bọc
+ * (GlobalResponseInterceptor). API lỗi 4xx/5xx đã được axios throw nên
+ * chỉ cần unwrap khi request thành công.
+ */
+export function unwrapPayload<T>(payload: unknown): T | undefined {
+  if (payload && typeof payload === "object" && "data" in payload) {
+    const data = (payload as { data?: T }).data;
+    return data === undefined ? (payload as T) : data;
+  }
+  return payload as T;
+}
+
+/** Unwrap + đảm bảo là mảng (phòng khi backend trả shape khác). */
+export function unwrapArray<T>(payload: unknown): T[] {
+  const data = unwrapPayload<T[]>(payload);
+  return Array.isArray(data) ? data : [];
+}
+
+/** Lấy thông báo lỗi dạng chuỗi từ error của axios/AppException. */
+export function getErrorMessage(err: unknown, fallback = "Có lỗi xảy ra"): string {
+  if (err && typeof err === "object") {
+    const e = err as {
+      response?: { data?: { message?: string } };
+      message?: string;
+    };
+    return e.response?.data?.message || e.message || fallback;
+  }
+  return fallback;
+}
+
+/**
  * Phân tích nội dung dán vào ô nhập hàng loạt: mỗi dòng một thẻ,
  * các cột tách bằng dấu `|` theo thứ tự
  * `term | definition | pronunciation | example_sentence | example_translation`.
