@@ -87,7 +87,9 @@ export class StudentFlashcardController {
               COALESCE(s.is_system, TRUE) AS "isSystem",
               s.user_id AS "userId"
        FROM flashcard_sets s
-       WHERE s.id = $1 AND (s.is_published = TRUE OR s.user_id = $2)`,
+       WHERE s.id = $1
+              AND ((s.is_system = TRUE AND s.is_published = TRUE)
+                   OR (s.user_id IS NOT NULL AND s.user_id = $2))`,
       [setNum, userId ?? null],
     );
 
@@ -134,7 +136,9 @@ export class StudentFlashcardController {
 
     const [set] = await this.dataSource.query(
       `SELECT s.id, s.title FROM flashcard_sets s
-       WHERE s.id = $1 AND (s.is_published = TRUE OR s.user_id = $2)`,
+       WHERE s.id = $1
+              AND ((s.is_system = TRUE AND s.is_published = TRUE)
+                   OR (s.user_id IS NOT NULL AND s.user_id = $2))`,
       [setNum, userId ?? null],
     );
 
