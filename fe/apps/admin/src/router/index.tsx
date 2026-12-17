@@ -72,6 +72,8 @@ import ExamDetailPage from "@/pages/exams/exam-detail-page";
 import ExamEditPage from "@/pages/exams/exam-edit-page";
 import AdminDictationsPage from "@/features/dictations/pages/dictations-page";
 import AdminCreateDictationPage from "@/features/dictations/pages/create-dictation-page";
+import AdminFlashcardsPage from "@/features/flashcards/pages/flashcards-page";
+import AdminFlashcardSetDetailPage from "@/features/flashcards/pages/flashcard-set-detail-page";
 import ExamBuilderPage from "@/pages/exams/exam-builder-page";
 import ExamPreviewPage from "@/pages/exams/exam-preview-page";
 import ExamPackageImportPage from "@/pages/exams/exam-package-import-page";
@@ -168,6 +170,19 @@ export const router = createBrowserRouter([
                             {
                                 path: "create",
                                 element: <AdminCreateDictationPage />,
+                            },
+                        ],
+                    },
+                    {
+                        path: "flashcards",
+                        children: [
+                            {
+                                index: true,
+                                element: <AdminFlashcardsPage />,
+                            },
+                            {
+                                path: ":id",
+                                element: <AdminFlashcardSetDetailPage />,
                             },
                         ],
                     },
