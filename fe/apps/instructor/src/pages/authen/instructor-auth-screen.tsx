@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { BookOpenText, Video, Wallet } from "lucide-react";
-import { useTheme } from "@/components/theme-provider.tsx";
+import { useTheme } from "@fe/components/ui/portal-theme-context";
 import {
     PortalAuthScreen,
     type PortalAuthHighlight,

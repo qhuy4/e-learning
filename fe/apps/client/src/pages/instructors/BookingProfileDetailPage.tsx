@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { Navigate, useParams } from "react-router";
+import { Navigate, useLocation, useParams } from "react-router";
 import { useMutation } from "@tanstack/react-query";
 import { api } from "@/shared/lib/axios";
 import { useAuth } from "@/features/auth/hooks/use-auth";
+import { studentLoginPath } from "@/features/auth/utils/student-login-path";
 import {
     BookingBreadcrumbs,
     BookingHero,
@@ -57,6 +58,7 @@ function readBookingRequest(storageKey: string): BookingRequest | null {
 
 export const BookingProfileDetailPage = () => {
     const { instructorId } = useParams<{ instructorId: string }>();
+    const location = useLocation();
     const { user, isAuthenticated } = useAuth();
     const requestStorageKey = `piemind:bookingRequest:${user?.id}:${instructorId}`;
     const [pendingRequest, setPendingRequest] = useState<BookingRequest | null>(null);
@@ -152,7 +154,7 @@ export const BookingProfileDetailPage = () => {
         },
     });
 
-    if (!isAuthenticated) return <Navigate to="/student/login" replace />;
+    if (!isAuthenticated) return <Navigate to={studentLoginPath(location)} replace />;
     if (isLoading) return <BookingLoading />;
     if (isError || !instructor) return <BookingNotFound />;
 

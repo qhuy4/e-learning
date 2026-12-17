@@ -1,15 +1,15 @@
-import { api } from '@fe/lib/axios';
+import { adminApi } from '@/shared/lib/axios';
 import type { Dictation } from '../types/dictation.types';
 
 async function postFormData(url: string, formData: FormData) {
-  const response = await api.post(url, formData, {
+  const response = await adminApi.post(url, formData, {
     headers: { "Content-Type": undefined },
   });
   return response.data;
 }
 
 async function putFormData(url: string, formData: FormData) {
-  const response = await api.put(url, formData, {
+  const response = await adminApi.put(url, formData, {
     headers: { "Content-Type": undefined },
   });
   return response.data;
@@ -17,12 +17,12 @@ async function putFormData(url: string, formData: FormData) {
 
 export const adminDictationService = {
   getAll: async () => {
-    const response = await api.get('/admin/dictations');
+    const response = await adminApi.get('/dictations');
     return response.data;
   },
 
   getById: async (id: number | string) => {
-    const response = await api.get(`/admin/dictations/${id}`);
+    const response = await adminApi.get(`/dictations/${id}`);
     return response.data;
   },
 
@@ -42,7 +42,7 @@ export const adminDictationService = {
     if (audioFile) {
       formData.append("audio", audioFile);
     }
-    return postFormData('/admin/dictations', formData);
+    return postFormData('/dictations', formData);
   },
 
   update: async (id: number | string, payload: Partial<Dictation>, audioFile?: File) => {
@@ -61,11 +61,11 @@ export const adminDictationService = {
     if (audioFile) {
       formData.append("audio", audioFile);
     }
-    return putFormData(`/admin/dictations/${id}`, formData);
+    return putFormData(`/dictations/${id}`, formData);
   },
 
   delete: async (id: number | string) => {
-    const response = await api.delete(`/admin/dictations/${id}`);
+    const response = await adminApi.delete(`/dictations/${id}`);
     return response.data;
   },
 };

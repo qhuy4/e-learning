@@ -1,3 +1,4 @@
+import { practiceRoute } from "@/features/exams/lib/practice-route";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { ArrowLeft, ArrowRight, Bookmark, Highlighter, Flag, Trophy } from "lucide-react";
@@ -31,10 +32,7 @@ export function ToeicReadingPage() {
   const examId = apiExam?.id ?? null;
   const withExamId = useCallback(
     (route: string): string => {
-      let out = route;
-      if (isApiMode && examId !== null) out += `${out.includes("?") ? "&" : "?"}examId=${examId}`;
-      if (reviewMode) out += `${out.includes("?") ? "&" : "?"}review=1`;
-      return out;
+      return practiceRoute(route, isApiMode ? (examId) : null, reviewMode);
     },
     [isApiMode, examId, reviewMode],
   );

@@ -1,3 +1,4 @@
+import { range, practiceRoute } from "@/features/exams/lib/practice-route";
 import { useCallback, useMemo, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
@@ -11,10 +12,6 @@ import {
 import { getToeicPartRanges, getToeicQuestions } from "../../data/source";
 import type { PartConfig, ToeicPartSection, ToeicSection } from "../../types";
 import { SPEAKING_GROUPS, SPEAKING_TASKS } from "../../mocks/speaking-mock";
-
-function range(from: number, to: number): number[] {
-  return Array.from({ length: to - from + 1 }, (_, i) => from + i);
-}
 
 /** Shared open/close preference (TOEIC & IELTS navigators use the same key). */
 const NAVIGATOR_KEY = "exam:navigator-collapsed";
@@ -54,10 +51,7 @@ export function QuestionNavigator() {
   /** Giữ examId + review trên mọi route điều hướng (mất → mất nguồn data API). */
   const withExamId = useCallback(
     (route: string): string => {
-      let out = route;
-      if (isApiMode && apiExam) out += `${out.includes("?") ? "&" : "?"}examId=${apiExam.id}`;
-      if (reviewMode) out += `${out.includes("?") ? "&" : "?"}review=1`;
-      return out;
+      return practiceRoute(route, isApiMode ? (apiExam?.id ?? null) : null, reviewMode);
     },
     [isApiMode, apiExam, reviewMode],
   );

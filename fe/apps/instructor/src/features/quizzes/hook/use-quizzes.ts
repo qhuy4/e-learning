@@ -17,6 +17,7 @@ export const useUpdateQuiz = () => {
     mutationFn: ({ id, payload }: { id: number; payload: any }) => quizService.updateQuiz(id, payload),
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["quiz", variables.id] });
+      queryClient.invalidateQueries({ queryKey: ["lesson-quizzes"] });
     },
   });
 };

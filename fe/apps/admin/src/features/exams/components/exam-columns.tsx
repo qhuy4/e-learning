@@ -1,6 +1,7 @@
+import { SortHeader } from "@fe/components/data-table/sort-header";
+import { formatTableDate } from "@fe/components/data-table/table-date";
 import { createColumnHelper } from "@tanstack/react-table";
-import { ArrowUp, ArrowDown, ArrowUpDown, Copy } from "lucide-react";
-import type { HeaderContext } from "@tanstack/react-table";
+import { Copy } from "lucide-react";
 
 import { Button } from "@fe/components/ui/button";
 import { type DataTableFeatures } from "@/components/common/data-table/data-table-features.ts";
@@ -16,56 +17,6 @@ export interface ExamColumnDeps {
   onDuplicate?: (exam: AdminExam) => void;
   /** Id đề đang được sao chép → disable nút của dòng đó. */
   duplicatingId?: number | null;
-}
-
-interface TableMetaType {
-  sortBy?: string;
-  sortOrder?: "asc" | "desc";
-  onSortChange?: (sortBy: string, sortOrder: "asc" | "desc") => void;
-}
-
-function SortHeader<TValue>({
-  label,
-  columnId,
-  info,
-}: {
-  label: string;
-  columnId: string;
-  info: HeaderContext<DataTableFeatures, AdminExam, TValue>;
-}) {
-  const meta = info.table.options.meta as TableMetaType | undefined;
-  const isSorted = meta?.sortBy === columnId;
-  const sortOrder = isSorted ? meta?.sortOrder : null;
-
-  return (
-    <button
-      type="button"
-      className="flex items-center gap-1 cursor-pointer select-none hover:text-foreground font-medium text-left bg-transparent border-none p-0 outline-none"
-      onClick={(e) => {
-        e.stopPropagation();
-        const nextOrder = sortOrder === "asc" ? "desc" : "asc";
-        meta?.onSortChange?.(columnId, nextOrder);
-      }}
-    >
-      <span>{label}</span>
-      {sortOrder === "asc" ? (
-        <ArrowUp className="h-3.5 w-3.5 ml-1" />
-      ) : sortOrder === "desc" ? (
-        <ArrowDown className="h-3.5 w-3.5 ml-1" />
-      ) : (
-        <ArrowUpDown className="h-3.5 w-3.5 ml-1 text-muted-foreground/30" />
-      )}
-    </button>
-  );
-}
-
-function formatDate(date: Date | string | null) {
-  if (!date) return "—";
-  return new Date(date).toLocaleDateString("vi-VN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
 }
 
 function formatDuration(seconds: number | null) {
@@ -149,7 +100,7 @@ export function createExamColumns(deps: ExamColumnDeps = {}) {
       header: (info) => <SortHeader label="Ngày tạo" columnId="createdAt" info={info} />,
       cell: (info) => (
         <span className="text-sm text-muted-foreground">
-          {formatDate(info.getValue())}
+          {formatTableDate(info.getValue())}
         </span>
       ),
     }),

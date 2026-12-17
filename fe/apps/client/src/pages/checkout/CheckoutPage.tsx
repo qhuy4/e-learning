@@ -1,18 +1,22 @@
 import { CourseStatus } from '@/features/courses/types/course.enums';
 import { useState, useEffect, useRef } from "react";
-import { useParams, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useParams, useNavigate } from "react-router";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Loader2, Lock, ArrowLeft, Star, Users } from "lucide-react";
 import { Button } from "@fe/components/ui/button";
 import {
   checkoutService,
   getApiErrorMessage,
+  isFailedPayment,
+  isOrderAwaitingConfirmation,
   type CouponValidationResult,
 } from "@/features/checkout/services/checkout.service";
+import { usePendingCourseOrder } from "@/features/checkout/hooks/use-pending-course-order";
 import { OrderSummary } from "@/features/checkout/components/OrderSummary";
 import { PaymentMethodSelect } from "@/features/checkout/components/PaymentMethodSelect";
 import { VoucherSelect } from "@/features/checkout/components/VoucherSelect";
 import { useAuth } from "@/features/auth/hooks/use-auth";
+import { studentLoginPath } from "@/features/auth/utils/student-login-path";
 import { formatCurrency } from "@fe/lib/utils";
 import { isValidCoursePrice, isValidVnpayCheckoutAmount, VNPAY_AMOUNT_MESSAGE } from "@fe/lib/vnd-pricing";
 
@@ -24,22 +28,18 @@ const levelLabels: Record<number, string> = {
 
 export const CheckoutPage = () => {
   const { slug } = useParams<{ slug: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated, user } = useAuth();
   const requestKeys = useRef(new Map<string, string>());
-  const [gateway, setGateway] = useState("VNPAY");
+  const [selectedGateway, setSelectedGateway] = useState<string | null>(null);
   const [appliedCoupon, setAppliedCoupon] =
     useState<CouponValidationResult | null>(null);
-
-  useEffect(() => {
-    if (!isAuthenticated) {
-      navigate("/student/login");
-    }
-  }, [isAuthenticated, navigate]);
 
   // Đổi khóa học → bỏ mã giảm giá đã chọn
   useEffect(() => {
     setAppliedCoupon(null);
+    setSelectedGateway(null);
   }, [slug]);
 
   const { data: course, isLoading } = useQuery({
@@ -48,12 +48,19 @@ export const CheckoutPage = () => {
     enabled: !!slug,
   });
 
-  const price = Number(course?.price ?? 0);
+  const pendingOrderQuery = usePendingCourseOrder(course?.id ? Number(course.id) : undefined, isAuthenticated ? user?.id : undefined);
+  const pendingOrder = pendingOrderQuery.data;
+  const paymentInProgress = pendingOrder?.paymentStatus === 1 || pendingOrder?.paymentStatus === 2;
+  const awaitingConfirmation = pendingOrder && isOrderAwaitingConfirmation(pendingOrder);
+  const previousGateway = pendingOrder?.paymentGateway === "STRIPE" ? "STRIPE" : "VNPAY";
+  const gateway = paymentInProgress ? previousGateway : selectedGateway ?? previousGateway;
+
+  const price = Number(pendingOrder?.subtotal ?? course?.price ?? 0);
   const isFree = price === 0;
-  const discount = isFree
+  const discount = pendingOrder ? Number(pendingOrder.discountAmount) : isFree
     ? 0
     : Math.min(appliedCoupon?.discountAmount ?? 0, price);
-  const finalPrice = Math.max(0, price - discount);
+  const finalPrice = Number(pendingOrder?.total ?? Math.max(0, price - discount));
   const priceError = !isValidCoursePrice(price)
     ? "Học phí khóa học hiện chưa hợp lệ. Bạn có thể ghi danh khi học phí được cập nhật."
     : gateway === "VNPAY" && !isValidVnpayCheckoutAmount(finalPrice)
@@ -90,7 +97,7 @@ export const CheckoutPage = () => {
       }
 
       const couponId = !isFree && appliedCoupon ? appliedCoupon.id : undefined;
-      const order = await checkoutService.createOrder({
+      const order = pendingOrder ?? await checkoutService.createOrder({
         couponId,
         items: [
           {
@@ -109,16 +116,25 @@ export const CheckoutPage = () => {
       }
 
       const paymentScope = `payment:${order.id}:${gateway}`;
-      const payment = await checkoutService.createPayment({
+      const payload = {
         orderId: Number(order.id),
         gateway,
         description: `Thanh toan khoa hoc: ${course.title}`,
-      }, requestKey(paymentScope));
+      };
+      const clearPaymentKey = () => {
+        const key = `piemind:checkout:${user?.id}:${paymentScope}`;
+        requestKeys.current.delete(key);
+        try { sessionStorage.removeItem(key); } catch { /* in-memory key already cleared */ }
+      };
 
-      if (payment.status === 4 || payment.status === 5) {
-        const storageKey = `piemind:checkout:${user?.id}:${paymentScope}`;
-        requestKeys.current.delete(storageKey);
-        try { sessionStorage.removeItem(storageKey); } catch { /* in-memory key already cleared */ }
+      let payment = await checkoutService.createPayment(payload, requestKey(paymentScope));
+      if (isFailedPayment(payment.status)) {
+        clearPaymentKey();
+        payment = await checkoutService.createPayment(payload, requestKey(paymentScope));
+      }
+
+      if (isFailedPayment(payment.status)) {
+        clearPaymentKey();
         throw new Error("Giao dịch trước chưa thành công. Vui lòng bấm thanh toán lại.");
       }
 
@@ -131,9 +147,12 @@ export const CheckoutPage = () => {
         navigate(`/payment/result?orderId=${payment.orderId}`);
       }
     },
+    onError: () => { void pendingOrderQuery.refetch(); },
   });
 
-  if (slug && isLoading) {
+  if (!isAuthenticated) return <Navigate to={studentLoginPath(location)} replace />;
+
+  if (slug && (isLoading || pendingOrderQuery.isLoading)) {
     return (
       <div className="min-h-[50vh] flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-piemind-pink" />
@@ -249,14 +268,18 @@ export const CheckoutPage = () => {
             </div>
 
             {/* Phương thức thanh toán */}
-            {!isFree && (
+            {!isFree && !awaitingConfirmation && (
               <div className="p-5 sm:p-6">
-                <PaymentMethodSelect value={gateway} onChange={setGateway} />
+                <PaymentMethodSelect value={gateway} onChange={setSelectedGateway} disabled={paymentInProgress} />
               </div>
             )}
 
             {/* Mã giảm giá */}
-            {!isFree && (
+            {pendingOrder ? (
+              <p className="p-5 text-sm text-muted-foreground sm:p-6">
+                Bạn đang tiếp tục thanh toán đơn #{pendingOrder.id}.{discount > 0 && " Ưu đãi đã áp dụng được giữ trong tổng tiền."}
+              </p>
+            ) : !isFree && (
               <div className="p-5 sm:p-6">
                 <VoucherSelect
                   key={course.id}
@@ -284,7 +307,11 @@ export const CheckoutPage = () => {
                   </div>
                 )}
 
-                {isFree ? (
+                {awaitingConfirmation && pendingOrder ? (
+                  <Link to={`/payment/result?orderId=${pendingOrder.id}`} className="flex h-14 items-center justify-center rounded-xl bg-primary px-4 font-bold text-primary-foreground">
+                    Xem trạng thái giao dịch
+                  </Link>
+                ) : isFree ? (
                   <Button
                     onClick={() => orderMutation.mutate()}
                     disabled={orderMutation.isPending || !!priceError}
@@ -314,7 +341,9 @@ export const CheckoutPage = () => {
                       <span className="flex items-center gap-2">
                         <Lock className="size-4" />
                         {finalPrice > 0
-                          ? `Thanh toán ${formatCurrency(finalPrice)}`
+                          ? pendingOrder
+                            ? `${isFailedPayment(pendingOrder.paymentStatus) ? "Thử thanh toán lại" : "Tiếp tục thanh toán"} · ${formatCurrency(finalPrice)}`
+                            : `Thanh toán ${formatCurrency(finalPrice)}`
                           : "Đăng ký miễn phí"}
                       </span>
                     )}

@@ -14,7 +14,7 @@ export const userService = {
             params: {
                 page,
                 limit,
-                ...(search && {search}),
+                ...(search && {keyword: search.trim()}),
                 ...(sortBy && {sortBy}),
                 ...(sortOrder && {sortOrder}),
                 ...(role && {role}),
@@ -24,9 +24,9 @@ export const userService = {
     },
 
     async getUser(id: number): Promise<User> {
-        const response = await adminApi.get<User>(`/users/${id}`);
+        const response = await adminApi.get<{ data: User }>(`/users/${id}`);
 
-        return response.data;
+        return response.data.data;
     },
 
     async createUser(data: {
@@ -48,6 +48,9 @@ export const userService = {
         formData.append("status", data.status)
         formData.append("role", data.role)
         formData.append("block_reason", data.block_reason ?? "")
+        if (data.password) {
+            formData.append("password", data.password)
+        }
 
         formData.append(
             "profile",

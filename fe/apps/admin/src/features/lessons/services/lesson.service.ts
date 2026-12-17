@@ -1,5 +1,5 @@
-import { api } from "@fe/lib/axios";
-import type { Lesson } from "../types/lesson.types";
+import { adminRootApi } from "@/shared/lib/axios";
+import type { Lesson, LessonDetail } from "../types/lesson.types";
 
 export const lessonService = {
   createLesson: async (sectionId: number, payload: Lesson) => {
@@ -31,21 +31,20 @@ export const lessonService = {
 
     formData.append("isPreview", String(payload.isPreview ?? false));
 
-    const response = await api.post(`/sections/${sectionId}/lessons`, formData);
+    const response = await adminRootApi.post(`/sections/${sectionId}/lessons`, formData);
 
     return response.data;
   },
   
   getLessonById: async (id: number) => {
-    const response = await api.get(`/sections/0/lessons/${id}`); // Note: sectionId doesn't matter for the GET route we created
-    return response.data;
+    const response = await adminRootApi.get<{ data: LessonDetail }>(`/instructor/lessons/${id}`);
+    return response.data.data;
   },
 
   updateLesson: async (id: number, payload: Partial<Lesson>) => {
     const formData = new FormData();
 
     if (payload.title) formData.append("title", payload.title);
-    if (payload.type) formData.append("type", payload.type);
 
     if (payload.videoSource && payload.videoSource instanceof File) {
       formData.append("video", payload.videoSource);
@@ -71,13 +70,13 @@ export const lessonService = {
       formData.append("isPreview", String(payload.isPreview));
     }
 
-    const response = await api.patch(`/sections/0/lessons/${id}`, formData);
+    const response = await adminRootApi.patch(`/instructor/lessons/${id}`, formData);
 
     return response.data;
   },
 
   deleteLesson: async (id: number) => {
-    const response = await api.delete(`/sections/0/lessons/${id}`);
+    const response = await adminRootApi.delete(`/instructor/lessons/${id}`);
     return response.data;
   },
 };

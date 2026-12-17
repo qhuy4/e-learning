@@ -130,6 +130,7 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
       },
     };
     const gateway = {
+      canSettleLocalSandboxReturn: () => false,
       createPaymentUrl: jest.fn(async () => ({
         paymentUrl: 'https://example.invalid/?vnp_CreateDate=20261202190100',
         transactionId: 'initial',
@@ -162,7 +163,7 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
       await db.query(`
       CREATE TABLE users (id bigint PRIMARY KEY);
       CREATE TABLE courses (id bigint PRIMARY KEY, instructor_id bigint, price numeric, status int, deleted_at timestamptz, title text);
-      CREATE TABLE orders (id serial PRIMARY KEY, user_id bigint, coupon_id bigint, status varchar, total numeric, currency text, paid_at timestamptz, updated_at timestamptz);
+      CREATE TABLE orders (id serial PRIMARY KEY, user_id bigint, coupon_id bigint, order_code varchar, status varchar, total numeric, currency text, paid_at timestamptz, updated_at timestamptz);
       CREATE TABLE order_items (id serial PRIMARY KEY, order_id bigint, course_id bigint, instructor_id bigint, final_price numeric, discount_amount numeric);
       CREATE TABLE payments (id serial PRIMARY KEY, order_id bigint, gateway text, status varchar, amount numeric, currency text, transaction_id text, paid_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz);
       CREATE TABLE enrollments (id serial PRIMARY KEY, user_id bigint, course_id bigint, status int, progress int, price_paid numeric, currency text, enrolled_at timestamptz, created_at timestamptz, updated_at timestamptz, expires_at timestamptz, deleted_at timestamptz);

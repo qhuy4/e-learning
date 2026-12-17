@@ -14,13 +14,13 @@ import { InstructorLessonController } from '@/modules/lessons/presentation/instr
 describe('CourseOwnershipGuard', () => {
   const repositories = new Map<unknown, { findOne: jest.Mock }>();
   let scope: string;
-  const reflector = { getAllAndOverride: () => scope };
+  const reflector = { getAllAndOverride: () => scope, get: () => false };
   const dataSource = { getRepository: (entity: unknown) => repositories.get(entity) };
   const guard = new CourseOwnershipGuard(reflector as never, dataSource as never);
   const context = (params: Record<string, string>, role: UserRole, id = 7) => ({
     getHandler: () => ({}),
     getClass: () => ({}),
-    switchToHttp: () => ({ getRequest: () => ({ user: { id, role }, params }) }),
+    switchToHttp: () => ({ getRequest: () => ({ user: { id, role }, params, method: "GET" }) }),
   }) as never;
 
   beforeEach(() => {

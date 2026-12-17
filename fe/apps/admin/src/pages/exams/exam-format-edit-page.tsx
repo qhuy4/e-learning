@@ -4,18 +4,8 @@ import { ArrowLeft, Plus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@fe/components/ui/button";
-import { Input } from "@fe/components/ui/input";
 import { Separator } from "@fe/components/ui/separator";
-import { Textarea } from "@fe/components/ui/textarea";
-import { Checkbox } from "@fe/components/ui/checkbox";
 import { Skeleton } from "@fe/components/ui/skeleton";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@fe/components/ui/select";
 import {
   AlertDialog,
   AlertDialogPopup,
@@ -33,24 +23,11 @@ import {
   useUpdateExamFormatSection,
   useDeleteExamFormatSection,
 } from "@/features/exams/hooks/use-exam-formats";
-import { useExamTypes } from "@/features/exams/hooks/use-exam-types";
-import {
-  SECTION_TYPE_NONE,
-  SECTION_TYPE_OPTIONS,
-  type CreateExamFormatSectionDto,
-} from "@/features/exams/types/exam";
+import type { CreateExamFormatSectionDto } from "@/features/exams/types/exam";
 
 type SectionForm = CreateExamFormatSectionDto;
 
-const emptySectionForm: SectionForm = {
-  name: "",
-  position: 0,
-  durationSeconds: undefined,
-  questionCount: undefined,
-  description: "",
-  instructions: "",
-  sectionType: undefined,
-};
+const emptySectionForm = emptyFormatSection(0);
 
 function formatDuration(seconds: number | null | undefined) {
   if (!seconds) return "—";
@@ -62,37 +39,19 @@ function formatDuration(seconds: number | null | undefined) {
   return `${s}s`;
 }
 
-function PageSkeleton() {
-  return (
-    <div className="p-6 mx-auto space-y-6">
-      <Skeleton className="h-8 w-32" />
-      <div className="rounded-xl border bg-card">
-        <div className="px-6 py-4 border-b">
-          <Skeleton className="h-6 w-48" />
-        </div>
-        <div className="p-6 space-y-4">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="space-y-1.5">
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-10 w-full" />
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="rounded-xl border bg-card">
-      <div className="px-6 py-4 border-b">
-        <h3 className="font-semibold">{title}</h3>
-      </div>
-      <div className="p-6 space-y-4">{children}</div>
-    </div>
-  );
-}
+import { ExamFormActions, ExamFormCard, ExamFormSkeleton } from "@/features/exams/components/exam-form-layout";
+import { useExamFormState } from "@/features/exams/hooks/use-exam-form-state";
+import { ExamFormatFields } from "@/features/exams/components/exam-format-fields";
+import { ExamFormatSectionFields } from "@/features/exams/components/exam-format-section-fields";
+import {
+  emptyExamFormat,
+  emptyFormatSection,
+  getExamFormError,
+  getExamFormatPayload,
+  getFormatSectionNameError,
+  getFormatSectionPayload,
+  validateExamFormat,
+} from "@/features/exams/utils/exam-form-values";
 
 function SectionForm({
   form,
@@ -104,7 +63,7 @@ function SectionForm({
   submitLabel,
 }: {
   form: SectionForm;
-  setField: (key: keyof SectionForm, value: any) => void;
+  setField: <K extends keyof SectionForm>(key: K, value: SectionForm[K]) => void;
   errors: Record<string, string | undefined>;
   onSubmit: () => void;
   onCancel: () => void;
@@ -113,102 +72,7 @@ function SectionForm({
 }) {
   return (
     <div className="rounded-lg border bg-muted/30 p-4 space-y-4">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium">
-            Tên phần thi <span className="text-destructive">*</span>
-          </label>
-          <Input
-            value={form.name}
-            onChange={(e) => setField("name", e.target.value)}
-            placeholder="VD: Listening Comprehension"
-            aria-invalid={!!errors.name}
-          />
-          {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
-        </div>
-
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium">Thứ tự</label>
-          <Input
-            type="number"
-            value={form.position}
-            onChange={(e) => setField("position", Number(e.target.value))}
-            min={0}
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium">Thời lượng (giây)</label>
-          <Input
-            type="number"
-            value={form.durationSeconds ?? ""}
-            onChange={(e) =>
-              setField("durationSeconds", e.target.value ? Number(e.target.value) : undefined)
-            }
-            placeholder="VD: 3600"
-            min={0}
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium">Số câu hỏi</label>
-          <Input
-            type="number"
-            value={form.questionCount ?? ""}
-            onChange={(e) =>
-              setField("questionCount", e.target.value ? Number(e.target.value) : undefined)
-            }
-            placeholder="VD: 100"
-            min={0}
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <label className="text-sm font-medium">Kỹ năng (section_type)</label>
-          <Select
-            items={[
-              { value: SECTION_TYPE_NONE, label: "— Chưa gán —" },
-              ...SECTION_TYPE_OPTIONS,
-            ]}
-            value={form.sectionType || SECTION_TYPE_NONE}
-            onValueChange={(value) =>
-              setField("sectionType", value === SECTION_TYPE_NONE ? null : value)
-            }
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Chọn kỹ năng" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={SECTION_TYPE_NONE}>— Chưa gán —</SelectItem>
-              {SECTION_TYPE_OPTIONS.map((opt) => (
-                <SelectItem key={opt.value} value={opt.value}>
-                  {opt.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
-      <div className="space-y-1.5">
-        <label className="text-sm font-medium">Mô tả</label>
-        <Textarea
-          value={form.description ?? ""}
-          onChange={(e) => setField("description", e.target.value)}
-          placeholder="Mô tả về phần thi..."
-          rows={2}
-        />
-      </div>
-
-      <div className="space-y-1.5">
-        <label className="text-sm font-medium">Hướng dẫn</label>
-        <Textarea
-          value={form.instructions ?? ""}
-          onChange={(e) => setField("instructions", e.target.value)}
-          placeholder="Hướng dẫn cho phần thi..."
-          rows={2}
-        />
-      </div>
+      <ExamFormatSectionFields form={form} setField={setField} nameError={errors.name} showPosition />
 
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" size="sm" onClick={onCancel} disabled={isPending}>
@@ -229,24 +93,13 @@ export default function ExamFormatEditPage() {
 
   const { data: examFormat, isLoading } = useExamFormat(formatId);
   const updateExamFormat = useUpdateExamFormat();
-  const { data: examTypes = [] } = useExamTypes();
 
   const { data: sections = [], isLoading: isSectionsLoading } = useExamFormatSections(formatId);
   const createSection = useCreateExamFormatSection();
   const updateSection = useUpdateExamFormatSection();
   const deleteSection = useDeleteExamFormatSection();
 
-  const [form, setForm] = useState({
-    examTypeId: "",
-    name: "",
-    version: "",
-    description: "",
-    durationSeconds: "" as number | "",
-    isActive: true,
-    effectiveFrom: "",
-    effectiveTo: "",
-  });
-  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
+  const { form, setForm, errors, setErrors, setField } = useExamFormState(emptyExamFormat);
 
   const [showAddSection, setShowAddSection] = useState(false);
   const [sectionForm, setSectionForm] = useState<SectionForm>({ ...emptySectionForm });
@@ -268,36 +121,20 @@ export default function ExamFormatEditPage() {
         effectiveTo: examFormat.effectiveTo ?? "",
       });
     }
-  }, [examFormat]);
+  }, [examFormat, setForm]);
 
-  const setField = (key: string, value: string | number | boolean) => {
-    setForm((prev) => ({ ...prev, [key]: value }));
-    setErrors((prev) => ({ ...prev, [key]: undefined }));
-  };
-
-  const setSectionField = (key: keyof SectionForm, value: any) => {
+  const setSectionField = <K extends keyof SectionForm>(key: K, value: SectionForm[K]) => {
     setSectionForm((prev) => ({ ...prev, [key]: value }));
     setSectionErrors((prev) => ({ ...prev, [key]: undefined }));
   };
 
-  const setEditingField = (key: keyof SectionForm, value: any) => {
+  const setEditingField = <K extends keyof SectionForm>(key: K, value: SectionForm[K]) => {
     setEditingSectionForm((prev) => ({ ...prev, [key]: value }));
-  };
-
-  const validate = () => {
-    const errs: Record<string, string> = {};
-    if (!form.name.trim()) errs.name = "Tên định dạng không được để trống";
-    if (form.effectiveFrom && form.effectiveTo) {
-      if (new Date(form.effectiveFrom) > new Date(form.effectiveTo)) {
-        errs.effectiveTo = "Ngày kết thúc phải sau ngày bắt đầu";
-      }
-    }
-    return errs;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const errs = validate();
+    const errs = validateExamFormat(form);
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
       return;
@@ -307,33 +144,18 @@ export default function ExamFormatEditPage() {
     try {
       await updateExamFormat.mutateAsync({
         id: formatId,
-        data: {
-          name: form.name.trim(),
-          version: form.version.trim() || undefined,
-          description: form.description.trim() || undefined,
-          durationSeconds: form.durationSeconds !== "" ? Number(form.durationSeconds) : undefined,
-          isActive: form.isActive,
-          effectiveFrom: form.effectiveFrom || undefined,
-          effectiveTo: form.effectiveTo || undefined,
-        },
+        data: getExamFormatPayload(form),
       });
       toast.success("Cập nhật định dạng đề thi thành công!", { id: tid });
-    } catch (error: any) {
-      const message = error?.response?.data?.message || error?.message || "Có lỗi xảy ra";
-      toast.error(message, { id: tid });
+    } catch (error) {
+      toast.error(getExamFormError(error), { id: tid });
     }
   };
 
-  const validateSection = (s: SectionForm) => {
-    const errs: Record<string, string> = {};
-    if (!s.name.trim()) errs.name = "Tên phần thi không được để trống";
-    return errs;
-  };
-
   const handleCreateSection = async () => {
-    const errs = validateSection(sectionForm);
-    if (Object.keys(errs).length > 0) {
-      setSectionErrors(errs);
+    const nameError = getFormatSectionNameError(sectionForm.name);
+    if (nameError) {
+      setSectionErrors({ name: nameError });
       return;
     }
 
@@ -343,22 +165,13 @@ export default function ExamFormatEditPage() {
     try {
       await createSection.mutateAsync({
         formatId,
-        data: {
-          name: sectionForm.name.trim(),
-          position: sectionForm.position || maxPosition + 1,
-          durationSeconds: sectionForm.durationSeconds,
-          questionCount: sectionForm.questionCount,
-          description: sectionForm.description?.trim() || undefined,
-          instructions: sectionForm.instructions?.trim() || undefined,
-          sectionType: sectionForm.sectionType || null,
-        },
+        data: getFormatSectionPayload({ ...sectionForm, position: sectionForm.position || maxPosition + 1 }),
       });
       toast.success("Thêm phần thi thành công!", { id: tid });
       setSectionForm({ ...emptySectionForm });
       setShowAddSection(false);
-    } catch (error: any) {
-      const message = error?.response?.data?.message || error?.message || "Có lỗi xảy ra";
-      toast.error(message, { id: tid });
+    } catch (error) {
+      toast.error(getExamFormError(error), { id: tid });
     }
   };
 
@@ -376,9 +189,9 @@ export default function ExamFormatEditPage() {
   };
 
   const handleUpdateSection = async (sectionId: number) => {
-    const errs = validateSection(editingSectionForm);
-    if (Object.keys(errs).length > 0) {
-      setSectionErrors(errs);
+    const nameError = getFormatSectionNameError(editingSectionForm.name);
+    if (nameError) {
+      setSectionErrors({ name: nameError });
       return;
     }
 
@@ -386,22 +199,13 @@ export default function ExamFormatEditPage() {
     try {
       await updateSection.mutateAsync({
         sectionId,
-        data: {
-          name: editingSectionForm.name.trim(),
-          position: editingSectionForm.position,
-          durationSeconds: editingSectionForm.durationSeconds,
-          questionCount: editingSectionForm.questionCount,
-          description: editingSectionForm.description?.trim() || undefined,
-          instructions: editingSectionForm.instructions?.trim() || undefined,
-          sectionType: editingSectionForm.sectionType || null,
-        },
+        data: getFormatSectionPayload(editingSectionForm),
       });
       toast.success("Cập nhật phần thi thành công!", { id: tid });
       setEditingSectionId(null);
       setSectionErrors({});
-    } catch (error: any) {
-      const message = error?.response?.data?.message || error?.message || "Có lỗi xảy ra";
-      toast.error(message, { id: tid });
+    } catch (error) {
+      toast.error(getExamFormError(error), { id: tid });
     }
   };
 
@@ -412,13 +216,12 @@ export default function ExamFormatEditPage() {
       await deleteSection.mutateAsync(deleteTargetId);
       toast.success("Xóa phần thi thành công!", { id: tid });
       setDeleteTargetId(null);
-    } catch (error: any) {
-      const message = error?.response?.data?.message || error?.message || "Có lỗi xảy ra";
-      toast.error(message, { id: tid });
+    } catch (error) {
+      toast.error(getExamFormError(error), { id: tid });
     }
   };
 
-  if (isLoading) return <PageSkeleton />;
+  if (isLoading) return <ExamFormSkeleton rows={5} />;
 
   if (!examFormat) {
     return (
@@ -435,151 +238,28 @@ export default function ExamFormatEditPage() {
         Quay lại chi tiết
       </Button>
 
-      <Section title="Chỉnh sửa định dạng đề thi">
+      <ExamFormCard title="Chỉnh sửa định dạng đề thi">
         <p className="text-sm text-muted-foreground -mt-2">
           Cập nhật thông tin định dạng đề thi <span className="font-medium">{examFormat.name}</span>.
         </p>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium">
-                Loại đề thi
-              </label>
-              <Select
-                value={form.examTypeId}
-                items={examTypes.map((et) => ({ value: String(et.id), label: et.name }))}
-                onValueChange={(v) => setField("examTypeId", v ?? "")}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Chọn loại đề thi" />
-                </SelectTrigger>
-                <SelectContent>
-                  {examTypes.map((et) => (
-                    <SelectItem key={et.id} value={String(et.id)}>
-                      {et.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium" htmlFor="ef-name">
-                Tên định dạng <span className="text-destructive">*</span>
-              </label>
-              <Input
-                id="ef-name"
-                value={form.name}
-                onChange={(e) => setField("name", e.target.value)}
-                placeholder="VD: TOEIC Full Test 2024"
-                aria-invalid={!!errors.name}
-              />
-              {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium" htmlFor="ef-version">
-                Phiên bản
-              </label>
-              <Input
-                id="ef-version"
-                value={form.version}
-                onChange={(e) => setField("version", e.target.value)}
-                placeholder="VD: 1.0"
-                className="font-mono"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium" htmlFor="ef-duration">
-                Thời lượng (giây)
-              </label>
-              <Input
-                id="ef-duration"
-                type="number"
-                value={form.durationSeconds}
-                onChange={(e) => setField("durationSeconds", e.target.value ? Number(e.target.value) : "")}
-                placeholder="VD: 7200"
-                min={0}
-              />
-            </div>
-
-            <div className="space-y-1.5 flex items-end pb-1">
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="ef-active"
-                  checked={form.isActive}
-                  onCheckedChange={(checked) => setField("isActive", !!checked)}
-                />
-                <label className="text-sm font-medium" htmlFor="ef-active">
-                  Hoạt động
-                </label>
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium" htmlFor="ef-description">
-              Mô tả
-            </label>
-            <Textarea
-              id="ef-description"
-              value={form.description}
-              onChange={(e) => setField("description", e.target.value)}
-              placeholder="Mô tả về định dạng đề thi..."
-              rows={3}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium" htmlFor="ef-from">
-                Có hiệu lực từ
-              </label>
-              <Input
-                id="ef-from"
-                type="date"
-                value={form.effectiveFrom}
-                onChange={(e) => setField("effectiveFrom", e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium" htmlFor="ef-to">
-                Có hiệu lực đến
-              </label>
-              <Input
-                id="ef-to"
-                type="date"
-                value={form.effectiveTo}
-                onChange={(e) => setField("effectiveTo", e.target.value)}
-                aria-invalid={!!errors.effectiveTo}
-              />
-              {errors.effectiveTo && <p className="text-xs text-destructive">{errors.effectiveTo}</p>}
-            </div>
-          </div>
+          <ExamFormatFields form={form} errors={errors} setField={setField} />
 
           <Separator />
 
-          <div className="flex justify-end gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => navigate(`/exam-formats/${id}`)}
-              disabled={updateExamFormat.isPending}
-            >
-              Hủy
-            </Button>
-            <Button type="submit" variant="outline" disabled={updateExamFormat.isPending}>
-              {updateExamFormat.isPending ? "Đang lưu..." : "Cập nhật"}
-            </Button>
-          </div>
+          <ExamFormActions
+            onCancel={() => navigate(`/exam-formats/${id}`)}
+            isPending={updateExamFormat.isPending}
+            label="Cập nhật"
+            pendingLabel="Đang lưu..."
+          />
         </form>
-      </Section>
+      </ExamFormCard>
 
       <Separator />
 
-      <Section title="Các phần thi (Sections)">
+      <ExamFormCard title="Các phần thi (Sections)">
         <div className="flex items-center justify-between">
           <p className="text-sm text-muted-foreground">
             Quản lý các phần thi thuộc định dạng đề thi này.
@@ -693,7 +373,7 @@ export default function ExamFormatEditPage() {
               )}
           </div>
         )}
-      </Section>
+      </ExamFormCard>
 
       <AlertDialog open={deleteTargetId !== null} onOpenChange={(open) => !open && setDeleteTargetId(null)}>
         <AlertDialogPopup>
