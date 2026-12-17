@@ -13,6 +13,7 @@ import {
   GraduationCap,
   HandCoins,
   Headphones,
+  Layers,
   LayoutDashboard,
   LayoutList,
   LogOut,
@@ -58,6 +59,7 @@ const menuGroups: MenuGroup[] = [
         hidden: true,
       },
       { title: "Luyện nghe chính tả", url: "/dictations", icon: Headphones },
+      { title: "Flashcard", url: "/flashcards", icon: Layers },
     ],
   },
   {
