@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useLogin } from "@/features/auth/hooks/use-login";
+import { GoogleLoginButton } from "@/features/auth/components/GoogleLoginButton";
 import {
     AuthAlert,
     AuthField,
@@ -100,6 +101,12 @@ export const StudentLoginPage = () => {
                     {login.isPending ? "Đang đăng nhập…" : "Đăng nhập"}
                 </AuthSubmit>
             </form>
+            <div className="auth-screen-divider">
+                <span>hoặc</span>
+            </div>
+            <GoogleLoginButton
+                onSuccess={() => navigate(destination, { replace: true })}
+            />
             <p className="auth-screen-switch">
                 Chưa có tài khoản?{" "}
                 <Link to="/student/register" className="auth-screen-link">

@@ -19,6 +19,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   [ErrorCode.EMAIL_VERIFICATION_REQUIRED]:
     'Vui lòng xác minh email trước khi đăng nhập',
   [ErrorCode.ACCOUNT_BLOCKED]: 'Tài khoản đã bị khóa',
+  [ErrorCode.INVALID_GOOGLE_CREDENTIAL]: 'Phiên đăng nhập Google không hợp lệ',
 
   [ErrorCode.AVAILABILITY_CONFLICT]: 'Lịch đã tồn tại khung giờ này',
 
