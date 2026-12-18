@@ -386,6 +386,37 @@
     margin-block-start: 0.35rem;
 }
 
+.auth-screen-divider {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-block: 1rem;
+    color: var(--auth-copy);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.auth-screen-divider::before,
+.auth-screen-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--auth-border);
+}
+
+.auth-screen-google {
+    display: flex;
+    justify-content: center;
+    min-height: 2.75rem;
+}
+
+.auth-screen-google-error {
+    color: light-dark(#b3261e, #ffb4ab);
+    font-size: 0.85rem;
+    line-height: 1.5;
+    text-align: center;
+}
+
 @media (min-width: 50rem) {
     .auth-screen-layout {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

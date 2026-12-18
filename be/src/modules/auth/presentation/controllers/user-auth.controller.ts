@@ -4,7 +4,9 @@ import { Request, Response } from 'express';
 
 import { LoginDto } from '@/modules/auth/presentation/dto/login.dto';
 import { RegisterDto } from '@/modules/auth/presentation/dto/register.dto';
+import { GoogleLoginDto } from '@/modules/auth/presentation/dto/google-login.dto';
 import { LoginCommand } from '@/modules/auth/application/command/login.command';
+import { GoogleLoginCommand } from '@/modules/auth/application/command/google-login.command';
 import { LoginHttpResponse } from '@/modules/auth/application/command/login.response';
 import { LoginResult } from '@/modules/auth/application/command/login.result';
 import { RegisterCommand } from '@/modules/auth/application/command/register.command';
@@ -48,6 +50,23 @@ export class UserAuthController {
   ): Promise<LoginHttpResponse> {
     const result: LoginResult = await this.commandBus.execute(
       new LoginCommand(dto.email, dto.password, USER_LOGIN_ROLES),
+    );
+
+    response.cookie('refresh_token', result.refreshToken, COOKIE_OPTIONS);
+
+    return {
+      accessToken: result.accessToken,
+      user: result.user,
+    };
+  }
+
+  @Post('google')
+  async loginWithGoogle(
+    @Body() dto: GoogleLoginDto,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<LoginHttpResponse> {
+    const result: LoginResult = await this.commandBus.execute(
+      new GoogleLoginCommand(dto.credential, USER_LOGIN_ROLES),
     );
 
     response.cookie('refresh_token', result.refreshToken, COOKIE_OPTIONS);
