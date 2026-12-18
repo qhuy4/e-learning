@@ -1,7 +1,8 @@
 import { useSearchParams, Link } from "react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/lib/axios";
 import { useAuth } from "@/features/auth/hooks/use-auth";
+import { checkoutService, getApiErrorMessage, isFailedPayment, isOrderAwaitingConfirmation } from "@/features/checkout/services/checkout.service";
 import {
   CheckCircle2,
   AlertTriangle,
@@ -28,26 +29,22 @@ interface LastBookingCheckout {
 export const PaymentResultPage = () => {
   const [searchParams] = useSearchParams();
   const { user, isAuthenticated } = useAuth();
+  const queryClient = useQueryClient();
 
-  const status = searchParams.get("status");
   const orderId = searchParams.get("orderId");
   const vnpResponseCode = searchParams.get("vnp_ResponseCode");
   const vnpTxnRef = searchParams.get("vnp_TxnRef");
-  const vnpAmount = searchParams.get("vnp_Amount");
   const isBooking = searchParams.get("type") === "booking";
   const bookingId = searchParams.get("bookingId");
 
   const displayOrderId = orderId || vnpTxnRef;
-  const displayAmount = vnpAmount ? Number(vnpAmount) / 100 : null;
+  const orderQueryKey = ["payment-order-status", user?.id, displayOrderId];
   const orderQuery = useQuery({
-    queryKey: ["payment-order-status", displayOrderId],
-    enabled: !isBooking && !!displayOrderId,
-    queryFn: async () => {
-      const { data } = await api.get(`/orders/my/${displayOrderId}`);
-      return data.data as { status: number; paymentStatus?: number; total: number };
-    },
+    queryKey: orderQueryKey,
+    enabled: !isBooking && isAuthenticated && !!displayOrderId,
+    queryFn: () => checkoutService.getOrder(displayOrderId!),
     refetchInterval: (query) => query.state.data?.status === 1 &&
-      ![4, 5].includes(query.state.data.paymentStatus ?? 0) ? 3000 : false,
+      !isFailedPayment(query.state.data.paymentStatus) ? 3000 : false,
   });
   const bookingQuery = useQuery({
     queryKey: ["payment-booking-status", user?.id, bookingId],
@@ -58,12 +55,27 @@ export const PaymentResultPage = () => {
     },
     refetchInterval: (query) => query.state.data?.status === 1 ? 3000 : false,
   });
-  const isSuccess = isBooking ? bookingQuery.data?.status === 2 : Number(orderQuery.data?.status) === 3;
+  const order = orderQuery.data;
+  const previousPaymentFailed = isFailedPayment(order?.paymentStatus);
+  const checkoutInterrupted = searchParams.get("status") === "failed" &&
+    (!displayOrderId || order?.paymentGateway === "STRIPE");
+  const isSuccess = isBooking ? bookingQuery.data?.status === 2 : order?.status === 3;
   const paymentFailed = isBooking ? bookingQuery.data?.status === 0
-    : [4, 5].includes(orderQuery.data?.paymentStatus ?? 0) || status === "failed";
+    : previousPaymentFailed || order?.status === 4 || order?.status === 6 || checkoutInterrupted;
   const isPending = isBooking ? bookingQuery.isLoading || bookingQuery.data?.status === 1
-    : !isSuccess && !paymentFailed && (orderQuery.isLoading || orderQuery.data?.status === 1);
+    : !isSuccess && !paymentFailed && (orderQuery.isLoading || order?.status === 1);
   const isUnverified = !isSuccess && !isPending && !paymentFailed;
+  const retryPayment = useMutation({
+    mutationFn: ({ id, paymentId, gateway }: { id: number; paymentId: number; gateway: string }) =>
+      checkoutService.createPayment({ orderId: id, gateway }, `course-retry:${paymentId}`),
+    onSuccess: (payment) => {
+      if (payment.paymentUrl) {
+        window.location.assign(payment.paymentUrl);
+        return;
+      }
+      return queryClient.invalidateQueries({ queryKey: orderQueryKey });
+    },
+  });
 
   // Khóa học đang thanh toán (CheckoutPage ghi lại khi tạo đơn — chỉ dùng cho hiển thị)
   let lastCheckout: LastCheckout | null = null;
@@ -74,7 +86,13 @@ export const PaymentResultPage = () => {
     lastCheckout = null;
   }
 
-  const courseSlug = lastCheckout?.slug || null;
+  const courseSlug = order?.items?.[0]?.courseSlug || lastCheckout?.slug || null;
+  const courseTitle = order?.items?.[0]?.courseTitle || lastCheckout?.title;
+  const canContinuePayment = order?.status === 1 && !isOrderAwaitingConfirmation(order);
+  const retryDetails = order?.status === 1 && previousPaymentFailed && order.paymentId &&
+    (order.paymentGateway === "VNPAY" || order.paymentGateway === "STRIPE")
+    ? { id: order.id, paymentId: order.paymentId, gateway: order.paymentGateway }
+    : null;
   let lastBooking: LastBookingCheckout | null = null;
   try {
     const raw = sessionStorage.getItem("piemind:lastBookingCheckout");
@@ -85,6 +103,7 @@ export const PaymentResultPage = () => {
 
   if (String(lastBooking?.bookingId) !== bookingId) lastBooking = null;
   const bookingAmount = bookingQuery.data?.amount ?? null;
+  const displayAmount = isBooking ? bookingAmount : (orderQuery.data?.total ?? null);
   const isFreeBooking = isSuccess && isBooking && bookingAmount === 0;
   const bookingReference = bookingId;
 
@@ -119,17 +138,19 @@ export const PaymentResultPage = () => {
                 : "Thanh toán đã được ghi nhận. Bạn có thể kiểm tra khóa học trong tài khoản."
               : isPending
                 ? isBooking ? "Hệ thống đang đối soát với VNPay. Bạn có thể theo dõi trong Lịch hẹn của tôi."
-                  : "Hệ thống đang kiểm tra trạng thái đơn hàng. Vui lòng đợi hoặc kiểm tra lại trong khóa học của tôi."
+                  : canContinuePayment
+                    ? "Đơn hàng chưa được thanh toán. Bạn có thể mở lại cổng thanh toán của đơn này."
+                    : "Hệ thống đang kiểm tra giao dịch trước khi cho phép thanh toán tiếp."
               : isUnverified
                 ? isBooking ? "Chưa thể xác minh thanh toán. Vui lòng đăng nhập và kiểm tra trong Lịch hẹn của tôi."
                   : "Không thể xác minh trạng thái đơn hàng. Vui lòng đăng nhập và kiểm tra lại đơn hàng của bạn."
               : isBooking
                 ? "Giao dịch chưa hoàn tất nên khung giờ chưa được xác nhận. Bạn có thể chọn lại một lịch học khác."
-                : "Giao dịch chưa hoàn tất. Bạn có thể thử lại hoặc chọn phương thức thanh toán khác."}
+                : "Giao dịch chưa hoàn tất. Bạn có thể thử thanh toán lại."}
           </p>
 
           {/* Thông tin đơn hàng */}
-          {(displayOrderId || displayAmount || (isSuccess && lastCheckout?.title) || isBooking) && (
+          {(displayOrderId || displayAmount !== null || courseTitle || isBooking) && (
             <div className="mt-6 divide-y divide-border overflow-hidden rounded-xl border border-border bg-muted text-left">
               {(isBooking ? bookingReference : displayOrderId) && (
                 <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
@@ -139,11 +160,11 @@ export const PaymentResultPage = () => {
                   </span>
                 </div>
               )}
-              {(isBooking ? bookingAmount : displayAmount) !== null && (
+              {displayAmount !== null && (
                 <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                   <span className="text-muted-foreground">Số tiền</span>
                   <span className="font-bold text-foreground">
-                    {isFreeBooking ? "Miễn phí" : formatCurrency(isBooking ? bookingAmount! : displayAmount!)}
+                    {isFreeBooking ? "Miễn phí" : formatCurrency(displayAmount)}
                   </span>
                 </div>
               )}
@@ -153,11 +174,11 @@ export const PaymentResultPage = () => {
                   <span className="font-semibold text-foreground">{lastBooking.instructorName}</span>
                 </div>
               )}
-              {!isBooking && isSuccess && lastCheckout?.title && (
+              {!isBooking && courseTitle && (
                 <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
                   <span className="shrink-0 text-muted-foreground">Khóa học</span>
                   <span className="line-clamp-1 font-semibold text-foreground">
-                    {lastCheckout.title}
+                    {courseTitle}
                   </span>
                 </div>
               )}
@@ -168,6 +189,11 @@ export const PaymentResultPage = () => {
           {!isSuccess && vnpResponseCode && vnpResponseCode !== "00" && (
             <p className="mt-3 font-mono text-xs text-muted-foreground">
               Mã giao dịch: {vnpResponseCode}
+            </p>
+          )}
+          {retryDetails && retryPayment.isError && (
+            <p role="alert" className="mt-3 text-sm text-destructive">
+              {getApiErrorMessage(retryPayment.error, "Chưa thể thanh toán lại. Vui lòng thử lại.")}
             </p>
           )}
 
@@ -207,23 +233,38 @@ export const PaymentResultPage = () => {
                   {isPending || isUnverified ? "Xem lịch hẹn của tôi" : "Chọn lại lịch học"}
                 </Button>
               </Link>
-            ) : courseSlug ? (
+            ) : retryDetails || courseSlug || (isPending && order) ? (
               <>
-                <Link to={`/checkout/${courseSlug}`} className="flex-1">
-                  <Button className="h-11 w-full rounded-xl text-sm font-semibold">
-                    <RefreshCcw className="size-4" />
-                    Thử thanh toán lại
-                  </Button>
-                </Link>
-                <Link to={`/courses/${courseSlug}`} className="flex-1">
+                {retryDetails ? (
                   <Button
-                    variant="outline"
-                    className="h-11 w-full rounded-xl text-sm font-semibold"
+                    className="h-11 flex-1 rounded-xl text-sm font-semibold"
+                    disabled={retryPayment.isPending}
+                    onClick={() => retryPayment.mutate(retryDetails)}
                   >
-                    <ArrowLeft className="size-4" />
-                    Quay lại khóa học
+                    <RefreshCcw className={`size-4${retryPayment.isPending ? " animate-spin" : ""}`} />
+                    {retryPayment.isPending ? "Đang mở cổng thanh toán" : "Thử thanh toán lại"}
                   </Button>
-                </Link>
+                ) : (canContinuePayment || paymentFailed) && courseSlug ? (
+                  <Link to={`/checkout/${courseSlug}`} className="flex-1">
+                    <Button className="h-11 w-full rounded-xl text-sm font-semibold">
+                      <RefreshCcw className="size-4" />
+                      {canContinuePayment ? "Tiếp tục thanh toán" : "Về trang thanh toán"}
+                    </Button>
+                  </Link>
+                ) : isPending && order ? (
+                  <Button className="h-11 flex-1 rounded-xl text-sm font-semibold" disabled={orderQuery.isFetching} onClick={() => { void orderQuery.refetch(); }}>
+                    <RefreshCcw className="size-4" />
+                    Kiểm tra lại trạng thái
+                  </Button>
+                ) : null}
+                {courseSlug && (
+                  <Link to={`/courses/${courseSlug}`} className="flex-1">
+                    <Button variant="outline" className="h-11 w-full rounded-xl text-sm font-semibold">
+                      <ArrowLeft className="size-4" />
+                      Quay lại khóa học
+                    </Button>
+                  </Link>
+                )}
               </>
             ) : (
               <Link to="/" className="flex-1">

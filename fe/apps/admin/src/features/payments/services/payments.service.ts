@@ -1,17 +1,19 @@
 import type { Payment, PaymentDetail } from "@/features/payments/types/payments";
 import { adminApi } from "@/shared/lib/axios.ts";
+import type { PaginationResponse } from "@/shared/types/pagination";
 
 export const paymentsService = {
   async list(params: {
     page?: number;
     limit?: number;
     orderId?: string;
+    keyword?: string;
     status?: number;
     gateway?: string;
     sortBy?: string;
     sortOrder?: "asc" | "desc";
-  }): Promise<{ data: Payment[]; meta: any }> {
-    const response = await adminApi.get("/payments", { params });
+  }): Promise<PaginationResponse<Payment>> {
+    const response = await adminApi.get<PaginationResponse<Payment>>("/payments", { params });
     return response.data;
   },
 

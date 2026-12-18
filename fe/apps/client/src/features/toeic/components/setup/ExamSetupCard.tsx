@@ -1,3 +1,4 @@
+import { range } from "@/features/exams/lib/practice-route";
 import { useEffect, useMemo, useState } from "react";
 import { Clock, Mic, Pencil, SlidersHorizontal } from "lucide-react";
 import { Input } from "@fe/components/ui/input";
@@ -17,10 +18,6 @@ import { SPEAKING_GROUPS } from "../../mocks/speaking-mock";
 
 const LISTENING_PARTS = [1, 2, 3, 4];
 const READING_PARTS = [5, 6, 7];
-
-function range(from: number, to: number): number[] {
-  return Array.from({ length: to - from + 1 }, (_, i) => from + i);
-}
 
 /** Setup card: choose the parts/tasks to take and the exam duration (mode comes from the đề). */
 export function ExamSetupCard() {

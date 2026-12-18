@@ -1,91 +1,13 @@
+import { createNotificationQueries, notificationKeys } from "@fe/hooks/notification-queries";
 import { useCallback } from "react";
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { notificationService } from "../services/notification.service";
 import { NotificationType, useNotificationSocket, type RealtimeNotificationPayload } from "@fe/lib/notifications";
 import { useAuth } from "@/features/auth/hook/useAuth";
 
-export const notificationKeys = {
-  all: ["notifications"] as const,
-  lists: () => [...notificationKeys.all, "list"] as const,
-  list: (
-    page: number,
-    limit: number,
-    type?: string,
-    isRead?: boolean,
-    keyword?: string,
-  ) =>
-    [...notificationKeys.lists(), { page, limit, type, isRead, keyword }] as const,
-  detail: (id: string) => [...notificationKeys.all, "detail", id] as const,
-  unreadCount: () => [...notificationKeys.all, "unreadCount"] as const,
-};
+export { notificationKeys };
 
-export function useNotifications(
-  page: number,
-  limit: number,
-  type?: string,
-  isRead?: boolean,
-  keyword?: string,
-) {
-  return useQuery({
-    queryKey: notificationKeys.list(page, limit, type, isRead, keyword),
-    queryFn: () =>
-      notificationService.list({ page, limit, type, isRead, keyword }),
-  });
-}
-
-export function useUnreadCount() {
-  return useQuery({
-    queryKey: notificationKeys.unreadCount(),
-    queryFn: () => notificationService.unreadCount(),
-    refetchInterval: 30000,
-  });
-}
-
-export function useMarkAsRead() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => notificationService.markAsRead(id),
-    onSuccess: (_data, id) => {
-      void queryClient.invalidateQueries({ queryKey: notificationKeys.lists() });
-      void queryClient.invalidateQueries({
-        queryKey: notificationKeys.detail(id),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: notificationKeys.unreadCount(),
-      });
-    },
-  });
-}
-
-export function useMarkAllAsRead() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: () => notificationService.markAllAsRead(),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: notificationKeys.lists() });
-      void queryClient.invalidateQueries({
-        queryKey: notificationKeys.unreadCount(),
-      });
-    },
-  });
-}
-
-export function useDeleteNotification() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => notificationService.remove(id),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: notificationKeys.lists() });
-      void queryClient.invalidateQueries({
-        queryKey: notificationKeys.unreadCount(),
-      });
-    },
-  });
-}
+export const { useNotifications, useUnreadCount, useMarkAsRead, useMarkAllAsRead, useDeleteNotification } = createNotificationQueries(notificationService);
 
 export function useNotificationRealtime() {
   const queryClient = useQueryClient();

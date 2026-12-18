@@ -13,6 +13,8 @@ import { useCourseBySlug } from "@/features/courses/hooks/use-courses";
 import { useEnrollmentCheck } from "@/features/enrollment/hooks/use-enrollment";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { CourseQuestions } from "@/features/courses/components/CourseDetail/CourseQuestions";
+import { usePendingCourseOrder } from "@/features/checkout/hooks/use-pending-course-order";
+import { isFailedPayment, isOrderAwaitingConfirmation } from "@/features/checkout/services/checkout.service";
 
 export const CourseDetailPage = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -31,6 +33,16 @@ export const CourseDetailPage = () => {
     isAuthenticated,
   );
   const isEnrolled = isAuthenticated && (enrollmentCheck?.enrolled === true || Number(courseData?.status) === CourseStatus.SUSPENDED);
+  const { data: pendingOrder } = usePendingCourseOrder(
+    !isEnrolled && Number(courseData?.status) === CourseStatus.PUBLISHED ? Number(courseData.id) : undefined,
+    isAuthenticated ? user?.id : undefined,
+  );
+  const checkoutAction = pendingOrder && (isOrderAwaitingConfirmation(pendingOrder)
+    ? { href: `/payment/result?orderId=${pendingOrder.id}`, label: "Xem trạng thái giao dịch" }
+    : {
+      href: `/checkout/${courseData.slug}`,
+      label: isFailedPayment(pendingOrder.paymentStatus) ? "Thử thanh toán lại" : "Tiếp tục thanh toán",
+    });
 
   const selectQuestion = (id: number | null) => {
     setSearchParams((current) => {
@@ -131,7 +143,7 @@ export const CourseDetailPage = () => {
 
         {/* Right: Sidebar */}
         <div className="lg:col-span-4">
-          <CourseSidebar course={courseData} isEnrolled={isEnrolled} />
+          <CourseSidebar course={courseData} isEnrolled={isEnrolled} checkoutAction={checkoutAction ?? undefined} />
         </div>
       </div>
 

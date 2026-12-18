@@ -1,8 +1,8 @@
 "use client"
 
+import { SortHeader } from "@fe/components/data-table/sort-header";
+import { formatTableDate } from "@fe/components/data-table/table-date";
 import {createColumnHelper} from "@tanstack/react-table"
-import {ArrowUp, ArrowDown, ArrowUpDown} from "lucide-react"
-import type {HeaderContext} from "@tanstack/react-table"
 
 import {type DataTableFeatures} from "@/components/common/data-table/data-table-features.ts"
 import {Badge} from "@fe/components/ui/badge.tsx"
@@ -14,58 +14,6 @@ import {
 } from "@/features/users/constants/users.constants.ts";
 
 const columnHelper = createColumnHelper<DataTableFeatures, Student>()
-
-interface TableMetaType {
-    sortBy?: string
-    sortOrder?: "asc" | "desc"
-    onSortChange?: (sortBy: string, sortOrder: "asc" | "desc") => void
-    onEdit?: (student: Student) => void
-    onDelete?: (student: Student) => void
-}
-
-function SortHeader<TValue>({
-    label,
-    columnId,
-    info,
-}: {
-    label: string
-    columnId: string
-    info: HeaderContext<DataTableFeatures, Student, TValue>
-}) {
-    const meta = info.table.options.meta as TableMetaType | undefined
-    const isSorted = meta?.sortBy === columnId
-    const sortOrder = isSorted ? meta?.sortOrder : null
-
-    return (
-        <button
-            type="button"
-            className="flex items-center gap-1 cursor-pointer select-none hover:text-foreground font-medium text-left bg-transparent border-none p-0 outline-none"
-            onClick={(e) => {
-                e.stopPropagation()
-                const nextOrder = sortOrder === "asc" ? "desc" : "asc"
-                meta?.onSortChange?.(columnId, nextOrder)
-            }}
-        >
-            <span>{label}</span>
-            {sortOrder === "asc" ? (
-                <ArrowUp className="h-3.5 w-3.5 ml-1"/>
-            ) : sortOrder === "desc" ? (
-                <ArrowDown className="h-3.5 w-3.5 ml-1"/>
-            ) : (
-                <ArrowUpDown className="h-3.5 w-3.5 ml-1 text-muted-foreground/30"/>
-            )}
-        </button>
-    )
-}
-
-function formatDate(date: Date | string | null) {
-    if (!date) return "—"
-    return new Date(date).toLocaleDateString("vi-VN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-    })
-}
 
 export function createStudentColumns() {
     return columnHelper.columns([
@@ -108,7 +56,7 @@ export function createStudentColumns() {
                 const createdAt = info.getValue()
                 return (
                     <span className="text-sm text-muted-foreground">
-                        {formatDate(createdAt)}
+                        {formatTableDate(createdAt)}
                     </span>
                 )
             },

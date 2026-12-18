@@ -40,6 +40,58 @@ function letterOfOption(options: ExamOption[], optionId: number | null): string 
   return index >= 0 ? (LETTERS[index] ?? "?") : "—";
 }
 
+function ObjectiveAnswerSummary({ correctAnswer, answered, isCorrect, answer }: {
+  correctAnswer?: string;
+  answered: boolean;
+  isCorrect: boolean;
+  answer: string;
+}) {
+  return (
+    <div className="mt-4 space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+      {correctAnswer && (
+        <div className="flex items-start gap-2">
+          <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+            <Check className="size-3" />
+          </span>
+          <p className="text-sm font-bold leading-snug text-emerald-800 sm:text-base">
+            Đáp án đúng: {correctAnswer}
+          </p>
+        </div>
+      )}
+      <div className="flex items-start gap-2">
+        <span
+          className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-white ${
+            !answered
+              ? "bg-amber-500"
+              : isCorrect
+                ? "bg-emerald-600"
+                : "bg-red-500"
+          }`}
+        >
+          {answered && isCorrect ? (
+            <Check className="size-3" />
+          ) : (
+            <X className="size-3" />
+          )}
+        </span>
+        <p
+          className={`text-sm font-semibold leading-snug sm:text-base ${
+            !answered
+              ? "text-amber-700"
+              : isCorrect
+                ? "text-emerald-800"
+                : "text-red-600"
+          }`}
+        >
+          {!answered
+            ? "Bạn chưa trả lời câu này — câu này không được điểm"
+            : answer}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Single question card in the review (sau khi nộp): options A–D có màu
  * đúng/sai, hộp "Đáp án đúng + Bạn chọn" kiểu TOEIC/IELTS và card
@@ -139,50 +191,12 @@ export function QuestionReviewItem({
         </div>
       ) : showRawText ? (
         /* Câu điền khuyết có key đáp án — chấm đúng/sai, hiện text như IELTS. */
-        <div className="mt-4 space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
-          {correctTexts && (
-            <div className="flex items-start gap-2">
-              <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
-                <Check className="size-3" />
-              </span>
-              <p className="text-sm font-bold leading-snug text-emerald-800 sm:text-base">
-                Đáp án đúng: {correctTexts}
-              </p>
-            </div>
-          )}
-          <div className="flex items-start gap-2">
-            <span
-              className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-white ${
-                !item.answered
-                  ? "bg-amber-500"
-                  : item.isCorrect
-                    ? "bg-emerald-600"
-                    : "bg-red-500"
-              }`}
-            >
-              {item.answered && item.isCorrect ? (
-                <Check className="size-3" />
-              ) : (
-                <X className="size-3" />
-              )}
-            </span>
-            <p
-              className={`text-sm font-semibold leading-snug sm:text-base ${
-                !item.answered
-                  ? "text-amber-700"
-                  : item.isCorrect
-                    ? "text-emerald-800"
-                    : "text-red-600"
-              }`}
-            >
-              {!item.answered
-                ? "Bạn chưa trả lời câu này — câu này không được điểm"
-                : `Đáp án của bạn: ${answerText || "—"} — ${
-                    item.isCorrect ? "trả lời đúng" : "trả lời sai"
-                  }`}
-            </p>
-          </div>
-        </div>
+        <ObjectiveAnswerSummary
+          correctAnswer={correctTexts}
+          answered={item.answered}
+          isCorrect={item.isCorrect}
+          answer={`Đáp án của bạn: ${answerText || "—"} — ${item.isCorrect ? "trả lời đúng" : "trả lời sai"}`}
+        />
       ) : hasOptions ? (
         <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
           {options.map((option, index) => {
@@ -219,50 +233,12 @@ export function QuestionReviewItem({
 
       {/* Hộp đáp án trắc nghiệm — cùng kiểu TOEIC/IELTS: đáp án đúng + bài làm. */}
       {!item.isText && !showRawText && hasOptions && (
-        <div className="mt-4 space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
-          {correctOption && (
-            <div className="flex items-start gap-2">
-              <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
-                <Check className="size-3" />
-              </span>
-              <p className="text-sm font-bold leading-snug text-emerald-800 sm:text-base">
-                Đáp án đúng: {correctLetter} — {correctOption.content}
-              </p>
-            </div>
-          )}
-          <div className="flex items-start gap-2">
-            <span
-              className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-white ${
-                !item.answered
-                  ? "bg-amber-500"
-                  : item.isCorrect
-                    ? "bg-emerald-600"
-                    : "bg-red-500"
-              }`}
-            >
-              {item.answered && item.isCorrect ? (
-                <Check className="size-3" />
-              ) : (
-                <X className="size-3" />
-              )}
-            </span>
-            <p
-              className={`text-sm font-semibold leading-snug sm:text-base ${
-                !item.answered
-                  ? "text-amber-700"
-                  : item.isCorrect
-                    ? "text-emerald-800"
-                    : "text-red-600"
-              }`}
-            >
-              {!item.answered
-                ? "Bạn chưa trả lời câu này — câu này không được điểm"
-                : `Bạn chọn: ${selectedLetter}${
-                    selectedOption ? ` — ${selectedOption.content}` : ""
-                  } — ${item.isCorrect ? "trả lời đúng" : "trả lời sai"}`}
-            </p>
-          </div>
-        </div>
+        <ObjectiveAnswerSummary
+          correctAnswer={correctOption ? `${correctLetter} — ${correctOption.content}` : undefined}
+          answered={item.answered}
+          isCorrect={item.isCorrect}
+          answer={`Bạn chọn: ${selectedLetter}${selectedOption ? ` — ${selectedOption.content}` : ""} — ${item.isCorrect ? "trả lời đúng" : "trả lời sai"}`}
+        />
       )}
 
       {/* Giải thích — bấm "Xem chi tiết" để mở card to (giống trang TOEIC/IELTS). */}

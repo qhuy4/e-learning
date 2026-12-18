@@ -42,6 +42,26 @@ export class PaymentWebhookController {
     const verification = await this.verifyVnpay(req);
     if (!verification?.verified)
       throw new BadRequestException('Không thể xác thực kết quả thanh toán.');
+    // VNPay cannot reach the IPN endpoint when the checkout runs on loopback.
+    if (
+      verification.paymentId !== undefined &&
+      (verification.status === 'success' || verification.rawResponse.vnp_TransactionStatus === '02') &&
+      this.vnpayService.canSettleLocalSandboxReturn()
+    ) {
+      try {
+        const result = await this.settle(PaymentGateway.VNPAY, verification);
+        if (result.outcome !== 'processed' && result.outcome !== 'duplicate') {
+          this.logger.warn(
+            `VNPay sandbox order ${verification.orderId}: ${result.outcome}`,
+          );
+        }
+      } catch (error) {
+        this.logger.error(
+          `VNPay sandbox order ${verification.orderId} settlement failed`,
+          error instanceof Error ? error.stack : undefined,
+        );
+      }
+    }
     const query = new URLSearchParams({
       orderId: String(verification.orderId),
     });

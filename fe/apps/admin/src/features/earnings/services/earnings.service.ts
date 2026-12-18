@@ -4,6 +4,7 @@ import type {
   InstructorPayout,
 } from "@/features/earnings/types/earnings";
 import { adminApi } from "@/shared/lib/axios.ts";
+import type { PaginationResponse } from "@/shared/types/pagination";
 
 export const earningsService = {
   async listRevenueSplits(params: {
@@ -11,11 +12,12 @@ export const earningsService = {
     limit?: number;
     instructorId?: number;
     courseId?: number;
+    keyword?: string;
     payoutStatus?: string;
     sortBy?: string;
     sortOrder?: "asc" | "desc";
-  }): Promise<{ data: RevenueSplit[]; meta: any }> {
-    const response = await adminApi.get("/revenue", { params });
+  }): Promise<PaginationResponse<RevenueSplit>> {
+    const response = await adminApi.get<PaginationResponse<RevenueSplit>>("/revenue", { params });
     return response.data;
   },
 
@@ -30,11 +32,12 @@ export const earningsService = {
     page?: number;
     limit?: number;
     instructorId?: number;
+    keyword?: string;
     status?: number;
     sortBy?: string;
     sortOrder?: "asc" | "desc";
-  }): Promise<{ data: InstructorPayout[]; meta: any }> {
-    const response = await adminApi.get("/payouts", { params });
+  }): Promise<PaginationResponse<InstructorPayout>> {
+    const response = await adminApi.get<PaginationResponse<InstructorPayout>>("/payouts", { params });
     return response.data;
   },
 

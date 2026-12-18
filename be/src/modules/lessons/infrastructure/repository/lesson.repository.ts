@@ -11,7 +11,7 @@ import { LessonOrmEntity } from '@/modules/lessons/infrastructure/entity/lesson.
 import { Lesson } from '@/modules/lessons/domain/entity/lesson.entity';
 import { ILessonRepository } from '@/modules/lessons/domain/repository/lesson.repository';
 import { LessonMapper } from '@/modules/lessons/infrastructure/mapper/lesson.mapper';
-import { CourseStatus } from '@/modules/courses/domain/enum/course-status.enum';
+import { assertCourseContentEditable, lockCourseContent } from '@/modules/courses/application/course-content-policy';
 
 @Injectable()
 export class LessonRepository implements ILessonRepository {
@@ -77,11 +77,11 @@ export class LessonRepository implements ILessonRepository {
   }
 
   async create(lesson: Lesson, appendToSection = false): Promise<Lesson> {
-    if (!appendToSection) {
-      return this.insertLesson(this.repository, lesson, lesson.position);
-    }
-
     return this.repository.manager.transaction(async (manager) => {
+      await lockCourseContent(manager, { sectionId: lesson.sectionId });
+      const repository = manager.getRepository(LessonOrmEntity);
+      if (!appendToSection) return this.insertLesson(repository, lesson, lesson.position);
+
       const [section] = await manager.query(
         'SELECT id FROM sections WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
         [lesson.sectionId],
@@ -93,7 +93,7 @@ export class LessonRepository implements ILessonRepository {
         [lesson.sectionId],
       );
       return this.insertLesson(
-        manager.getRepository(LessonOrmEntity),
+        repository,
         lesson,
         Number(position),
       );
@@ -134,7 +134,10 @@ export class LessonRepository implements ILessonRepository {
   }
 
   async update(lesson: Lesson): Promise<Lesson> {
-    const entity = await this.repository.preload({
+    return this.repository.manager.transaction(async (manager) => {
+      await lockCourseContent(manager, { lessonId: lesson.id! });
+      const repository = manager.getRepository(LessonOrmEntity);
+      const entity = await repository.preload({
       id: lesson.id!.toString(),
       sectionId: lesson.sectionId.toString(),
       title: lesson.title,
@@ -149,19 +152,17 @@ export class LessonRepository implements ILessonRepository {
       publishedAt: lesson.publishedAt,
       status: lesson.status,
       isPreview: lesson.isPreview,
+      });
+      if (!entity) throw new NotFoundException('Không tìm thấy bài học.');
+      return LessonMapper.toDomain(await repository.save(entity));
     });
-
-    if (!entity) {
-      throw new Error('Lesson not found');
-    }
-
-    const saved = await this.repository.save(entity);
-
-    return LessonMapper.toDomain(saved);
   }
 
   async delete(id: number): Promise<void> {
-    await this.repository.softDelete(id);
+    await this.repository.manager.transaction(async (manager) => {
+      await lockCourseContent(manager, { lessonId: id });
+      await manager.getRepository(LessonOrmEntity).softDelete(id);
+    });
   }
 
   async findBySectionId(sectionId: number): Promise<Lesson[]> {
@@ -184,7 +185,7 @@ export class LessonRepository implements ILessonRepository {
   ): Promise<void> {
     await this.repository.manager.transaction(async (manager) => {
       const [course] = await manager.query(
-        `SELECT c.status FROM courses c
+        `SELECT c.status, c.published_at AS "publishedAt" FROM courses c
          JOIN sections s ON s.course_id = c.id
          WHERE c.id = $1 AND s.id = $2
            AND c.deleted_at IS NULL AND s.deleted_at IS NULL
@@ -195,15 +196,7 @@ export class LessonRepository implements ILessonRepository {
         throw new NotFoundException(
           'Không tìm thấy chương trong khóa học này.',
         );
-      if (
-        [CourseStatus.PENDING_REVIEW, CourseStatus.ARCHIVED, CourseStatus.SUSPENDED].includes(
-          course.status,
-        )
-      ) {
-        throw new ConflictException(
-          'Không thể đổi thứ tự bài học khi khóa học đang chờ duyệt hoặc đã lưu trữ.',
-        );
-      }
+      assertCourseContentEditable(course);
 
       const lessons: { id: string }[] = await manager.query(
         'SELECT id FROM lessons WHERE section_id = $1 AND deleted_at IS NULL FOR UPDATE',

@@ -8,7 +8,12 @@ import { Type, LayoutList, Save, X, BookOpen, Eye, Loader2, Paperclip, Settings,
 import { VideoUploader } from "./video-uploader";
 import { ThumbnailUploader } from "./thumbnail-uploader";
 import { LessonMaterialsManager } from "./lesson-materials-manager";
-import { LessonType, MEDIA_TYPES } from "../types/lesson.types";
+import { LessonType, MEDIA_TYPES, type LessonDetail } from "../types/lesson.types";
+import {
+  LessonMaterialsPreview,
+  LessonMediaPreview,
+  type ReadOnlyLessonMaterial,
+} from "@fe/components/course-editor/lesson-read-only";
 
 interface LessonFormData {
   title: string;
@@ -23,13 +28,19 @@ interface LessonFormData {
 }
 
 interface LessonFormProps {
-  initialData?: any;
+  initialData?: LessonDetail;
   onSave: (data: LessonFormData) => void;
   onCancel: () => void;
   isSaving?: boolean;
+  readOnly?: boolean;
+  materials?: ReadOnlyLessonMaterial[];
+  loadingMaterials?: boolean;
+  materialError?: boolean;
 }
 
-export function LessonForm({ initialData, onSave, onCancel, isSaving }: LessonFormProps) {
+export function LessonForm({
+  initialData, onSave, onCancel, isSaving, readOnly = false, materials, loadingMaterials = false, materialError = false,
+}: LessonFormProps) {
   const isEditing = Boolean(initialData?.id);
   const [title, setTitle] = useState("");
   // Bài học mới luôn là video; khi sửa giữ nguyên loại đã lưu (ẩn select theo yêu cầu)
@@ -58,6 +69,7 @@ export function LessonForm({ initialData, onSave, onCancel, isSaving }: LessonFo
   }, [initialData]);
 
   const handleSubmit = () => {
+    if (readOnly) return;
     if (!title.trim()) {
       toast.error("Vui lòng nhập tên bài học.");
       return;
@@ -97,21 +109,25 @@ export function LessonForm({ initialData, onSave, onCancel, isSaving }: LessonFo
           <CardContent className="space-y-5 pt-5">
             <div className="space-y-2">
               <Label htmlFor="title" className="font-medium">
-                Tên bài học <span className="text-destructive">*</span>
+                Tên bài học {!readOnly && <span className="text-destructive">*</span>}
               </Label>
               <div className="relative">
                 <Type className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                <Input id="title" placeholder="Nhập tên bài học..." className="pl-10 h-10" value={title} onChange={(e) => setTitle(e.target.value)} disabled={isDisabled} />
+                <Input id="title" placeholder="Nhập tên bài học..." className="pl-10 h-10" value={title} onChange={(e) => setTitle(e.target.value)} disabled={isDisabled} readOnly={readOnly} />
               </div>
             </div>
 
             {isMedia && (
               <div className="space-y-2">
                 <Label className="font-medium">
-                  File bài học <span className="text-destructive">*</span>
-                  {isEditing && <span className="ml-2 text-xs font-normal text-muted-foreground">(để trống nếu không thay đổi)</span>}
+                  File bài học {!readOnly && <span className="text-destructive">*</span>}
+                  {isEditing && !readOnly && <span className="ml-2 text-xs font-normal text-muted-foreground">(để trống nếu không thay đổi)</span>}
                 </Label>
-                <VideoUploader value={videoSource} onChange={setVideoSource} />
+                {readOnly ? (
+                  <LessonMediaPreview title={title} type={lessonType}
+                    source={typeof videoSource === "string" ? videoSource : null}
+                    poster={typeof thumbnail === "string" ? thumbnail : null} />
+                ) : <VideoUploader value={videoSource} onChange={setVideoSource} />}
               </div>
             )}
 
@@ -120,10 +136,14 @@ export function LessonForm({ initialData, onSave, onCancel, isSaving }: LessonFo
                 <ImageIcon className="h-4 w-4 text-muted-foreground" />
                 Hình xem trước
               </Label>
-              <ThumbnailUploader value={thumbnail} onChange={setThumbnail} />
-              <p className="text-xs text-muted-foreground">
+              {readOnly ? (
+                typeof thumbnail === "string" && thumbnail ? (
+                  <img src={thumbnail} alt="" className="max-h-32 rounded-md border object-contain" />
+                ) : <p className="text-xs text-muted-foreground">Chưa có hình xem trước.</p>
+              ) : <ThumbnailUploader value={thumbnail} onChange={setThumbnail} />}
+              {!readOnly && <p className="text-xs text-muted-foreground">
                 Hiển thị trước khi học viên bấm phát. PNG, JPG, WebP, tối đa 5MB.
-              </p>
+              </p>}
             </div>
 
             <div className="space-y-2">
@@ -131,7 +151,7 @@ export function LessonForm({ initialData, onSave, onCancel, isSaving }: LessonFo
                 <LayoutList className="h-4 w-4 text-muted-foreground" />
                 Mô tả chi tiết
               </Label>
-              <textarea id="content" className="flex min-h-[140px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" placeholder="Nhập nội dung mô tả hoặc ghi chú của bài học..." value={content} onChange={(e) => setContent(e.target.value)} />
+              <textarea id="content" className="flex min-h-[140px] w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" placeholder="Nhập nội dung mô tả hoặc ghi chú của bài học..." value={content} onChange={(e) => setContent(e.target.value)} readOnly={readOnly} />
             </div>
           </CardContent>
         </Card>
@@ -147,12 +167,14 @@ export function LessonForm({ initialData, onSave, onCancel, isSaving }: LessonFo
             </CardTitle>
           </CardHeader>
           <CardContent className="pt-5">
-            <LessonMaterialsManager
+            {readOnly ? (
+              <LessonMaterialsPreview materials={materials} loading={loadingMaterials} failed={materialError} />
+            ) : <LessonMaterialsManager
               lessonId={isEditing ? Number(initialData?.id) : undefined}
               pendingFiles={pendingFiles}
               onPendingFilesChange={setPendingFiles}
               disabled={isDisabled}
-            />
+            />}
           </CardContent>
         </Card>
 
@@ -166,11 +188,11 @@ export function LessonForm({ initialData, onSave, onCancel, isSaving }: LessonFo
           <CardContent className="space-y-4 pt-5">
             <div className="space-y-2">
               <Label htmlFor="position" className="font-medium">Thứ tự bài học</Label>
-              <Input id="position" type="number" min="1" placeholder="VD: 1" className="h-10" value={position} onChange={(e) => setPosition(e.target.value)} disabled={isDisabled} />
-              <p className="text-xs text-muted-foreground">Để trống nếu backend tự xác định vị trí.</p>
+              <Input id="position" type="number" min="1" placeholder="VD: 1" className="h-10" value={position} onChange={(e) => setPosition(e.target.value)} disabled={isDisabled} readOnly={readOnly} />
+              {!readOnly && <p className="text-xs text-muted-foreground">Để trống nếu chưa cần chọn vị trí cụ thể.</p>}
             </div>
             <div className="p-3.5 border border-border rounded-lg bg-muted/20 flex items-start gap-3">
-              <input type="checkbox" id="isPreview" checked={isPreview} onChange={(e) => setIsPreview(e.target.checked)} className="mt-0.5 w-4 h-4 rounded border-gray-300 accent-emerald-600" />
+              <input type="checkbox" id="isPreview" checked={isPreview} onChange={(e) => setIsPreview(e.target.checked)} disabled={readOnly || isDisabled} className="mt-0.5 w-4 h-4 rounded border-gray-300 accent-emerald-600" />
               <div>
                 <Label htmlFor="isPreview" className="font-medium flex items-center gap-2 cursor-pointer">
                   <Eye className="w-4 h-4 text-emerald-600" />
@@ -180,7 +202,7 @@ export function LessonForm({ initialData, onSave, onCancel, isSaving }: LessonFo
               </div>
             </div>
           </CardContent>
-          <CardFooter className="flex flex-col gap-2.5 border-t border-border py-4 bg-muted/20">
+          {!readOnly && <CardFooter className="flex flex-col gap-2.5 border-t border-border py-4 bg-muted/20">
             <Button onClick={handleSubmit} disabled={isDisabled} className="w-full gap-2 rounded-md shadow-sm bg-emerald-600 hover:bg-emerald-700 text-white font-medium">
               {isUploading ? (
                 <>
@@ -203,7 +225,7 @@ export function LessonForm({ initialData, onSave, onCancel, isSaving }: LessonFo
               <X className="w-4 h-4" />
               Hủy bỏ
             </Button>
-          </CardFooter>
+          </CardFooter>}
         </Card>
       </div>
     </div>

@@ -1,3 +1,5 @@
+import { accountFieldErrors, buildAccountWriteInput } from "@/features/users/utils/account-form";
+import { AccountIdentityFields } from "@/features/users/components/account-identity-fields";
 import { useLocation, useNavigate } from "react-router"
 import { ArrowLeft } from "lucide-react"
 
@@ -48,36 +50,7 @@ function emptyForm(role: UserRole = UserRoles.STUDENT): UserCreateFormState {
 function validate(form: ReturnType<typeof emptyForm>) {
     const result = createUserSchema.safeParse(form)
     if (result.success) return {}
-    const fieldErrors: Record<string, string | undefined> = {}
-    for (const issue of result.error.issues) {
-        const key = issue.path[0] as string
-        if (!fieldErrors[key]) fieldErrors[key] = issue.message
-    }
-    return fieldErrors
-}
-
-function buildWriteInput(form: ReturnType<typeof emptyForm>) {
-    return {
-        name: form.name.trim(),
-        email: form.email.trim(),
-        password: form.password.trim() || undefined,
-        status: form.status,
-        role: form.role,
-        block_reason: form.status === UserStatuses.BLOCKED ? form.block_reason.trim() : "",
-        profile: {
-            avatarUrl: form?.avatarUrl.trim() || null,
-            gender: form.gender !== "" ? form.gender : null,
-            firstName: form.firstName.trim() || null,
-            lastName: form.lastName.trim() || null,
-            phone: form.phone.trim() || null,
-            dateOfBirth: form.dateOfBirth ? new Date(form.dateOfBirth) : null,
-            address: form.address.trim() || null,
-            country: form.country.trim() || null,
-            city: form.city.trim() || null,
-            occupation: form.occupation.trim() || null,
-            bio: form.bio.trim() || null,
-        },
-    }
+    return accountFieldErrors(result.error.issues)
 }
 
 export function UserCreatePage() {
@@ -89,7 +62,7 @@ export function UserCreatePage() {
     const { form, errors, setField, handleSubmit } = useCreateForm({
         emptyForm: emptyForm(isInstructorCreate ? UserRoles.INSTRUCTOR : UserRoles.STUDENT),
         validate,
-        buildOutput: buildWriteInput,
+        buildOutput: buildAccountWriteInput,
         create: (data) => createUser.mutateAsync(data),
         successMessage: isInstructorCreate ? "Tạo giảng viên thành công" : "Tạo người dùng thành công",
         redirectTo: listUrl,
@@ -121,55 +94,7 @@ export function UserCreatePage() {
                             </div>
 
                             <div className="grid grid-cols-1 gap-3">
-                                <div className="space-y-1.5">
-                                    <label className="text-sm font-medium" htmlFor="user-name">
-                                        Họ và tên <span className="text-destructive">*</span>
-                                    </label>
-                                    <Input
-                                        id="user-name"
-                                        value={form.name}
-                                        onChange={(e) => setField("name", e.target.value)}
-                                        placeholder="Họ và tên đầy đủ"
-                                        aria-invalid={!!errors.name}
-                                    />
-                                    {errors.name && (
-                                        <p className="text-xs text-destructive">{errors.name}</p>
-                                    )}
-                                </div>
-
-                                <div className="space-y-1.5">
-                                    <label className="text-sm font-medium" htmlFor="user-email">
-                                        Email <span className="text-destructive">*</span>
-                                    </label>
-                                    <Input
-                                        id="user-email"
-                                        type="email"
-                                        value={form.email}
-                                        onChange={(e) => setField("email", e.target.value)}
-                                        placeholder="user@example.com"
-                                        aria-invalid={!!errors.email}
-                                    />
-                                    {errors.email && (
-                                        <p className="text-xs text-destructive">{errors.email}</p>
-                                    )}
-                                </div>
-
-                                <div className="space-y-1.5">
-                                    <label className="text-sm font-medium" htmlFor="user-password">
-                                        Mật khẩu <span className="text-destructive">*</span>
-                                    </label>
-                                    <Input
-                                        id="user-password"
-                                        type="password"
-                                        value={form.password}
-                                        onChange={(e) => setField("password", e.target.value)}
-                                        placeholder="Nhập mật khẩu"
-                                        aria-invalid={!!errors.password}
-                                    />
-                                    {errors.password && (
-                                        <p className="text-xs text-destructive">{errors.password}</p>
-                                    )}
-                                </div>
+                                <AccountIdentityFields form={form} errors={errors} setField={setField} />
 
                                 <div className="grid grid-cols-2 gap-3">
                                     <div className="space-y-1.5">

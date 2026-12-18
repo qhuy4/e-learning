@@ -1,6 +1,6 @@
 import { Separator } from "@fe/components/ui/separator";
 import { SidebarTrigger } from "@fe/components/ui/sidebar";
-import { useTheme } from "@/components/theme-provider.tsx";
+import { useTheme } from "@fe/components/ui/portal-theme-context";
 import { Button } from "@fe/components/ui/button.tsx";
 import { Moon, Sun } from "lucide-react";
 import { useLocation } from "react-router";
@@ -35,9 +35,9 @@ export function SiteHeader() {
     // Check dynamic routes
     if (location.pathname.startsWith("/courses/") && location.pathname.includes("/lessons/"))
       return "Bài học";
-    if (location.pathname.startsWith("/courses/")) return "Chỉnh sửa khóa học";
+    if (location.pathname.startsWith("/courses/")) return "Chi tiết khóa học";
     if (location.pathname.startsWith("/blog/")) return "Chỉnh sửa bài viết";
-    if (location.pathname.startsWith("/lessons/")) return "Chỉnh sửa bài học";
+    if (location.pathname.startsWith("/lessons/")) return "Xem bài học";
     if (location.pathname.startsWith("/students/")) {
       if (location.pathname.endsWith("/edit")) return "Chỉnh sửa học viên";
       return "Chi tiết học viên";

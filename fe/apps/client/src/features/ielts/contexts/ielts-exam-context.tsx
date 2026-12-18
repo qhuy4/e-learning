@@ -1,4 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { usePracticeAttempt } from "../../exams/lib/use-practice-attempt";
+import { clearReviewParam, loadSubmittedAnswers } from "../../exams/lib/practice-review";
+import { parsePositiveInt, readSessionNumber, writeSessionAttempt, writeSessionNumber } from "../../exams/lib/exam-session";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useExamDetail } from "../../exams/hooks";
@@ -33,57 +36,6 @@ export interface IeltsApiExam {
 const EXAM_ID_KEY = "ielts:api-exam-id";
 /** AttemptId đang dở dang — xóa sau khi nộp bài thành công. */
 const ATTEMPT_KEY = "ielts:attempt-id";
-
-function parsePositiveInt(raw: string | null | undefined): number | null {
-  if (raw === null || raw === undefined) return null;
-  const value = Number(raw);
-  return Number.isInteger(value) && value > 0 ? value : null;
-}
-
-function readSessionNumber(key: string): number | null {
-  try {
-    return parsePositiveInt(window.sessionStorage.getItem(key));
-  } catch {
-    return null;
-  }
-}
-
-function writeSessionNumber(key: string, value: number | null): void {
-  try {
-    if (value === null) window.sessionStorage.removeItem(key);
-    else window.sessionStorage.setItem(key, String(value));
-  } catch {
-    /* storage unavailable (private mode) — cứ tiếp tục ở chế độ không persist */
-  }
-}
-
-/**
- * Attempt đang dở dang lưu dạng "examId:attemptId" để KHÔNG BAO GIỜ nộp nhầm
- * đáp án của đề A vào lượt thi của đề B (server sẽ bỏ mọi câu hỏi lạ).
- */
-function readSessionAttempt(examId: number | null): number | null {
-  if (examId === null) return null;
-  try {
-    const raw = window.sessionStorage.getItem(ATTEMPT_KEY);
-    if (!raw || !raw.includes(":")) return null;
-    const [examPart, attemptPart] = raw.split(":");
-    const storedExam = Number(examPart);
-    const attempt = Number(attemptPart);
-    if (storedExam !== examId) return null;
-    return Number.isInteger(attempt) && attempt > 0 ? attempt : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeSessionAttempt(examId: number, attemptId: number | null): void {
-  try {
-    if (attemptId === null) window.sessionStorage.removeItem(ATTEMPT_KEY);
-    else window.sessionStorage.setItem(ATTEMPT_KEY, `${examId}:${attemptId}`);
-  } catch {
-    /* storage unavailable — rơi về trạng thái chưa có lượt thi */
-  }
-}
 
 /** Speaking countdown runs per part (Part 1: 5', Part 2: 4', Part 3: 5'). */
 function speakingPartSeconds(part: number): number {
@@ -212,7 +164,7 @@ export function IeltsExamProvider({ children }: { children: ReactNode }) {
   if (isEntryRoute && urlExamId === null) {
     if (readSessionNumber(EXAM_ID_KEY) !== null) writeSessionNumber(EXAM_ID_KEY, null);
     // Attempt lưu theo cặp "examId:attemptId" — vào mock là bỏ luôn lượt cũ.
-    writeSessionAttempt(0, null);
+    writeSessionAttempt(ATTEMPT_KEY, 0, null);
   }
   const examId = urlExamId ?? (isEntryRoute ? null : readSessionNumber(EXAM_ID_KEY));
   const isApiMode = examId !== null;
@@ -345,21 +297,13 @@ export function IeltsExamProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        const attempts = await examService.getAttempts(examId);
-        const submitted = attempts.find((a) => a.status === "SUBMITTED");
-        if (!submitted) {
-          // Vào nhầm ?review=1 khi chưa từng nộp → quay về trang làm bài thật.
+        const rows = await loadSubmittedAnswers(examId);
+        if (!rows) {
           if (!cancelled) {
-            const params = new URLSearchParams(searchParams);
-            params.delete("review");
-            navigate(
-              { pathname, search: params.toString() ? `?${params.toString()}` : "" },
-              { replace: true },
-            );
+            navigate({ pathname, search: clearReviewParam(searchParams) }, { replace: true });
           }
           return;
         }
-        const rows = await examService.getAnswers(submitted.id);
         const rebuilt = rebuildIeltsAnswersFromRows(rows);
         if (!rebuilt || cancelled) return;
         setAnswers(rebuilt.answers);
@@ -378,41 +322,7 @@ export function IeltsExamProvider({ children }: { children: ReactNode }) {
   }, [reviewMode, isApiMode, examId, detail]);
 
   // ----------------------------------------------- Vòng đời lượt thi (attempt)
-  const [attemptId, setAttemptId] = useState<number | null>(() => readSessionAttempt(examId));
-  const attemptPromiseRef = useRef<Promise<number> | null>(null);
-
-  const startAttempt = useCallback((): Promise<number> => {
-    if (examId === null) {
-      return Promise.reject(new Error("Không có đề thi API để tạo lượt thi"));
-    }
-    if (attemptId !== null) return Promise.resolve(attemptId);
-    if (!attemptPromiseRef.current) {
-      attemptPromiseRef.current = examService
-        .start(examId)
-        .then((attempt) => {
-          setAttemptId(attempt.id);
-          writeSessionAttempt(examId, attempt.id);
-          return attempt.id;
-        })
-        .catch((error) => {
-          attemptPromiseRef.current = null;
-          throw error;
-        });
-    }
-    return attemptPromiseRef.current;
-  }, [examId, attemptId]);
-
-  const clearAttempt = useCallback(() => {
-    attemptPromiseRef.current = null;
-    setAttemptId(null);
-    writeSessionAttempt(0, null);
-  }, []);
-
-  // Đổi đề giữa chừng (URL examId khác đi) → quẳng attempt/promise của đề cũ.
-  useEffect(() => {
-    attemptPromiseRef.current = null;
-    setAttemptId(readSessionAttempt(examId));
-  }, [examId]);
+  const { startAttempt, clearAttempt } = usePracticeAttempt(examId, ATTEMPT_KEY);
 
   /** Nộp bài: objective (letter→optionId / answerText) + essay + transcript Speaking. */
   const submitToServer = useCallback(async (): Promise<ExamAttempt | null> => {
