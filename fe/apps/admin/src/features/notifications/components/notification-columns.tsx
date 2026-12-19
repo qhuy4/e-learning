@@ -39,7 +39,6 @@ const typeClassName: Record<string, string> = {
   [NotificationType.BOOKING_CREATED]: BLUE,
   [NotificationType.BOOKING_CONFIRMED]: GREEN,
   [NotificationType.BOOKING_CANCELLED]: RED,
-  [NotificationType.BOOKING_COMPLETED]: GREEN,
   [NotificationType.BOOKING_REMINDER]: YELLOW,
 
   [NotificationType.QUESTION_CREATED]: YELLOW,
@@ -57,7 +56,10 @@ const typeClassName: Record<string, string> = {
   [NotificationType.USER_UNBLOCKED]: GREEN,
 
   [NotificationType.ACHIEVEMENT_AWARDED]: PURPLE,
-  [NotificationType.SUBSCRIPTION_EXPIRING]: ORANGE,
+
+  [NotificationType.BLOG_APPROVED]: GREEN,
+  [NotificationType.BLOG_REJECTED]: RED,
+  [NotificationType.BLOG_EDITED]: BLUE,
 };
 
 export const notificationColumns = [

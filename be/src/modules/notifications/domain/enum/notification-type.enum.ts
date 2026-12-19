@@ -27,7 +27,6 @@ export const NotificationType = {
   BOOKING_CREATED: 'booking.created',
   BOOKING_CONFIRMED: 'booking.confirmed',
   BOOKING_CANCELLED: 'booking.cancelled',
-  BOOKING_COMPLETED: 'booking.completed',
 
   // Course Q&A
   QUESTION_CREATED: 'question.created',
@@ -51,9 +50,13 @@ export const NotificationType = {
   // Achievement
   ACHIEVEMENT_AWARDED: 'achievement.awarded',
 
+  // Blog
+  BLOG_APPROVED: 'blog.approved',
+  BLOG_REJECTED: 'blog.rejected',
+  BLOG_EDITED: 'blog.edited',
+
   // Nhắc lịch tự động (cron)
   BOOKING_REMINDER: 'booking.reminder',
-  SUBSCRIPTION_EXPIRING: 'subscription.expiring',
 } as const;
 
 export type NotificationTypeValue =

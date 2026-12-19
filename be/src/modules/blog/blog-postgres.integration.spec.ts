@@ -16,6 +16,7 @@ import {
 import { BlogReadRepository } from './infrastructure/blog-read.repository';
 import { BlogStatsRepository } from './infrastructure/blog-stats.repository';
 import { BlogWriteRepository } from './infrastructure/blog-write.repository';
+import { NotificationsGateway } from '@/modules/notifications/presentation/notifications.gateway';
 import {
   BlogAdminController,
   BlogStudioController,
@@ -128,6 +129,9 @@ const local = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
           useValue: new ConfigService({ JWT_SECRET: 'blog-test' }),
         },
         { provide: BlogMediaService, useValue: {} },
+        // BlogWriteRepository đẩy realtime qua gateway sau commit; test không
+        // cần WebSocket thật nên mock pushToUser rỗng.
+        { provide: NotificationsGateway, useValue: { pushToUser: () => {} } },
       ],
     })
       .overrideGuard(JwtAuthGuard)

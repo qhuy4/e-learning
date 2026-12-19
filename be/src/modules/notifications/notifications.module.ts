@@ -53,6 +53,7 @@ import {
 import {
   QuestionCreatedNotificationHandler,
   QuestionAnsweredNotificationHandler,
+  AnswerAcceptedNotificationHandler,
 } from '@/modules/notifications/application/event-handler/qa-events.handlers';
 
 import {
@@ -115,6 +116,7 @@ const EventHandlers = [
 
   QuestionCreatedNotificationHandler,
   QuestionAnsweredNotificationHandler,
+  AnswerAcceptedNotificationHandler,
 
   InstructorApplicationSubmittedNotificationHandler,
   InstructorApplicationReviewedNotificationHandler,
@@ -169,6 +171,6 @@ const EventHandlers = [
     NotificationRemindersTask,
     ...EventHandlers,
   ],
-  exports: [NotificationService, NotificationRepository],
+  exports: [NotificationService, NotificationRepository, NotificationsGateway],
 })
 export class NotificationsModule {}
