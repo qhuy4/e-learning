@@ -16,22 +16,35 @@ interface NotificationService<TPage> {
   remove: (id: string) => Promise<unknown>;
 }
 
+/**
+ * Mọi key đều gắn userId (B2): hai tài khoản đăng nhập kế tiếp nhau trên
+ * cùng trình duyệt không dùng chung cache thông báo.
+ */
 export const notificationKeys = {
-  all: ["notifications"] as const,
-  lists: () => [...notificationKeys.all, "list"] as const,
+  all: (userId?: number) => ["notifications", userId ?? "anon"] as const,
+  lists: (userId?: number) => [...notificationKeys.all(userId), "list"] as const,
   list: (
+    userId: number | undefined,
     page: number,
     limit: number,
     type?: string,
     isRead?: boolean,
     keyword?: string,
   ) =>
-    [...notificationKeys.lists(), { page, limit, type, isRead, keyword }] as const,
-  detail: (id: string) => [...notificationKeys.all, "detail", id] as const,
-  unreadCount: () => [...notificationKeys.all, "unreadCount"] as const,
+    [...notificationKeys.lists(userId), { page, limit, type, isRead, keyword }] as const,
+  detail: (userId: number | undefined, id: string) =>
+    [...notificationKeys.all(userId), "detail", id] as const,
+  unreadCount: (userId?: number) => [...notificationKeys.all(userId), "unreadCount"] as const,
 };
 
-export function createNotificationQueries<TPage>(notificationService: NotificationService<TPage>) {
+/**
+ * @param useUserId hook trả về id của người dùng hiện tại (từ useAuth của app),
+ * dùng để gắn vào mọi query key.
+ */
+export function createNotificationQueries<TPage>(
+  notificationService: NotificationService<TPage>,
+  useUserId: () => number | undefined,
+) {
   function useNotifications(
     page: number,
     limit: number,
@@ -39,16 +52,18 @@ export function createNotificationQueries<TPage>(notificationService: Notificati
     isRead?: boolean,
     keyword?: string,
   ) {
+    const uid = useUserId();
     return useQuery({
-      queryKey: notificationKeys.list(page, limit, type, isRead, keyword),
+      queryKey: notificationKeys.list(uid, page, limit, type, isRead, keyword),
       queryFn: () =>
         notificationService.list({ page, limit, type, isRead, keyword }),
     });
   }
 
   function useUnreadCount() {
+    const uid = useUserId();
     return useQuery({
-      queryKey: notificationKeys.unreadCount(),
+      queryKey: notificationKeys.unreadCount(uid),
       queryFn: () => notificationService.unreadCount(),
       refetchInterval: 30000,
     });
@@ -56,15 +71,16 @@ export function createNotificationQueries<TPage>(notificationService: Notificati
 
   function useMarkAsRead() {
     const queryClient = useQueryClient();
+    const uid = useUserId();
     return useMutation({
       mutationFn: (id: string) => notificationService.markAsRead(id),
       onSuccess: (_data, id) => {
-        void queryClient.invalidateQueries({ queryKey: notificationKeys.lists() });
+        void queryClient.invalidateQueries({ queryKey: notificationKeys.lists(uid) });
         void queryClient.invalidateQueries({
-          queryKey: notificationKeys.detail(id),
+          queryKey: notificationKeys.detail(uid, id),
         });
         void queryClient.invalidateQueries({
-          queryKey: notificationKeys.unreadCount(),
+          queryKey: notificationKeys.unreadCount(uid),
         });
       },
     });
@@ -72,12 +88,13 @@ export function createNotificationQueries<TPage>(notificationService: Notificati
 
   function useMarkAllAsRead() {
     const queryClient = useQueryClient();
+    const uid = useUserId();
     return useMutation({
       mutationFn: () => notificationService.markAllAsRead(),
       onSuccess: () => {
-        void queryClient.invalidateQueries({ queryKey: notificationKeys.lists() });
+        void queryClient.invalidateQueries({ queryKey: notificationKeys.lists(uid) });
         void queryClient.invalidateQueries({
-          queryKey: notificationKeys.unreadCount(),
+          queryKey: notificationKeys.unreadCount(uid),
         });
       },
     });
@@ -85,12 +102,13 @@ export function createNotificationQueries<TPage>(notificationService: Notificati
 
   function useDeleteNotification() {
     const queryClient = useQueryClient();
+    const uid = useUserId();
     return useMutation({
       mutationFn: (id: string) => notificationService.remove(id),
       onSuccess: () => {
-        void queryClient.invalidateQueries({ queryKey: notificationKeys.lists() });
+        void queryClient.invalidateQueries({ queryKey: notificationKeys.lists(uid) });
         void queryClient.invalidateQueries({
-          queryKey: notificationKeys.unreadCount(),
+          queryKey: notificationKeys.unreadCount(uid),
         });
       },
     });

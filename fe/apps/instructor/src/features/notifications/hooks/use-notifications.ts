@@ -7,17 +7,28 @@ import { useAuth } from "@/features/auth/hook/useAuth";
 
 export { notificationKeys };
 
-export const { useNotifications, useUnreadCount, useMarkAsRead, useMarkAllAsRead, useDeleteNotification } = createNotificationQueries(notificationService);
+/**
+ * Khoá cache gắn userId để không dùng chung giữa 2 tài khoản (B2),
+ * kết hợp queryClient.clear() khi logout.
+ */
+export const {
+  useNotifications,
+  useUnreadCount,
+  useMarkAsRead,
+  useMarkAllAsRead,
+  useDeleteNotification,
+} = createNotificationQueries(notificationService, () => useAuth().user?.id);
 
 export function useNotificationRealtime() {
   const queryClient = useQueryClient();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const uid = user?.id;
   const baseUrl = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
 
   const onNotification = useCallback((notification: RealtimeNotificationPayload) => {
-    void queryClient.invalidateQueries({ queryKey: notificationKeys.lists() });
+    void queryClient.invalidateQueries({ queryKey: notificationKeys.lists(uid) });
     void queryClient.invalidateQueries({
-      queryKey: notificationKeys.unreadCount(),
+      queryKey: notificationKeys.unreadCount(uid),
     });
     if (notification.type === NotificationType.QUESTION_FOLLOWED_UP) {
       void queryClient.invalidateQueries({ queryKey: ["instructor-questions"] });
@@ -26,7 +37,7 @@ export function useNotificationRealtime() {
         void queryClient.invalidateQueries({ queryKey: ["instructor-question-detail", questionId] });
       }
     }
-  }, [queryClient]);
+  }, [queryClient, uid]);
 
   return useNotificationSocket({ token, baseUrl, onNotification });
 }

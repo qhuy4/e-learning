@@ -18,6 +18,7 @@ import { DeleteQuestionHandler } from '@/modules/course-questions/application/co
 import { DeleteAnswerHandler } from '@/modules/course-questions/application/command-handler/delete-answer.handler';
 import { AnswerQuestionHandler } from '@/modules/course-questions/application/command-handler/answer-question.handler';
 import { CreateQuestionHandler } from '@/modules/course-questions/application/command-handler/create-question.handler';
+import { AcceptAnswerHandler } from '@/modules/course-questions/application/command-handler/accept-answer.handler';
 
 import { AdminCourseQuestionsController } from '@/modules/course-questions/presentation/admin-course-questions.controller';
 import { InstructorCourseQuestionsController } from '@/modules/course-questions/presentation/instructor-course-questions.controller';
@@ -36,6 +37,7 @@ const CommandHandlers = [
   DeleteAnswerHandler,
   AnswerQuestionHandler,
   CreateQuestionHandler,
+  AcceptAnswerHandler,
 ];
 
 @Module({

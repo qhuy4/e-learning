@@ -30,5 +30,16 @@ export interface ICourseQuestionRepository {
     status: number,
   ): Promise<CourseQuestionAnswerOrmEntity | null>;
 
+  /**
+   * Chấp nhận / bỏ chấp nhận 1 câu trả lời của 1 câu hỏi.
+   * Mỗi câu hỏi chỉ có tối đa 1 câu trả lời được chấp nhận.
+   * Trả về null nếu answer không thuộc question hoặc không hiển thị.
+   */
+  acceptAnswer(
+    questionId: number,
+    answerId: number,
+    accept: boolean,
+  ): Promise<{ answererId: number; answerId: number; changed: boolean } | null>;
+
   deleteAnswer(id: number): Promise<void>;
 }

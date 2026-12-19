@@ -8,6 +8,7 @@ import {
   QuestionCreatedEvent,
   QuestionAnsweredEvent,
   QuestionFollowedUpEvent,
+  AnswerAcceptedEvent,
 } from '@/modules/course-questions/application/event/qa-events';
 
 @EventsHandler(QuestionCreatedEvent, QuestionFollowedUpEvent)
@@ -77,6 +78,53 @@ export class QuestionAnsweredNotificationHandler {
         courseId: e.courseId,
         courseSlug: course?.slug ?? null,
         answererName: e.answererName,
+      },
+    });
+  }
+}
+
+@EventsHandler(AnswerAcceptedEvent)
+export class AnswerAcceptedNotificationHandler {
+  constructor(
+    private readonly notifications: NotificationService,
+    @InjectRepository(CourseOrmEntity)
+    private readonly courseRepo: Repository<CourseOrmEntity>,
+  ) {}
+  async handle(e: AnswerAcceptedEvent): Promise<void> {
+    // Không tự thông báo khi người hỏi chấp nhận chính câu trả lời của mình.
+    if (e.answererId === e.askerId) return;
+
+    const course = e.courseId
+      ? await this.courseRepo.findOne({
+          where: { id: String(e.courseId) },
+          select: { id: true, slug: true, instructorId: true },
+        })
+      : null;
+
+    // Người trả lời có thể là giảng viên (dùng instructor app, route /qa/:id)
+    // hoặc học viên (dùng client app, route /courses/:slug?tab=qa).
+    // Chọn deep link theo đúng app của người nhận để không ra 404.
+    const isInstructorAnswerer =
+      !!course && Number(course.instructorId) === e.answererId;
+    const actionUrl = isInstructorAnswerer
+      ? `/qa/${e.questionId}`
+      : course?.slug
+        ? `/courses/${course.slug}?tab=qa&question=${e.questionId}`
+        : '/my-courses';
+
+    await this.notifications.notify({
+      userId: e.answererId,
+      type: NotificationType.ANSWER_ACCEPTED,
+      title: 'Câu trả lời của bạn đã được chấp nhận',
+      body: `${e.askerName ?? 'Người học'} đã chấp nhận câu trả lời của bạn cho câu hỏi.`,
+      actionUrl,
+      entityType: 'question',
+      entityId: e.questionId,
+      data: {
+        questionId: e.questionId,
+        courseId: e.courseId,
+        courseSlug: course?.slug ?? null,
+        askerName: e.askerName,
       },
     });
   }
