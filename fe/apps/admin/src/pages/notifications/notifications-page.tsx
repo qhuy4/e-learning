@@ -35,7 +35,9 @@ export function NotificationsPage() {
   const [readFilter, setReadFilter] = useState("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [scope, setScope] = useState<"mine" | "system">("mine");
-  const markAllAsReadMutation = useMarkAllAsRead(scope);
+  // "Đọc tất cả" chỉ áp dụng cho thông báo CỦA CHÍNH admin (scope "mine").
+  // Không dùng scope hiện hành để tránh đánh dấu đã đọc toàn hệ thống (B1).
+  const markAllAsReadMutation = useMarkAllAsRead("mine");
 
   const { data, isLoading, refetch, isFetching } = useNotifications(
     page,
@@ -64,10 +66,16 @@ export function NotificationsPage() {
           <h1 className="text-2xl font-bold">Thông báo</h1>
           <p className="text-sm text-muted-foreground mt-1">Quản lý thông báo hệ thống</p>
         </div>
-        <Button variant="outline" onClick={handleMarkAllRead} disabled={markAllAsReadMutation.isPending}>
-          <CheckCheck className="h-4 w-4 mr-1" />
-          Đọc tất cả
-        </Button>
+        {scope === "mine" && (
+          <Button
+            variant="outline"
+            onClick={handleMarkAllRead}
+            disabled={markAllAsReadMutation.isPending}
+          >
+            <CheckCheck className="h-4 w-4 mr-1" />
+            Đọc tất cả
+          </Button>
+        )}
       </div>
 
       <div className="mb-4 flex gap-3">

@@ -13,6 +13,7 @@ import { SkillAssessmentRunService } from '@/modules/skill-profiling/application
 import { AppException } from '@/common/exception/app.exception';
 import { ErrorCode } from '@/common/enum/error-code.enum';
 import { PasswordService } from '@/common/service/password.service';
+import { instructorBaseUrl } from '@/common/utils/frontend-url.util';
 import { UserOrmEntity } from '@/modules/users/infrastructure/entity/user.orm.entity';
 import { UserRole } from '@/modules/users/domain/enum/user.role';
 import { UserStatus } from '@/modules/users/domain/enum/user.status';
@@ -1544,10 +1545,7 @@ export class InstructorApplicationsService {
   }
 
   private buildInstructorUrl(path: string): string {
-    const baseUrl = this.configService.get<string>(
-      'FRONTEND_INSTRUCTOR_URL',
-      'http://localhost:5175',
-    );
+    const baseUrl = instructorBaseUrl();
 
     return `${baseUrl.replace(/\/$/, '')}${path}`;
   }

@@ -163,13 +163,18 @@ export default function QuestionDetailPage() {
           ) : (
             <ol className="divide-y">
               {answers.map((reply) => (
-                <li key={reply.id} className="space-y-2.5 px-4 py-4 sm:px-5">
+                <li key={reply.id} className={cn("space-y-2.5 px-4 py-4 sm:px-5", reply.isAccepted && "bg-green-50/60 dark:bg-green-950/20")}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <MessageAuthor name={reply.user?.name} createdAt={reply.createdAt} />
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-medium text-muted-foreground">
                         {question.user?.id === reply.userId ? "Hỏi tiếp" : "Trả lời"}
                       </span>
+                      {reply.isAccepted && (
+                        <Badge variant="outline" className="border-0 bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+                          Được chấp nhận
+                        </Badge>
+                      )}
                       <Badge variant="outline" className={`${ANSWER_STATUS_CLASSES[reply.status] ?? ""} border-0`}>
                         {ANSWER_STATUS_LABELS[reply.status] ?? "—"}
                       </Badge>

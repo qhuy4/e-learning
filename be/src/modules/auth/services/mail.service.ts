@@ -1,6 +1,10 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
+import {
+  clientBaseUrl,
+  instructorBaseUrl,
+} from '@/common/utils/frontend-url.util';
 
 /**
  * Cổng nhận email đặt lại mật khẩu: app học viên hay cổng giảng viên.
@@ -78,10 +82,9 @@ export class MailService implements OnModuleInit {
   }
 
   async sendEmailVerification(email: string, token: string): Promise<void> {
-    const frontendUrl = this.configService.get<string>(
-      'FRONTEND_CLIENT_URL',
-      'http://localhost:5173',
-    );
+    // N3: mặc định phải là domain thật khi chạy production (env thiếu thì
+    // email vẫn đúng), chỉ dev local mới dùng localhost.
+    const frontendUrl = clientBaseUrl();
     const verificationUrl = `${frontendUrl.replace(/\/$/, '')}/student/verify-email?token=${encodeURIComponent(token)}`;
     const htmlContent = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px;">
@@ -117,10 +120,7 @@ export class MailService implements OnModuleInit {
     audience: ResetAudience = 'client',
   ): Promise<void> {
     const isInstructorPortal = audience === 'instructor';
-    const frontendUrl = this.configService.get<string>(
-      isInstructorPortal ? 'FRONTEND_INSTRUCTOR_URL' : 'FRONTEND_CLIENT_URL',
-      isInstructorPortal ? 'http://localhost:5175' : 'http://localhost:5173',
-    );
+    const frontendUrl = isInstructorPortal ? instructorBaseUrl() : clientBaseUrl();
     const resetPath = isInstructorPortal
       ? '/reset-password'
       : '/student/reset-password';
