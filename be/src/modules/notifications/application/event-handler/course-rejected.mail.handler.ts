@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { CourseRejectedEvent } from '@/modules/courses/application/event/course-rejected.event';
 import { UserOrmEntity } from '@/modules/users/infrastructure/entity/user.orm.entity';
 import { NotificationMailService } from '../mail/notification-mail.service';
+import { instructorBaseUrl } from '@/common/utils/frontend-url.util';
 
 @EventsHandler(CourseRejectedEvent)
 export class CourseRejectedMailHandler
@@ -30,8 +31,7 @@ export class CourseRejectedMailHandler
   }
 
   private courseUrl(courseId: number): string {
-    const base =
-      process.env.FRONTEND_INSTRUCTOR_URL ?? "http://localhost:5175";
+    const base = instructorBaseUrl();
     return `${base.replace(/\/$/, '')}/courses/${courseId}`;
   }
 }

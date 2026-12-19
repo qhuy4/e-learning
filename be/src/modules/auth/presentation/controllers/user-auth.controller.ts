@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Logger, Post, Query, Req, Res } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
 import { Request, Response } from 'express';
 
@@ -35,6 +35,7 @@ const COOKIE_OPTIONS = {
 
 @Controller('auth')
 export class UserAuthController {
+  private readonly logger = new Logger(UserAuthController.name);
   constructor(
     private readonly commandBus: CommandBus,
     private readonly tokenService: TokenService,
@@ -181,7 +182,16 @@ export class UserAuthController {
         user.id,
         user.email,
       );
-      await this.mailService.sendEmailVerification(user.email, token);
+      try {
+        await this.mailService.sendEmailVerification(user.email, token);
+      } catch (error) {
+        // N2: lỗi SMTP (ví dụ Gmail trả 550 hộp thư không tồn tại) không
+        // được leak thành 500 — response luôn generic để tránh enumerate.
+        // Ghi log để admin biết email không đi được.
+        this.logger.error(
+          `resend-verification: không gửi được email tới ${user.email}: ${(error as Error).message}`,
+        );
+      }
     }
 
     return {

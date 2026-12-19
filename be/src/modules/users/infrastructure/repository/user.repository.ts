@@ -38,6 +38,20 @@ export class UserRepository implements IUserRepository {
     return UserMapper.toDomain(entity);
   }
 
+  /**
+   * Tìm user có đúng tên hiển thị (không phân biệt hoa/thường).
+   * users.name có unique constraint -> đăng ký cần kiểm tra trước để trả
+   * 409 thân thiện thay vì 500 lộ raw duplicate-key (bug N1).
+   */
+  async findByName(name: string): Promise<User | null> {
+    const entity = await this.repository
+      .createQueryBuilder('user')
+      .where('UPPER(user.name) = UPPER(:name)', { name: name.trim() })
+      .getOne();
+
+    return entity ? UserMapper.toDomain(entity) : null;
+  }
+
   async findById(id: number): Promise<User | null> {
     const entity = await this.repository.findOne({
       where: {
