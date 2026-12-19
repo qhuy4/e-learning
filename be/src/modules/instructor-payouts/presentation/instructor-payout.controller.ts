@@ -261,8 +261,17 @@ export class InstructorPayoutController {
     @CurrentUser('id') userId: number,
     @Body() body: { payoutAccountId: number; periodStart?: string; periodEnd?: string },
   ) {
+    // N4: payoutAccountId thiếu/sai kiểu trước đây lọt xuống repository rồi
+    // crash 500 "undefined.toString()". Chặn ngay ở tầng presentation.
+    const accountId = Number(body?.payoutAccountId);
+    if (!Number.isInteger(accountId) || accountId <= 0) {
+      throw new AppException(
+        ErrorCode.PAYOUT_ACCOUNT_REQUIRED,
+        HttpStatus.BAD_REQUEST,
+      );
+    }
     const instructorProfileId = await this.resolveInstructorProfileId(userId);
-    await this.validateAccountOwnership(body.payoutAccountId, instructorProfileId);
+    await this.validateAccountOwnership(accountId, instructorProfileId);
 
     const { data: splits } = await this.revenueSplitRepo.findAll({
       page: 1,

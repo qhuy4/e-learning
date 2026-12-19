@@ -29,19 +29,31 @@ export class AdminNotificationsController {
     @Query('type') type?: string,
     @Query('isRead') isRead?: string,
     @Query('keyword') keyword?: string,
+    @Query('scope') scope?: string,
+    @CurrentUser('id') adminId?: number,
   ) {
+    // scope=mine -> chỉ notification của chính admin; mặc định = toàn hệ thống
+    // (tab "Quản lý thông báo hệ thống"). FE hiện dùng endpoint user-scoped
+    // cho "mine", tham số này để API nhất quán và an toàn khi gọi thẳng.
     return this.notificationRepository.findAll({
       page: page ? parseInt(page, 10) : 1,
       limit: limit ? parseInt(limit, 10) : 10,
       type,
       isRead: isRead !== undefined ? isRead === 'true' : undefined,
       keyword,
+      recipientIds: scope === 'mine' && adminId ? [adminId] : undefined,
     });
   }
 
   @Get('unread-count')
-  async unreadCount() {
-    return this.notificationRepository.countUnread();
+  async unreadCount(
+    @Query('scope') scope?: string,
+    @CurrentUser('id') adminId?: number,
+  ) {
+    // Giống findAll: scope=mine -> đếm cho riêng admin, mặc định = cả hệ thống.
+    return this.notificationRepository.countUnread(
+      scope === 'mine' && adminId ? [adminId] : undefined,
+    );
   }
 
   @Get(':id')
