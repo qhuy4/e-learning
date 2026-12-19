@@ -130,6 +130,7 @@ jobs:
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
+          CAS_POC_ENV: ${{ secrets.CAS_POC_ENV }}
         run: |
           scp -o BatchMode=yes -o StrictHostKeyChecking=yes \
             .github/release/deploy.sh \
