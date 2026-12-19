@@ -145,8 +145,9 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           CAS_POC_ENV: ${{ secrets.CAS_POC_ENV }}
         run: |
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$VPS_USER@$VPS_HOST" \
-            "bash /tmp/deploy-$GITHUB_RUN_ID.sh $GITHUB_SHA"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
+          "$VPS_USER@$VPS_HOST" \
+          "CAS_POC_ENV=sandbox bash /tmp/deploy-$GITHUB_RUN_ID.sh $GITHUB_SHA"
       - name: Check public release endpoints
         run: |
           curl -fsS --retry 3 --retry-delay 5 'https://api.piemind.tech/health' | jq -e '.success == true'
