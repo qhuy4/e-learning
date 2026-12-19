@@ -42,6 +42,7 @@ import { StudentAssessmentModule } from '@/modules/student-assessment/student-as
 import { InstructorApplicationsModule } from '@/modules/instructor-applications/instructor-applications.module';
 import { BlogModule } from '@/modules/blog/blog.module';
 import { HealthModule } from '@/modules/health/health.module';
+import { CasSandboxPocModule } from '@/modules/cas-sandbox-poc/cas-sandbox-poc.module';
 
 @Module({
   imports: [
@@ -93,6 +94,7 @@ import { HealthModule } from '@/modules/health/health.module';
     InstructorApplicationsModule,
     BlogModule,
     HealthModule,
+    CasSandboxPocModule,
   ],
   controllers: [AppController],
   providers: [AppService],
