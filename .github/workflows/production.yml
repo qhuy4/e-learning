@@ -143,6 +143,7 @@ jobs:
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
+          CAS_POC_ENV: ${{ secrets.CAS_POC_ENV }}
         run: |
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$VPS_USER@$VPS_HOST" \
             "bash /tmp/deploy-$GITHUB_RUN_ID.sh $GITHUB_SHA"
