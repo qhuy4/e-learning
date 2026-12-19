@@ -7,19 +7,34 @@ import { useAuth } from "@/features/auth/hooks/use-auth";
 
 export { notificationKeys };
 
-export const { useNotifications, useUnreadCount, useMarkAsRead, useMarkAllAsRead, useDeleteNotification } = createNotificationQueries(notificationService);
+/**
+ * Mọi query key đều gắn userId để hai tài khoản không dùng chung một cache
+ * (chốt chặn B2); kết hợp queryClient.clear() khi logout trong shared/lib/axios.ts.
+ */
+export const {
+  useNotifications,
+  useUnreadCount,
+  useMarkAsRead,
+  useMarkAllAsRead,
+  useDeleteNotification,
+} = createNotificationQueries(notificationService, () => useAuth().user?.id);
 
+/**
+ * Subscribe realtime socket: khi có notification mới -> invalidate cache
+ * để list + unread count refetch.
+ */
 export function useNotificationRealtime() {
   const queryClient = useQueryClient();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const uid = user?.id;
   const baseUrl = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
 
   const onNotification = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: notificationKeys.lists() });
+    void queryClient.invalidateQueries({ queryKey: notificationKeys.lists(uid) });
     void queryClient.invalidateQueries({
-      queryKey: notificationKeys.unreadCount(),
+      queryKey: notificationKeys.unreadCount(uid),
     });
-  }, [queryClient]);
+  }, [queryClient, uid]);
 
   return useNotificationSocket({ token, baseUrl, onNotification });
 }

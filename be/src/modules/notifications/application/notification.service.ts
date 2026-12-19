@@ -95,25 +95,15 @@ export class NotificationService {
   async notifyAdmins(
     input: Omit<CreateNotificationInput, 'userId'>,
   ): Promise<number> {
+    // Broadcast tới MỌI admin: hàng chờ điều phối dùng chung (course chờ duyệt,
+    // báo cáo đánh giá, yêu cầu rút tiền...) nên admin nào cũng phải thấy. Đây
+    // là hành vi chủ đích, không phải lỗi gửi sai người nhận (B5).
     const admins = await this.userRepository.find({
       where: { role: UserRole.ADMIN },
       select: { id: true },
     });
     return this.notifyMany(
       admins.map((a) => Number(a.id)),
-      input,
-    );
-  }
-
-  async notifyInstructors(
-    input: Omit<CreateNotificationInput, 'userId'>,
-  ): Promise<number> {
-    const list = await this.userRepository.find({
-      where: { role: UserRole.INSTRUCTOR },
-      select: { id: true },
-    });
-    return this.notifyMany(
-      list.map((u) => Number(u.id)),
       input,
     );
   }
