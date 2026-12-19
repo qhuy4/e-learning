@@ -24,6 +24,15 @@ export class RegisterHandler implements ICommandHandler<RegisterCommand> {
     private readonly mailService: MailService,
   ) {}
 
+  /** Nhận diện lỗi unique constraint của Postgres (code 23505) theo tên index. */
+  private isUniqueViolation(error: unknown, constraint: string): boolean {
+    const e = error as { code?: string; constraint?: string; message?: string };
+    return (
+      e?.code === '23505' &&
+      (e.constraint === constraint || (e.message || '').includes(constraint))
+    );
+  }
+
   /**
    * Execute register command.
    *
@@ -49,13 +58,36 @@ export class RegisterHandler implements ICommandHandler<RegisterCommand> {
       );
     }
 
+    // users.name có unique constraint toàn hệ thống: kiểm tra trước để trả
+    // 409 kèm thông điệp thân thiện thay vì 500 lộ raw duplicate-key (N1).
+    const existingByName = await this.userRepository.findByName(name);
+    if (existingByName) {
+      throw new AppException(
+        ErrorCode.NAME_ALREADY_EXISTS,
+        HttpStatus.CONFLICT,
+      );
+    }
+
     const hashedPassword = await this.passwordService.hash(password);
     const user = User.create({
       name,
       email,
       password: hashedPassword,
     });
-    const createdUser = await this.userRepository.create(user);
+    let createdUser: User;
+    try {
+      createdUser = await this.userRepository.create(user);
+    } catch (error) {
+      // Chặn đua (đọc-check-trùng-ghi): bắt duplicate-key từ DB và quy về
+      // lỗi nghiệp vụ 409 thay vì 500 lộ tên constraint SQL.
+      if (this.isUniqueViolation(error, 'users_name_unique')) {
+        throw new AppException(ErrorCode.NAME_ALREADY_EXISTS, HttpStatus.CONFLICT);
+      }
+      if (this.isUniqueViolation(error, 'users_email_key')) {
+        throw new AppException(ErrorCode.EMAIL_ALREADY_EXISTS, HttpStatus.CONFLICT);
+      }
+      throw error;
+    }
     if (createdUser.id === null) {
       throw new AppException(
         ErrorCode.INTERNAL_SERVER_ERROR,
