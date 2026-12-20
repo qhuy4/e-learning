@@ -38,9 +38,10 @@ import {
 } from '@/modules/instructor-payouts/domain/repository/revenue-split.repository';
 import { CreateInstructorPayoutAccountDto } from '@/modules/instructor-payouts/presentation/dto/create-instructor-payout-account.dto';
 import { UpdatePayoutAccountDto } from '@/modules/instructor-payouts/presentation/dto/update-payout-account.dto';
-import { CasService } from '@/modules/instructor-payouts/infrastructure/cas/cas.service';
-import { CasConfig } from '@/modules/instructor-payouts/infrastructure/cas/cas.config';
-import { namesMatch } from '@/modules/instructor-payouts/infrastructure/cas/utils/name.util';
+import {
+  resolvePeriodRange,
+  toVNDateOnly,
+} from '@/modules/instructor-payouts/application/utils/payout-period.util';
 
 @Controller('instructor/payouts')
 @UseGuards(JwtAuthGuard)
@@ -55,8 +56,6 @@ export class InstructorPayoutController {
     @Inject(REVENUE_SPLIT_REPOSITORY)
     private readonly revenueSplitRepo: IRevenueSplitRepository,
     private readonly commandBus: CommandBus,
-    private readonly casService: CasService,
-    private readonly casConfig: CasConfig,
   ) {}
 
   private async resolveInstructorProfileId(userId: number): Promise<number> {
@@ -81,12 +80,13 @@ export class InstructorPayoutController {
     return account;
   }
 
-  private async validatePayoutOwnership(payoutId: number, instructorProfileId: number) {
+  private async validatePayoutOwnership(payoutId: number, instructorUserId: number) {
     const payout = await this.payoutRepo.findById(payoutId);
     if (!payout) {
       throw new AppException(ErrorCode.PAYOUT_NOT_FOUND, HttpStatus.NOT_FOUND);
     }
-    if (payout.instructorId !== instructorProfileId) {
+    // instructor_payouts.instructor_id lưu user id (không phải instructor_profiles.id).
+    if (payout.instructorId !== instructorUserId) {
       throw new ForbiddenException('You do not have access to this payout');
     }
     return payout;
@@ -149,7 +149,6 @@ export class InstructorPayoutController {
     if (bankIdentityChanged) {
       updateData.isVerified = false;
       updateData.verifiedAt = null;
-      updateData.casGrantId = null;
     }
 
     return this.payoutAccountRepo.update(id, updateData);
@@ -166,70 +165,6 @@ export class InstructorPayoutController {
     return null;
   }
 
-  @Post('accounts/:id/link')
-  async createLinkToken(
-    @CurrentUser('id') userId: number,
-    @Param('id', ParseIntPipe) id: number,
-  ) {
-    const instructorProfileId = await this.resolveInstructorProfileId(userId);
-    const account = await this.validateAccountOwnership(id, instructorProfileId);
-
-    if (account.accountType !== 'bank') {
-      throw new BadRequestException('Only bank accounts can be verified via Cas');
-    }
-
-    const redirectUri = this.casConfig.redirectUri;
-    const state = `accountId=${id}`;
-    const { grantToken } = await this.casService.createGrantToken(redirectUri);
-    const casLinkUrl = this.casService.buildCasLinkUrl(grantToken, redirectUri, state);
-
-    await this.payoutAccountRepo.update(id, { casGrantId: grantToken });
-
-    return { grantToken, casLinkUrl };
-  }
-
-  @Post('accounts/:id/verify')
-  async verifyAccount(
-    @CurrentUser('id') userId: number,
-    @Param('id', ParseIntPipe) id: number,
-    @Body() body: { publicToken: string },
-  ) {
-    if (!body.publicToken) {
-      throw new BadRequestException('publicToken is required');
-    }
-
-    const instructorProfileId = await this.resolveInstructorProfileId(userId);
-    const account = await this.validateAccountOwnership(id, instructorProfileId);
-
-    if (account.isVerified) {
-      return { verified: true, message: 'Account is already verified' };
-    }
-
-    const { accessToken } = await this.casService.exchangePublicToken(body.publicToken);
-
-    const identity = await this.casService.getIdentity(accessToken);
-
-    if (!identity.accountHolderName) {
-      throw new BadRequestException('Could not retrieve account holder name from Cas');
-    }
-
-    const matched = namesMatch(account.accountHolderName, identity.accountHolderName);
-
-    if (matched) {
-      await this.payoutAccountRepo.update(id, {
-        isVerified: true,
-        verifiedAt: new Date(),
-        casGrantId: null,
-      });
-      return { verified: true, message: 'Account verified successfully' };
-    } else {
-      return {
-        verified: false,
-        message: `Verification failed: name mismatch. Expected "${account.accountHolderName}", got "${identity.accountHolderName}"`,
-      };
-    }
-  }
-
   @Get()
   async listPayouts(
     @CurrentUser('id') userId: number,
@@ -237,11 +172,10 @@ export class InstructorPayoutController {
     @Query('limit') limit?: string,
     @Query('status') status?: string,
   ) {
-    const instructorProfileId = await this.resolveInstructorProfileId(userId);
     const result = await this.payoutRepo.findAll({
       page: page ? parseInt(page, 10) : 1,
       limit: limit ? parseInt(limit, 10) : 10,
-      instructorId: instructorProfileId,
+      instructorId: userId,
       status: status !== undefined ? parseInt(status, 10) : undefined,
     });
     return { data: result.data, meta: result.meta };
@@ -252,8 +186,7 @@ export class InstructorPayoutController {
     @CurrentUser('id') userId: number,
     @Param('id', ParseIntPipe) id: number,
   ) {
-    const instructorProfileId = await this.resolveInstructorProfileId(userId);
-    return this.validatePayoutOwnership(id, instructorProfileId);
+    return this.validatePayoutOwnership(id, userId);
   }
 
   @Post('request')
@@ -272,22 +205,30 @@ export class InstructorPayoutController {
     });
 
     let periodSplits = splits;
-    // createdAt là Date (mapper) — giữ nguyên runtime gọi split như ban đầu.
+    // createdAt là Date (đã map từ ORM), không phải string. Chuẩn hoá theo múi giờ VN
+    // và tự tìm ngày sớm nhất / muộn nhất thay vì dựa vào thứ tự repository (mặc định DESC).
+    const createdTimes = splits
+      .map((split) =>
+        split.createdAt ? new Date(split.createdAt).getTime() : NaN,
+      )
+      .filter((time) => Number.isFinite(time));
+    const earliestSplit = createdTimes.length
+      ? new Date(Math.min(...createdTimes))
+      : undefined;
+    const latestSplit = createdTimes.length
+      ? new Date(Math.max(...createdTimes))
+      : undefined;
+    const today = toVNDateOnly(new Date())!;
+
     const periodStart =
-      body.periodStart ||
-      (splits[0]?.createdAt as unknown as string | undefined)?.split('T')[0] ||
-      new Date().toISOString().split('T')[0];
-    const periodEnd =
-      body.periodEnd ||
-      (
-        splits[splits.length - 1]?.createdAt as unknown as string | undefined
-      )?.split('T')[0] ||
-      new Date().toISOString().split('T')[0];
+      body.periodStart || toVNDateOnly(earliestSplit) || today;
+    const periodEnd = body.periodEnd || toVNDateOnly(latestSplit) || today;
 
     if (body.periodStart && body.periodEnd) {
-      const start = new Date(body.periodStart);
-      const end = new Date(body.periodEnd);
-      end.setHours(23, 59, 59, 999);
+      const { start, end } = resolvePeriodRange(
+        body.periodStart,
+        body.periodEnd,
+      );
       periodSplits = splits.filter((split) => {
         const created = new Date(split.createdAt!);
         return created >= start && created <= end;
@@ -295,14 +236,17 @@ export class InstructorPayoutController {
     }
 
     if (periodSplits.length === 0) {
-      throw new AppException(ErrorCode.PAYOUT_NOT_FOUND, HttpStatus.NOT_FOUND);
+      throw new BadRequestException(
+        'Bạn chưa có doanh thu đã ghi nhận đang chờ rút trong khoảng thời gian này.',
+      );
     }
 
     // Đi qua CreatePayoutCommand để phát PayoutCreatedEvent
     // -> admin nhận thông báo "Yêu cầu rút tiền mới".
+    // instructor_id của payout/revenue_splits là user id; tài khoản nhận tiền dùng profile id.
     return this.commandBus.execute(
       new CreatePayoutCommand({
-        instructorId: instructorProfileId,
+        instructorId: userId,
         payoutAccountId: body.payoutAccountId,
         periodStart,
         periodEnd,
