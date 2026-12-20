@@ -1,2 +1,26 @@
+# GLH-01..GLH-17: expired one-time email links in historical backup.
+# Reviewed: 15 instructor application links (24h), 2 activation links (168h).
+# Created 2026-10-26 to 2026-10-28; expired by 2026-11-04.
+# Exceptions apply only to the original commit, file, rule and line.
+724565d60429114f47b56dd194c69f786517be43:backup_before_drop_20261028.sql:generic-api-key:238868
+724565d60429114f47b56dd194c69f786517be43:backup_before_drop_20261028.sql:generic-api-key:238869
+724565d60429114f47b56dd194c69f786517be43:backup_before_drop_20261028.sql:generic-api-key:238872
+724565d60429114f47b56dd194c69f786517be43:backup_before_drop_20261028.sql:generic-api-key:238873
+724565d60429114f47b56dd194c69f786517be43:backup_before_drop_20261028.sql:generic-api-key:238875
+724565d60429114f47b56dd194c69f786517be43:backup_before_drop_20261028.sql:generic-api-key:238876
+724565d60429114f47b56dd194c69f786517be43:backup_before_drop_20261028.sql:generic-api-key:238877
+724565d60429114f47b56dd194c69f786517be43:backup_before_drop_20261028.sql:generic-api-key:238878
+724565d60429114f47b56dd194c69f786517be43:backup_before_drop_20261028.sql:generic-api-key:238879
+724565d60429114f47b56dd194c69f786517be43:backup_before_drop_20261028.sql:generic-api-key:238880
+724565d60429114f47b56dd194c69f786517be43:backup_before_drop_20261028.sql:generic-api-key:238881
+724565d60429114f47b56dd194c69f786517be43:backup_before_drop_20261028.sql:generic-api-key:238882
+724565d60429114f47b56dd194c69f786517be43:backup_before_drop_20261028.sql:generic-api-key:238884
+724565d60429114f47b56dd194c69f786517be43:backup_before_drop_20261028.sql:generic-api-key:238885
+724565d60429114f47b56dd194c69f786517be43:backup_before_drop_20261028.sql:generic-api-key:238888
+724565d60429114f47b56dd194c69f786517be43:backup_before_drop_20261028.sql:generic-api-key:238890
+724565d60429114f47b56dd194c69f786517be43:backup_before_drop_20261028.sql:generic-api-key:238892
+
+# GL-01: obsolete NestJS README badge sample in its original commit.
+12e2f149ed5b4beef2e8eb468082f3a9ee50a619:be/README.md:generic-api-key:5
 be/README.md:generic-api-key:5
 /repo/be/README.md:generic-api-key:5
