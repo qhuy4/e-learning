@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Param,
   Query,
   Body,
@@ -19,6 +20,8 @@ import { GetCourseQuestionsQuery } from '@/modules/course-questions/application/
 import { GetAdminQuestionDetailQuery } from '@/modules/course-questions/application/query/get-admin-question-detail.query';
 import { CreateQuestionCommand } from '@/modules/course-questions/application/command/create-question.command';
 import { AnswerQuestionCommand } from '@/modules/course-questions/application/command/answer-question.command';
+import { AcceptAnswerCommand } from '@/modules/course-questions/application/command/accept-answer.command';
+import { AcceptAnswerResult } from '@/modules/course-questions/application/command/accept-answer.command';
 import { AdminQuestionResponseMapper } from '@/modules/course-questions/presentation/mapper/admin-question-response.mapper';
 import { CourseQuestionsPage } from '@/modules/course-questions/application/query/get-course-questions.query';
 import { CreateQuestionResult } from '@/modules/course-questions/application/command/create-question.command';
@@ -27,6 +30,7 @@ import { CourseQuestion } from '@/modules/course-questions/domain/entity/course-
 import { requireCourseQuestionAccess } from '../application/require-course-question-access';
 import { isVisibleCourseQuestion } from '../domain/course-question-status';
 import { CourseQuestionContentDto } from './dto/course-question-content.dto';
+import { AcceptAnswerDto } from './dto/accept-answer.dto';
 
 @Controller()
 export class StudentCourseQuestionsController {
@@ -126,6 +130,20 @@ export class StudentCourseQuestionsController {
     await this.getVisibleQuestion(id, userId);
     return this.commandBus.execute<AnswerQuestionCommand, AnswerQuestionResult>(
       new AnswerQuestionCommand(id, userId, content),
+    );
+  }
+
+  @Patch('course-questions/:id/answers/:answerId/accept')
+  @UseGuards(JwtAuthGuard)
+  async acceptAnswer(
+    @CurrentUser('id') userId: number,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('answerId', ParseIntPipe) answerId: number,
+    @Body() dto: AcceptAnswerDto,
+  ) {
+    await this.getVisibleQuestion(id, userId);
+    return this.commandBus.execute<AcceptAnswerCommand, AcceptAnswerResult>(
+      new AcceptAnswerCommand(id, answerId, userId, dto.accepted ?? true),
     );
   }
 

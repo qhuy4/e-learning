@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronLeft, ChevronRight, LockKeyhole, MessageCircle, Plus, Send } from "lucide-react";
+import { ArrowLeft, BadgeCheck, ChevronLeft, ChevronRight, LockKeyhole, MessageCircle, Plus, Send } from "lucide-react";
 import { Link } from "react-router";
 import { isAxiosError } from "axios";
 import { toast } from "sonner";
@@ -16,6 +16,8 @@ interface Post {
   userId?: string | number;
   user?: { id: number; name: string };
   isInstructor?: boolean;
+  isAccepted?: boolean;
+  acceptedAt?: string | null;
 }
 
 interface Question extends Post {
@@ -168,6 +170,21 @@ export function CourseQuestions({ courseId, courseSlug, viewerId, questionId, on
     onError: () => toast.error("Chưa gửi được câu hỏi. Bạn có thể thử lại."),
   });
 
+  const acceptAnswer = useMutation({
+    mutationFn: async ({ qid, aid, accepted }: { qid: number; aid: number; accepted: boolean }) => {
+      const { data } = await api.patch<{ data: { accepted: boolean } }>(
+        `/course-questions/${qid}/answers/${aid}/accept`,
+        { accepted },
+      );
+      return data.data;
+    },
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey });
+      toast.success(result.accepted ? "Đã chấp nhận câu trả lời." : "Đã bỏ chấp nhận.");
+    },
+    onError: () => toast.error("Không thực hiện được thao tác. Bạn có thể thử lại."),
+  });
+
   function submitQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const message = content.trim();
@@ -179,8 +196,8 @@ export function CourseQuestions({ courseId, courseSlug, viewerId, questionId, on
   const questions = list.data?.data ?? [];
   const totalPages = Math.max(1, list.data?.meta.totalPages ?? 1);
   const askerId = thread.data?.userId ?? thread.data?.user?.id;
-  const canFollowUp = thread.data?.status === 1 && viewerId != null &&
-    askerId != null && String(viewerId) === String(askerId);
+  const isAsker = viewerId != null && askerId != null && String(viewerId) === String(askerId);
+  const canFollowUp = thread.data?.status === 1 && isAsker;
 
   return (
     <section aria-labelledby="course-questions-heading" className="space-y-4">
@@ -236,12 +253,37 @@ export function CourseQuestions({ courseId, courseSlug, viewerId, questionId, on
               <h3 className="font-semibold text-foreground">Trao đổi ({thread.data.answers.length})</h3>
               {thread.data.answers.length ? (
                 <div className="divide-y rounded-lg border bg-card">
-                  {thread.data.answers.map((answer) => (
-                    <article key={answer.id} className="space-y-2.5 p-4">
-                      <PostAuthor post={answer} isAsker={askerId != null && String(answer.userId ?? answer.user?.id) === String(askerId)} />
-                      <p className="whitespace-pre-wrap break-words leading-relaxed text-foreground">{answer.content}</p>
-                    </article>
-                  ))}
+                  {thread.data.answers.map((answer) => {
+                    const accepted = Boolean(answer.isAccepted);
+                    return (
+                      <article
+                        key={answer.id}
+                        className={`space-y-2.5 p-4 ${accepted ? "bg-green-50/60 dark:bg-green-950/20" : ""}`}
+                      >
+                        <PostAuthor post={answer} isAsker={askerId != null && String(answer.userId ?? answer.user?.id) === String(askerId)} />
+                        <p className="whitespace-pre-wrap break-words leading-relaxed text-foreground">{answer.content}</p>
+                        {accepted && (
+                          <div className="inline-flex items-center gap-1.5 rounded-full bg-green-100 px-2.5 py-1 text-xs font-semibold text-green-700 dark:bg-green-900/30 dark:text-green-400">
+                            <BadgeCheck className="size-3.5" /> Câu trả lời được chấp nhận
+                          </div>
+                        )}
+                        {isAsker && (
+                          <div className="flex justify-end">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={accepted ? "ghost" : "outline"}
+                              className="gap-1.5"
+                              disabled={acceptAnswer.isPending}
+                              onClick={() => acceptAnswer.mutate({ qid: thread.data!.id, aid: answer.id, accepted: !accepted })}
+                            >
+                              <BadgeCheck className="size-4" /> {accepted ? "Bỏ chấp nhận" : "Chấp nhận câu trả lời"}
+                            </Button>
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
                 </div>
               ) : <p className="text-muted-foreground">Câu hỏi đang chờ phản hồi.</p>}
               {canFollowUp && (

@@ -22,3 +22,5 @@
 
 # GL-01: obsolete NestJS README badge sample in its original commit.
 12e2f149ed5b4beef2e8eb468082f3a9ee50a619:be/README.md:generic-api-key:5
+be/README.md:generic-api-key:5
+/repo/be/README.md:generic-api-key:5

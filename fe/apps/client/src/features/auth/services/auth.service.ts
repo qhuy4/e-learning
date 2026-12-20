@@ -7,6 +7,13 @@ export const authService = {
     return res.data;
   },
 
+  loginWithGoogle: async (payload: {
+    credential: string;
+  }): Promise<LoginResponse> => {
+    const { data: res } = await api.post("/auth/google", payload);
+    return res.data;
+  },
+
   getMe: async () => {
     const { data: res } = await api.get("/users/me");
     return res.data;

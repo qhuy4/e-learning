@@ -175,7 +175,8 @@ export class NotificationRepository {
       where: { id },
       relations: { user: true },
     });
-    return entity ? this.toDto(entity, { withEmail: true }) : null;
+    // Chi tiết cho admin: không lộ email người nhận (B4 - giảm bề mặt PII).
+    return entity ? this.toDto(entity, { withEmail: false }) : null;
   }
 
   async markAsRead(id: string) {
@@ -189,16 +190,17 @@ export class NotificationRepository {
     return { id: entity.id, isRead: entity.isRead, readAt: entity.readAt };
   }
 
-  async markAllAsRead(recipientIds?: number[]) {
-    const qb = this.repository
+  async markAllAsRead(recipientIds: number[]) {
+    // BẮT buộc phạm vi theo danh sách user. Nếu để trống thì KHÔNG update gì,
+    // tránh tình huống đánh dấu đã đọc cho toàn bộ hệ thống (B1).
+    if (!recipientIds.length) return { success: true, affected: 0 };
+    const result = await this.repository
       .createQueryBuilder()
       .update(NotificationOrmEntity)
       .set({ isRead: true, readAt: new Date() })
-      .where('is_read = :isRead', { isRead: false });
-    if (recipientIds) {
-      qb.andWhere('notifiable_id IN (:...recipientIds)', { recipientIds });
-    }
-    const result = await qb.execute();
+      .where('is_read = :isRead', { isRead: false })
+      .andWhere('notifiable_id IN (:...recipientIds)', { recipientIds })
+      .execute();
     return { success: true, affected: result.affected ?? 0 };
   }
 

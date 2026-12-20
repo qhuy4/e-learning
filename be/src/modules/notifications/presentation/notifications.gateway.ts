@@ -9,6 +9,12 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Server, Socket } from 'socket.io';
 
+import {
+  clientBaseUrl,
+  instructorBaseUrl,
+  adminBaseUrl,
+} from '@/common/utils/frontend-url.util';
+
 interface AuthedSocket extends Socket {
   data: { userId?: number };
 }
@@ -21,9 +27,9 @@ const roomFor = (userId: number) => `user:${userId}`;
       'http://localhost:5173',
       'http://localhost:5174',
       'http://localhost:5175',
-      process.env.FRONTEND_CLIENT_URL,
-      process.env.FRONTEND_INSTRUCTOR_URL,
-      process.env.FRONTEND_ADMIN_URL,
+      clientBaseUrl(),
+      instructorBaseUrl(),
+      adminBaseUrl(),
     ].filter(Boolean) as string[],
     credentials: true,
   },
