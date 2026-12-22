@@ -56,7 +56,7 @@ jobs:
             VITE_ADMIN_URL=https://admin.piemind.tech
             VITE_INSTRUCTOR_URL=https://instructor.piemind.tech
             VITE_CAS_REDIRECT_URI=https://instructor.piemind.tech/payments/cas-callback
-            VITE_GOOGLE_CLIENT_ID=${{ vars.VITE_GOOGLE_CLIENT_ID }}
+            VITE_GOOGLE_CLIENT_ID=462673308782-f8pi0ae3q0vqdv21g7cfpk6rc9jt18vs.apps.googleusercontent.com
           cache-from: type=gha,scope=fe-prod
           cache-to: type=gha,scope=fe-prod,mode=max
       - name: Validate release nginx config
