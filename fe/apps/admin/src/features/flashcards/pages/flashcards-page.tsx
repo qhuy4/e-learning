@@ -103,7 +103,7 @@ export default function AdminFlashcardsPage() {
             Quản lý Flashcard (Admin)
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Quản trị các bộ thẻ từ vựng hệ thống — thêm bộ thẻ, thêm thẻ và nhập hàng loạt
+            Quản trị các bộ thẻ từ vựng hệ thống
           </p>
         </div>
         <Button onClick={openCreateForm} className="gap-2 shrink-0">

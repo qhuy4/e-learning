@@ -56,6 +56,7 @@ jobs:
             VITE_ADMIN_URL=https://admin.piemind.tech
             VITE_INSTRUCTOR_URL=https://instructor.piemind.tech
             VITE_CAS_REDIRECT_URI=https://instructor.piemind.tech/payments/cas-callback
+            VITE_GOOGLE_CLIENT_ID=${{ vars.VITE_GOOGLE_CLIENT_ID }}
           cache-from: type=gha,scope=fe-prod
           cache-to: type=gha,scope=fe-prod,mode=max
       - name: Validate release nginx config
@@ -124,6 +125,32 @@ jobs:
           umask 077
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # Mot so IP cua GitHub runner bi VPS firewall (fail2ban/iptables)
+          # drop tham lam -> SYN toi NIC nhung khong duoc tra loi, ssh treo
+          # den timeout mac dinh (~2ph) roi fail ca job (exit 255). Ket noi
+          # lai lien tuc se bat duoc duong "sach". ConnectTimeout=15 de IP
+          # xui bi phat hien nhanh, thay vi treo 2 phut/lan thu.
+          cat > ~/vssh.sh <<'EOS'
+          VSSH_OPTS=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15)
+          vssh() {
+            local attempt=1
+            until ssh "${VSSH_OPTS[@]}" "$@"; do
+              if (( attempt >= 6 )); then return 1; fi
+              echo "ssh attempt $attempt failed; retrying in $((attempt * 10))s" >&2
+              sleep $((attempt * 10))
+              ((attempt++))
+            done
+          }
+          vscp() {
+            local attempt=1
+            until scp "${VSSH_OPTS[@]}" "$@"; do
+              if (( attempt >= 6 )); then return 1; fi
+              echo "scp attempt $attempt failed; retrying in $((attempt * 10))s" >&2
+              sleep $((attempt * 10))
+              ((attempt++))
+            done
+          }
+          EOS
       # Chay script tu file tren /tmp (khong pipe stdin): 'bash -s < script'
       # bi docker hap het stdin -> mat phan cuoi script van chay (exit 0).
       - name: Copy release scripts to VPS
@@ -131,18 +158,18 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
         run: |
-          scp -o BatchMode=yes -o StrictHostKeyChecking=yes \
-            .github/release/deploy.sh \
+          source ~/vssh.sh
+          vscp .github/release/deploy.sh \
             "$VPS_USER@$VPS_HOST:/tmp/deploy-$GITHUB_RUN_ID.sh"
-          scp -o BatchMode=yes -o StrictHostKeyChecking=yes \
-            .github/release/rollback.sh \
+          vscp .github/release/rollback.sh \
             "$VPS_USER@$VPS_HOST:/tmp/rollback-$GITHUB_RUN_ID.sh"
       - name: Deploy to VPS
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
         run: |
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$VPS_USER@$VPS_HOST" \
+          source ~/vssh.sh
+          vssh "$VPS_USER@$VPS_HOST" \
             "bash /tmp/deploy-$GITHUB_RUN_ID.sh $GITHUB_SHA"
       - name: Check public release endpoints
         run: |
@@ -158,7 +185,8 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
         run: |
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$VPS_USER@$VPS_HOST" \
+          source ~/vssh.sh
+          vssh "$VPS_USER@$VPS_HOST" \
             "bash /tmp/rollback-$GITHUB_RUN_ID.sh"
       - name: Remove release script copies
         if: always()
@@ -166,7 +194,8 @@ jobs:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
         run: |
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$VPS_USER@$VPS_HOST" \
+          source ~/vssh.sh
+          vssh "$VPS_USER@$VPS_HOST" \
             "rm -f /tmp/deploy-$GITHUB_RUN_ID.sh /tmp/rollback-$GITHUB_RUN_ID.sh"
       - name: Release timing summary
         if: always()
