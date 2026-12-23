@@ -1,4 +1,4 @@
-import { api } from "@fe/lib/axios";
+import { adminRootApi as api } from "@/shared/lib/axios";
 import type {
   CreateFlashcardSetPayload,
   UpdateFlashcardSetPayload,
