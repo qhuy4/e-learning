@@ -45,7 +45,7 @@ import FlashcardSetFormDialog from "../components/flashcard-set-form-dialog";
 
 export default function AdminFlashcardsPage() {
   const navigate = useNavigate();
-  const { data: setsResponse, isLoading } = useGetAdminFlashcardSets();
+  const { data: setsResponse, isLoading, isError, refetch } = useGetAdminFlashcardSets();
   const { mutateAsync: deleteSet } = useDeleteAdminFlashcardSet();
 
   const [keyword, setKeyword] = useState("");
@@ -92,6 +92,15 @@ export default function AdminFlashcardsPage() {
       setConfirmDeleteSet(null);
     }
   };
+
+  if (isError) {
+    return (
+      <div role="alert" className="space-y-3 p-6">
+        <p>Không tải được danh sách bộ thẻ.</p>
+        <Button variant="outline" onClick={() => refetch()}>Thử lại</Button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex-1 space-y-6 p-8 pt-6">
