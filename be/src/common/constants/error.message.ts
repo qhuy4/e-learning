@@ -1,7 +1,7 @@
 import { ErrorCode } from '@/common/enum/error-code.enum';
 
 export const ERROR_MESSAGES: Record<ErrorCode, string> = {
-  [ErrorCode.INTERNAL_SERVER_ERROR]: 'Lỗi hệ thống',
+  [ErrorCode.INTERNAL_SERVER_ERROR]: 'Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau.',
   [ErrorCode.VALIDATION_ERROR]: 'Dữ liệu không hợp lệ',
 
   [ErrorCode.USER_NOT_FOUND]: 'Không tìm thấy người dùng',
@@ -10,6 +10,8 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   [ErrorCode.INVALID_PERMISSION]: 'Không có quyền truy cập',
   [ErrorCode.PASSWORD_MISMATCH]: 'Mật khẩu không khớp',
   [ErrorCode.EMAIL_ALREADY_EXISTS]: 'Email đã tồn tại',
+  [ErrorCode.INSTRUCTOR_APPLICATION_EMAIL_CONFLICT]:
+    'Email của hồ sơ đã được sử dụng. Vui lòng kiểm tra tài khoản liên quan trước khi duyệt lại.',
   [ErrorCode.NAME_ALREADY_EXISTS]:
     'Tên hiển thị đã có người dùng khác sử dụng, vui lòng chọn tên khác',
   [ErrorCode.INVALID_CREDENTIALS]: 'Thông tin đăng nhập không hợp lệ',
