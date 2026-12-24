@@ -77,6 +77,22 @@ export class ProcessPaymentCallbackHandler implements ICommandHandler<ProcessPay
       )
         return { outcome: 'not-found' };
 
+      const reference = rawResponse.vnp_TxnRef;
+      if (
+        gateway === PaymentGateway.VNPAY &&
+        paymentId &&
+        typeof reference === 'string' &&
+        reference !== String(orderId)
+      ) {
+        const [stored] = await manager.query(
+          'SELECT vnpay_reference FROM payments WHERE id=$1',
+          [id],
+        );
+        if (stored?.vnpay_reference !== reference) {
+          return { outcome: 'not-found' };
+        }
+      }
+
       if (
         !Number.isFinite(amount) ||
         amount <= 0 ||
