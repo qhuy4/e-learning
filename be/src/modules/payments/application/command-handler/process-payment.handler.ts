@@ -138,7 +138,12 @@ export class ProcessPaymentHandler implements ICommandHandler<ProcessPaymentComm
           const created = await this.paymentRepository.create(
             Payment.create({ orderId, gateway, amount, currency }),
           );
-          const reference = isVnpay ? `C${orderId}P${created.id}` : undefined;
+          if (created.id === null) {
+            throw new Error('Không lấy được mã giao dịch vừa tạo.');
+          }
+          const reference = isVnpay
+            ? this.vnpayService.createCoursePaymentReference(orderId, created.id)
+            : undefined;
           const checkoutDate = new Date();
           const stripeKey =
             idempotencyKey &&

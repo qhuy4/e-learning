@@ -42,11 +42,11 @@ export class PaymentWebhookController {
     const verification = await this.verifyVnpay(req);
     if (!verification?.verified)
       throw new BadRequestException('Không thể xác thực kết quả thanh toán.');
-    // VNPay cannot reach the IPN endpoint when the checkout runs on loopback.
+    // A signed browser return can settle course checkouts in enabled sandbox flows.
     if (
       verification.paymentId !== undefined &&
       (verification.status === 'success' || verification.rawResponse.vnp_TransactionStatus === '02') &&
-      this.vnpayService.canSettleLocalSandboxReturn()
+      this.vnpayService.canSettleCourseSandboxReturn(verification.rawResponse.vnp_TxnRef)
     ) {
       try {
         const result = await this.settle(PaymentGateway.VNPAY, verification);
