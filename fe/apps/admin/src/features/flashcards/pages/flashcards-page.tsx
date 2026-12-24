@@ -45,7 +45,7 @@ import FlashcardSetFormDialog from "../components/flashcard-set-form-dialog";
 
 export default function AdminFlashcardsPage() {
   const navigate = useNavigate();
-  const { data: setsResponse, isLoading } = useGetAdminFlashcardSets();
+  const { data: setsResponse, isLoading, isError, refetch } = useGetAdminFlashcardSets();
   const { mutateAsync: deleteSet } = useDeleteAdminFlashcardSet();
 
   const [keyword, setKeyword] = useState("");
@@ -93,6 +93,15 @@ export default function AdminFlashcardsPage() {
     }
   };
 
+  if (isError) {
+    return (
+      <div role="alert" className="space-y-3 p-6">
+        <p>Không tải được danh sách bộ thẻ.</p>
+        <Button variant="outline" onClick={() => refetch()}>Thử lại</Button>
+      </div>
+    );
+  }
+
   return (
     <div className="flex-1 space-y-6 p-8 pt-6">
       {/* Header */}
@@ -103,7 +112,7 @@ export default function AdminFlashcardsPage() {
             Quản lý Flashcard (Admin)
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Quản trị các bộ thẻ từ vựng hệ thống — thêm bộ thẻ, thêm thẻ và nhập hàng loạt
+            Quản trị các bộ thẻ từ vựng hệ thống
           </p>
         </div>
         <Button onClick={openCreateForm} className="gap-2 shrink-0">
