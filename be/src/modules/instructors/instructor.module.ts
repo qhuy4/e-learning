@@ -52,6 +52,7 @@ import { SectionOrmEntity } from '@/modules/sections/infrastructure/entity/secti
 import { LessonOrmEntity } from '@/modules/lessons/infrastructure/entity/lesson.orm-entity';
 import { OrderOrmEntity } from '@/modules/orders/infrastructure/entity/order.orm-entity';
 import { SkillProfilingModule } from '@/modules/skill-profiling/skill-profiling.module';
+import { CertificateModule } from '@/modules/certificates/certificate.module';
 
 const QueryHandlers = [
   GetInstructorProfileHandler,
@@ -82,6 +83,7 @@ const CommandHandlers = [
     CqrsModule,
     UserModule,
     SkillProfilingModule,
+    CertificateModule,
     TypeOrmModule.forFeature([
       InstructorProfileTypeOrmEntity,
       UserOrmEntity,

@@ -5,6 +5,7 @@ import { CERTIFICATE_STATUS } from "../types/certificate";
 import { Badge } from "@fe/components/ui/badge";
 import { Button } from "@fe/components/ui/button";
 import { ExternalLink, Trash2 } from "lucide-react";
+import { certificateFileUrl } from "@fe/lib/certificate-file-url";
 
 function formatDate(dateStr: string | null) {
   if (!dateStr) return "—";
@@ -73,7 +74,7 @@ export function createCertificateColumns(
                 size="icon"
                 render={
                   <a
-                    href={cert.filePath}
+                    href={certificateFileUrl(cert.filePath)}
                     target="_blank"
                     rel="noopener noreferrer"
                   />
