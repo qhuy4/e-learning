@@ -25,12 +25,14 @@ import { VnpayService } from '../infrastructure/gateway/vnpay/vnpay.service';
 import { StripeService } from '../infrastructure/gateway/stripe/stripe.service';
 
 describe.each([
-  { environment: 'development', local: true },
-  { environment: 'production', local: false },
-])('course checkout security on HTTP routes ($environment)', ({ environment, local }) => {
+  { environment: 'development', hosted: false, settlesOnReturn: true },
+  { environment: 'production', hosted: false, settlesOnReturn: false },
+  { environment: 'production', hosted: true, settlesOnReturn: true },
+])('course checkout on HTTP routes ($environment, hosted sandbox: $hosted)', ({ environment, hosted, settlesOnReturn }) => {
   let app: INestApplication;
   let currentOrder: Record<string, any>;
   let currentPayment: Payment;
+  let storedReference: string;
   const enrollment = { existsActiveByUserAndCourse: jest.fn().mockResolvedValue(false), create: jest.fn() };
   const orders = {
     create: jest.fn(async (order, items) => {
@@ -46,7 +48,9 @@ describe.each([
     update: jest.fn(async (payment: Payment) => { currentPayment = payment; return payment; }),
     findById: jest.fn(async () => currentPayment),
   };
-  const manager = { query: jest.fn(async (sql: string) => {
+  const manager = { query: jest.fn(async (sql: string, parameters?: unknown[]) => {
+    if (sql.includes('vnpay_reference=$4')) storedReference = String(parameters?.[3]);
+    if (sql.includes('SELECT vnpay_reference')) return [{ vnpay_reference: storedReference }];
     if (sql.includes('UPDATE orders SET')) currentOrder.status = 3;
     if (sql.includes('INSERT INTO enrollments')) enrollment.create();
     return [];
@@ -56,7 +60,10 @@ describe.each([
   const config = { get: (key: string, fallback?: string) => ({
     NODE_ENV: environment,
     VNP_TMN_CODE: 'TEST1234', VNP_HASH_SECRET: secret,
-    VNP_RETURN_URL: 'http://localhost/test-callback',
+    VNP_RETURN_URL: hosted
+      ? 'https://api.example.invalid/payments/webhook/vnpay'
+      : 'http://localhost/test-callback',
+    VNP_SANDBOX_HOSTED_RETURN_ENABLED: String(hosted),
     VNP_URL: 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
   } as Record<string, string>)[key] ?? fallback };
 
@@ -107,7 +114,9 @@ describe.each([
       .send({ orderId: 5, gateway: 'VNPAY', amount: 1, currency: 'VND' }).expect(201);
     expect(payment.body.amount).toBe(250000);
 
-    const params: Record<string, string> = { vnp_TmnCode: 'TEST1234', vnp_TxnRef: 'C5P11',
+    const reference = new URL(payment.body.paymentUrl).searchParams.get('vnp_TxnRef');
+    expect(reference).toMatch(hosted ? /^C5P11S[a-f0-9]{32}$/ : /^C5P11$/);
+    const params: Record<string, string> = { vnp_TmnCode: 'TEST1234', vnp_TxnRef: reference!,
       vnp_Amount: '25000000', vnp_ResponseCode: '00', vnp_TransactionStatus: '00', vnp_TransactionNo: '42' };
     const sign = (fields: Record<string, string>) => {
       const raw = Object.keys(fields).sort().map((key) => `${key}=${encodeURIComponent(fields[key])}`).join('&');
@@ -116,14 +125,23 @@ describe.each([
     const query = sign(params);
     await request(app.getHttpServer()).get('/payments/webhook/vnpay').query({ ...query, vnp_Amount: '100' }).expect(400);
     await request(app.getHttpServer()).get('/payments/webhook/vnpay').query(sign({ ...params, vnp_Amount: '100' })).expect(302);
+    if (hosted) {
+      await request(app.getHttpServer()).get('/payments/webhook/vnpay')
+        .query(sign({ ...params, vnp_TxnRef: 'C5P11' })).expect(302);
+      await request(app.getHttpServer()).get('/payments/webhook/vnpay')
+        .query(sign({ ...params, vnp_TxnRef: `C5P11S${'0'.repeat(32)}` })).expect(302);
+      await request(app.getHttpServer()).get('/payments/webhook/vnpay/ipn')
+        .query(sign({ ...params, vnp_TxnRef: 'C5P11' })).expect(200)
+        .expect(({ body }) => expect(body.RspCode).toBe('01'));
+    }
     await request(app.getHttpServer()).get('/payments/webhook/vnpay').query(sign({ ...params, vnp_TransactionStatus: '02' })).expect(302);
     expect(currentOrder.status).toBe(1);
     expect(enrollment.create).not.toHaveBeenCalled();
     await request(app.getHttpServer()).get('/payments/webhook/vnpay').query(query).expect(302);
-    expect(currentOrder.status).toBe(local ? 3 : 1);
-    expect(enrollment.create).toHaveBeenCalledTimes(local ? 1 : 0);
+    expect(currentOrder.status).toBe(settlesOnReturn ? 3 : 1);
+    expect(enrollment.create).toHaveBeenCalledTimes(settlesOnReturn ? 1 : 0);
     await request(app.getHttpServer()).get('/payments/webhook/vnpay').query(query).expect(302);
-    await request(app.getHttpServer()).get('/payments/webhook/vnpay/ipn').query(query).expect(200).expect(({ body }) => expect(body.RspCode).toBe(local ? '02' : '00'));
+    await request(app.getHttpServer()).get('/payments/webhook/vnpay/ipn').query(query).expect(200).expect(({ body }) => expect(body.RspCode).toBe(settlesOnReturn ? '02' : '00'));
     expect(currentOrder.status).toBe(3);
     expect(enrollment.create).toHaveBeenCalledTimes(1);
   });

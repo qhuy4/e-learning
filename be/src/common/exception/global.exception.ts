@@ -9,6 +9,7 @@ import {
 import { ErrorCode } from '@/common/enum/error-code.enum';
 import { AppException } from '@/common/exception/app.exception';
 import { Request, Response } from 'express';
+import { ERROR_MESSAGES } from '@/common/constants/error.message';
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(GlobalExceptionFilter.name);
@@ -51,7 +52,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let code: ErrorCode | string = ErrorCode.INTERNAL_SERVER_ERROR;
-    let message = 'Internal server error';
+    let message = ERROR_MESSAGES[ErrorCode.INTERNAL_SERVER_ERROR];
     let details: unknown = null;
 
     if (exception instanceof AppException) {
@@ -83,8 +84,6 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       }
 
       code = this.getHttpErrorCode(status);
-    } else if (exception instanceof Error) {
-      message = exception.message;
     }
 
     response.status(status).json({
@@ -116,6 +115,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
       case HttpStatus.CONFLICT:
         return 'CONFLICT';
+
+      case HttpStatus.GATEWAY_TIMEOUT:
+        return 'GATEWAY_TIMEOUT';
 
       default:
         return 'INTERNAL_SERVER_ERROR';

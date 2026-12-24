@@ -1,10 +1,10 @@
 import {
   Controller,
+  BadRequestException,
   Get,
   Post,
   Delete,
   Param,
-  Body,
   UseGuards,
   UseInterceptors,
   UploadedFile,
@@ -12,18 +12,35 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
-import { diskStorage } from 'multer';
-import { extname, join } from 'path';
+import { join } from 'path';
 import { randomUUID } from 'crypto';
-import { mkdirSync } from 'fs';
+import { mkdir, unlink, writeFile } from 'fs/promises';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
+import { RolesGuard } from '@/common/guards/roles.guard';
+import { Roles } from '@/common/decorators/roles.decorator';
+import { Role } from '@/common/enum/role.enum';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { GetInstructorCertificatesQuery } from '@/modules/instructors/application/query/get-instructor-certificates.query';
 import { GetInstructorCertificateByIdQuery } from '@/modules/instructors/application/query/get-instructor-certificate-by-id.query';
 import { CreateInstructorCertificateCommand } from '@/modules/instructors/application/command/create-instructor-certificate.command';
 import { DeleteInstructorCertificateCommand } from '@/modules/instructors/application/command/delete-instructor-certificate.command';
+import { OCR_MAX_FILE_SIZE, OcrSpaceProvider } from '@/modules/certificates/providers/ocr-space.provider';
+import { extractCertificateDetails } from '@/modules/instructor-applications/domain/utils/extract-certificate-ocr';
 
 const UPLOAD_ROOT = join(process.cwd(), 'uploads', 'instructor-certificates');
+
+function certificateExtension(buffer: Buffer): string | null {
+  if (buffer.subarray(0, 3).toString('hex') === 'ffd8ff') return '.jpg';
+  if (buffer.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') return '.png';
+  if (buffer.toString('ascii', 0, 5) === '%PDF-') return '.pdf';
+  return null;
+}
+
+const CERTIFICATE_FILE_TYPES: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.png': 'image/png',
+  '.pdf': 'application/pdf',
+};
 
 @Controller('instructor/certificates')
 @UseGuards(JwtAuthGuard)
@@ -31,6 +48,7 @@ export class InstructorCertificateController {
   constructor(
     private readonly queryBus: QueryBus,
     private readonly commandBus: CommandBus,
+    private readonly ocrSpaceProvider: OcrSpaceProvider,
   ) {}
 
   @Get()
@@ -47,56 +65,56 @@ export class InstructorCertificateController {
   }
 
   @Post()
+  @UseGuards(RolesGuard)
+  @Roles(Role.INSTRUCTOR)
   @UseInterceptors(
     FileInterceptor('file', {
-      storage: diskStorage({
-        destination: (req, file, cb) => {
-          const userId = (req.user as any)?.id ?? 'unknown';
-          const dir = join(UPLOAD_ROOT, String(userId));
-          mkdirSync(dir, { recursive: true });
-          cb(null, dir);
-        },
-        filename: (_req, file, cb) => {
-          cb(null, `${randomUUID()}${extname(file.originalname)}`);
-        },
-      }),
-      fileFilter: (_req, file, cb) => {
-        const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'application/pdf'];
-        if (allowed.includes(file.mimetype)) {
-          cb(null, true);
-        } else {
-          cb(new Error('Chỉ chấp nhận file ảnh (jpg, png, webp) hoặc PDF'), false);
-        }
-      },
-      limits: { fileSize: 10 * 1024 * 1024 },
+      limits: { fileSize: OCR_MAX_FILE_SIZE, fields: 0, files: 1 },
     }),
   )
   async create(
     @CurrentUser('id') userId: number,
-    @Body('certificateName') certificateName: string,
-    @Body('issuer') issuer?: string,
-    @Body('issuedAt') issuedAt?: string,
-    @Body('expiresAt') expiresAt?: string,
     @UploadedFile() file?: Express.Multer.File,
   ) {
-    if (!certificateName) {
-      throw new Error('Tên chứng chỉ là bắt buộc');
+    if (!file?.buffer.length) {
+      throw new BadRequestException('Vui lòng tải lên tệp chứng chỉ.');
+    }
+    const extension = certificateExtension(file.buffer);
+    if (!extension) {
+      throw new BadRequestException('Chỉ chấp nhận tệp JPG, PNG hoặc PDF.');
     }
 
-    const filePath = file
-      ? `/uploads/instructor-certificates/${userId}/${file.filename}`
-      : '';
+    const filename = `${randomUUID()}${extension}`;
+    const { rawText } = await this.ocrSpaceProvider.parse({
+      ...file,
+      originalname: filename,
+      mimetype: CERTIFICATE_FILE_TYPES[extension],
+    });
+    const { certificateName, issuer, issuedAt, expiresAt } = extractCertificateDetails(rawText);
+    if (!certificateName) {
+      throw new BadRequestException('Không đọc được tên chứng chỉ. Vui lòng tải bản rõ nét có hiển thị tên chứng chỉ.');
+    }
 
-    return this.commandBus.execute(
-      new CreateInstructorCertificateCommand(
-        userId,
-        certificateName,
-        issuer ?? null,
-        issuedAt ?? null,
-        expiresAt ?? null,
-        filePath,
-      ),
-    );
+    const directory = join(UPLOAD_ROOT, String(userId));
+    const storagePath = join(directory, filename);
+    await mkdir(directory, { recursive: true });
+    await writeFile(storagePath, file.buffer, { flag: 'wx' });
+
+    try {
+      return await this.commandBus.execute(
+        new CreateInstructorCertificateCommand(
+          userId,
+          certificateName,
+          issuer,
+          issuedAt,
+          expiresAt,
+          `/uploads/instructor-certificates/${userId}/${filename}`,
+        ),
+      );
+    } catch (error) {
+      await unlink(storagePath).catch(() => undefined);
+      throw error;
+    }
   }
 
   @Delete(':id')
