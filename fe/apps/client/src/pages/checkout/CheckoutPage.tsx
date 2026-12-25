@@ -2,7 +2,7 @@ import { CourseStatus } from '@/features/courses/types/course.enums';
 import { useState, useEffect, useRef } from "react";
 import { Link, Navigate, useLocation, useParams, useNavigate } from "react-router";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Loader2, Lock, ArrowLeft, Star, Users } from "lucide-react";
+import { Loader2, Lock, ArrowLeft, Star, Users, CreditCard } from "lucide-react";
 import { Button } from "@fe/components/ui/button";
 import {
   checkoutService,
@@ -13,7 +13,6 @@ import {
 } from "@/features/checkout/services/checkout.service";
 import { usePendingCourseOrder } from "@/features/checkout/hooks/use-pending-course-order";
 import { OrderSummary } from "@/features/checkout/components/OrderSummary";
-import { PaymentMethodSelect } from "@/features/checkout/components/PaymentMethodSelect";
 import { VoucherSelect } from "@/features/checkout/components/VoucherSelect";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { studentLoginPath } from "@/features/auth/utils/student-login-path";
@@ -32,14 +31,12 @@ export const CheckoutPage = () => {
   const navigate = useNavigate();
   const { isAuthenticated, user } = useAuth();
   const requestKeys = useRef(new Map<string, string>());
-  const [selectedGateway, setSelectedGateway] = useState<string | null>(null);
   const [appliedCoupon, setAppliedCoupon] =
     useState<CouponValidationResult | null>(null);
 
   // Đổi khóa học → bỏ mã giảm giá đã chọn
   useEffect(() => {
     setAppliedCoupon(null);
-    setSelectedGateway(null);
   }, [slug]);
 
   const { data: course, isLoading } = useQuery({
@@ -52,8 +49,8 @@ export const CheckoutPage = () => {
   const pendingOrder = pendingOrderQuery.data;
   const paymentInProgress = pendingOrder?.paymentStatus === 1 || pendingOrder?.paymentStatus === 2;
   const awaitingConfirmation = pendingOrder && isOrderAwaitingConfirmation(pendingOrder);
-  const previousGateway = pendingOrder?.paymentGateway === "STRIPE" ? "STRIPE" : "VNPAY";
-  const gateway = paymentInProgress ? previousGateway : selectedGateway ?? previousGateway;
+  const resumingStripePayment = paymentInProgress && pendingOrder?.paymentGateway === "STRIPE";
+  const gateway = resumingStripePayment ? "STRIPE" : "VNPAY";
 
   const price = Number(pendingOrder?.subtotal ?? course?.price ?? 0);
   const isFree = price === 0;
@@ -128,7 +125,7 @@ export const CheckoutPage = () => {
       };
 
       let payment = await checkoutService.createPayment(payload, requestKey(paymentScope));
-      if (isFailedPayment(payment.status)) {
+      if (gateway === "VNPAY" && isFailedPayment(payment.status)) {
         clearPaymentKey();
         payment = await checkoutService.createPayment(payload, requestKey(paymentScope));
       }
@@ -268,9 +265,13 @@ export const CheckoutPage = () => {
             </div>
 
             {/* Phương thức thanh toán */}
-            {!isFree && !awaitingConfirmation && (
+            {!isFree && !awaitingConfirmation && !resumingStripePayment && (
               <div className="p-5 sm:p-6">
-                <PaymentMethodSelect value={gateway} onChange={setSelectedGateway} disabled={paymentInProgress} />
+                <h3 className="mb-3 text-base font-bold text-foreground">Phương thức thanh toán</h3>
+                <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/40 p-4">
+                  <CreditCard aria-hidden="true" className="size-5 shrink-0 text-piemind-pink" />
+                  <span className="text-sm font-semibold text-foreground">VNPay</span>
+                </div>
               </div>
             )}
 
