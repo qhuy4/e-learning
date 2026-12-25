@@ -66,8 +66,8 @@ export const PaymentResultPage = () => {
     : !isSuccess && !paymentFailed && (orderQuery.isLoading || order?.status === 1);
   const isUnverified = !isSuccess && !isPending && !paymentFailed;
   const retryPayment = useMutation({
-    mutationFn: ({ id, paymentId, gateway }: { id: number; paymentId: number; gateway: string }) =>
-      checkoutService.createPayment({ orderId: id, gateway }, `course-retry:${paymentId}`),
+    mutationFn: ({ id, paymentId }: { id: number; paymentId: number }) =>
+      checkoutService.createPayment({ orderId: id, gateway: "VNPAY" }, `course-retry:${paymentId}:VNPAY`),
     onSuccess: (payment) => {
       if (payment.paymentUrl) {
         window.location.assign(payment.paymentUrl);
@@ -91,7 +91,7 @@ export const PaymentResultPage = () => {
   const canContinuePayment = order?.status === 1 && !isOrderAwaitingConfirmation(order);
   const retryDetails = order?.status === 1 && previousPaymentFailed && order.paymentId &&
     (order.paymentGateway === "VNPAY" || order.paymentGateway === "STRIPE")
-    ? { id: order.id, paymentId: order.paymentId, gateway: order.paymentGateway }
+    ? { id: order.id, paymentId: order.paymentId }
     : null;
   let lastBooking: LastBookingCheckout | null = null;
   try {
