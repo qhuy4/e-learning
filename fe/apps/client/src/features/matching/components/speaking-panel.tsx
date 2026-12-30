@@ -20,14 +20,6 @@ import { useI18n } from "@/i18n/use-i18n";
 function SubmittedAudio({ attemptId }: { attemptId: number }) {
     const { t } = useI18n();
     const audio = useSpeakingAudio(attemptId);
-    const [url, setUrl] = useState<string>();
-
-    useEffect(() => {
-        if (!audio.data) return;
-        const source = URL.createObjectURL(audio.data);
-        setUrl(source);
-        return () => URL.revokeObjectURL(source);
-    }, [audio.data]);
 
     if (audio.isError) {
         return (
@@ -37,7 +29,7 @@ function SubmittedAudio({ attemptId }: { attemptId: number }) {
             />
         );
     }
-    return url ? <AudioReplay src={url} /> : <Skeleton className="h-24 rounded-xl" />;
+    return audio.data ? <AudioReplay blob={audio.data} /> : <Skeleton className="h-24 rounded-xl" />;
 }
 
 export function SpeakingPanel({
