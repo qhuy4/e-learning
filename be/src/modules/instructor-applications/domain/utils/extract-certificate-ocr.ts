@@ -475,9 +475,12 @@ function extractIeltsScores(text: string): CertificateOcrScores {
 //   Total 885
 function extractToeicScores(text: string): CertificateOcrScores {
   const scores = emptyScores();
+  const lines = text.split(/\r?\n/)
+    .map((line) => line.trim().replace(/^#{1,6}[ \t]+/, '').replace(/\*\*|__/g, '').trim())
+    .filter(Boolean);
 
   const lineValue = (labels: RegExp, max: number): number | null => {
-    for (const line of text.split('\n')) {
+    for (const line of lines) {
       const match = line.match(labels);
       if (!match) continue;
       const value = Number(match[1]);
@@ -488,23 +491,34 @@ function extractToeicScores(text: string): CertificateOcrScores {
 
   // OCR renders the chart as a heading followed by the scale and the score.
   const chartScore = (section: 'listening' | 'reading'): number | null => {
-    const lines = text.split(/\r?\n/).map((line) => line.trim());
-    const heading = lines.findIndex((line) =>
-      line.replace(/^#{1,6}[ \t]+/, '').toLowerCase() === section,
-    );
+    const heading = lines.findIndex((line) => line.toLowerCase() === section);
     if (heading < 0) return null;
-    const [label, min, score, max] = lines.slice(heading + 1).filter(Boolean);
-    if (label?.toLowerCase() !== 'your score' || min !== '5' || max !== '495') return null;
+    const [label, first, second, third] = lines.slice(heading + 1, heading + 5);
+    const inline = label?.match(/^your[ \t]+score[ \t]*[:：-]?[ \t]*(\d{1,3})$/i)?.[1];
+    const scoreLabel = /^your[ \t]+score\s*[:：]?$/i;
+    const beforeLabel = scoreLabel.test(first ?? '') &&
+      (/^5[ \t]+495$/.test(second ?? '') || (second === '5' && third === '495'))
+      ? label
+      : undefined;
+    if (!inline && !beforeLabel && !scoreLabel.test(label ?? '')) return null;
+
+    // The printed 5 and 495 belong to the axis. The score can occur
+    // between those markers or before the two markers, depending on OCR order.
+    const separate = first === '5' && third === '495' ? second
+      : second === '5' && third === '495' ? first : undefined;
+    const grouped = first?.match(/^5[ \t]+(\d{1,3})[ \t]+495$/)?.[1]
+      ?? first?.match(/^(\d{1,3})[ \t]+5[ \t]+495$/)?.[1];
+    const score = inline ?? beforeLabel ?? separate ?? grouped;
     const value = /^\d{1,3}$/.test(score ?? '') ? Number(score) : NaN;
     return isToeicScore(value, 495) ? value : null;
   };
 
   scores.listening = lineValue(
-    /\blistening\b\s*(?:score)?\s*[:-]?\s*(\d{1,3})\b(?!\s*[-–%])/i,
+    /\blistening\b\s*(?:score)?\s*[:：-]?\s*(?:your[ \t]+score\s*[:：-]?\s*)?(\d{1,3})\b(?!\s*(?:[-–%]|to\b))/i,
     495,
   ) ?? chartScore('listening');
   scores.reading = lineValue(
-    /\breading\b\s*(?:score)?\s*[:-]?\s*(\d{1,3})\b(?!\s*[-–%])/i,
+    /\breading\b\s*(?:score)?\s*[:：-]?\s*(?:your[ \t]+score\s*[:：-]?\s*)?(\d{1,3})\b(?!\s*(?:[-–%]|to\b))/i,
     495,
   ) ?? chartScore('reading');
   scores.overall = lineValue(
@@ -512,8 +526,10 @@ function extractToeicScores(text: string): CertificateOcrScores {
     990,
   );
   if (scores.overall == null) {
-    const total = Number(text.match(/^#{1,6}[ \t]+(?:total|overall)[ \t]+score[ \t]*\r?\n\s*(\d{2,3})[ \t]*$/im)?.[1]);
-    if (total >= 10 && isToeicScore(total, 990)) scores.overall = total;
+    const total = Number(lines.join('\n').match(
+      /^(?:total|overall)(?:[ \t]+|\n)score[ \t]*[:：]?[ \t]*\n(\d{2,3})$/im,
+    )?.[1]);
+    if (isToeicScore(total, 990) && total >= 10) scores.overall = total;
   }
 
   return scores;
