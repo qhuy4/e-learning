@@ -5,10 +5,12 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
@@ -48,5 +50,23 @@ export class SpeakingAssessmentController {
     @Param('attemptId', ParseIntPipe) attemptId: number,
   ) {
     return this.speaking.retry(userId, attemptId);
+  }
+
+  @Get(':attemptId/audio')
+  async audio(
+    @CurrentUser('id') userId: number,
+    @Param('attemptId', ParseIntPipe) attemptId: number,
+    @Res() response: Response,
+  ) {
+    const { buffer, mimeType } = await this.speaking.getAudio(
+      userId,
+      attemptId,
+    );
+    response.set({
+      'Content-Type': mimeType,
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    response.send(buffer);
   }
 }

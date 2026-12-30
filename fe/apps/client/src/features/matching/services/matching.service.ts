@@ -176,6 +176,14 @@ export const matchingService = {
         return res?.data ?? null;
     },
 
+    getSpeakingAudio: async (attemptId: number, signal: AbortSignal): Promise<Blob> => {
+        const { data } = await api.get<Blob>(
+            `/student-assessment/speaking/${attemptId}/audio`,
+            { responseType: "blob", signal },
+        );
+        return data;
+    },
+
     retrySpeaking: async (attemptId: number): Promise<SpeakingAttempt> => {
         const { data: res } = await api.post<Envelope<SpeakingAttempt>>(
             `/student-assessment/speaking/${attemptId}/retry`,

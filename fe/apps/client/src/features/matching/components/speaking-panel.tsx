@@ -8,6 +8,7 @@ import { ErrorBanner } from "@/features/matching/components/error-banner";
 import {
     useLatestSpeaking,
     useRetrySpeaking,
+    useSpeakingAudio,
     useSpeakingPrompt,
     useSubmitSpeaking,
 } from "@/features/matching/hooks/use-matching";
@@ -15,6 +16,29 @@ import { apiErrorMessage } from "@/features/matching/lib/api-error";
 import { format } from "@/features/matching/config/matching.config";
 import type { SpeakingAttempt } from "@/features/matching/types/matching.type";
 import { useI18n } from "@/i18n/use-i18n";
+
+function SubmittedAudio({ attemptId }: { attemptId: number }) {
+    const { t } = useI18n();
+    const audio = useSpeakingAudio(attemptId);
+    const [url, setUrl] = useState<string>();
+
+    useEffect(() => {
+        if (!audio.data) return;
+        const source = URL.createObjectURL(audio.data);
+        setUrl(source);
+        return () => URL.revokeObjectURL(source);
+    }, [audio.data]);
+
+    if (audio.isError) {
+        return (
+            <ErrorBanner
+                message={t("match.speaking.audioError")}
+                onRetry={() => void audio.refetch()}
+            />
+        );
+    }
+    return url ? <AudioReplay src={url} /> : <Skeleton className="h-24 rounded-xl" />;
+}
 
 export function SpeakingPanel({
     onDone,
@@ -107,7 +131,7 @@ export function SpeakingPanel({
                 <p className="text-sm text-muted-foreground">
                     {shownResult.level} · {shownResult.durationSeconds}s
                 </p>
-                <AudioReplay src={shownResult.audioUrl} />
+                <SubmittedAudio key={shownResult.attemptId} attemptId={shownResult.attemptId} />
                 {shownResult.transcript && (
                     <div className="rounded-lg border border-border bg-muted p-4">
                         <p className="text-xs font-bold uppercase text-muted-foreground">
@@ -293,6 +317,7 @@ export function SpeakingPanel({
                                 blob: recording.blob,
                             });
                             setIgnoreLatest(false);
+                            setRecording(null);
                             setResult(attempt);
                         } catch {
                             // Mutation error is rendered above.
