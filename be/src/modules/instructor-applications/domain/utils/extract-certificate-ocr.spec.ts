@@ -65,6 +65,42 @@ describe('TOEIC score charts', () => {
     expect(recoverMissingToeicScores(previous, TOEIC_CHART.replace('975', '970'))).toBe(previous);
     expect(recoverMissingToeicScores(previous, TOEIC_CHART.replace('480\n495', '495'))).toBe(previous);
   });
+
+  const photographedChart = [
+    'TOEIC LISTENING AND READING OFFICIAL SCORE CERTIFICATE',
+    '**LISTENING**',
+    'Your score: **445**',
+    '5 495',
+    '**READING**',
+    'Your score',
+    '430 5 495',
+    '**TOTAL**',
+    '**SCORE**',
+    '**875**',
+  ].join('\n');
+
+  it('reads a photographed score certificate with inline, grouped and split values', () => {
+    const result = extractCertificateOcr(photographedChart);
+    expect(result.scores).toEqual({
+      overall: 875, listening: 445, reading: 430, writing: null, speaking: null,
+    });
+  });
+
+  it('fills the missing scores of an existing pending review from the OCR text', () => {
+    const previous = extractCertificateOcr('TOEIC LISTENING AND READING OFFICIAL SCORE CERTIFICATE');
+    const result = recoverPendingCertificateOcr(previous, photographedChart);
+    expect(result?.scores).toMatchObject({ overall: 875, listening: 445, reading: 430 });
+    expect(recoverMissingToeicScores(previous, photographedChart.replace('430 5 495', '5 495'))).toBe(previous);
+  });
+
+  it('reads Engine 3 output when the value precedes Your score and the axis is on one line', () => {
+    const raw = 'TOEIC\n\n# LISTENING\n\n445\n\nYour score\n\n5 495\n\n# READING\n\n430\n\nYour score\n\n5 495\n\n# TOTAL SCORE\n\n875';
+    const previous = extractCertificateOcr('TOEIC Official Score Certificate');
+    const expected = { overall: 875, listening: 445, reading: 430, writing: null, speaking: null };
+    expect(extractCertificateOcr(raw).scores).toEqual(expected);
+    expect(recoverPendingCertificateOcr(previous, raw)?.scores).toEqual(expected);
+    expect(extractCertificateOcr(raw.replace('430\n\n', '')).scores.reading).toBeNull();
+  });
 });
 
 describe('TOEIC document layouts', () => {
