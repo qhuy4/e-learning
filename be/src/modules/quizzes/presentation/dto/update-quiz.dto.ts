@@ -14,7 +14,8 @@ export class UpdateQuizDto {
   isPremium?: boolean;
   @IsOptional()
   @IsInt()
-  timeLimit?: number;
+  @Min(0)
+  timeLimit?: number | null;
   @IsOptional()
   @IsInt()
   passingScore?: number;
