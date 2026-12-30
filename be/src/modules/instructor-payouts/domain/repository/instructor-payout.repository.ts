@@ -23,16 +23,9 @@ export interface IInstructorPayoutRepository {
   create(data: {
     instructorId: number;
     payoutAccountId: number;
-    periodStart: string;
-    periodEnd: string;
-    totalGross: number;
-    totalPlatformFee: number;
-    totalInstructorAmount: number;
-    currency: string;
-    status: number;
-    paymentMethod: number;
-    note?: string;
-  }): Promise<InstructorPayout | null>;
+    periodStart?: string;
+    periodEnd?: string;
+  }): Promise<InstructorPayout>;
 
   updateStatus(id: number, data: {
     status: number;

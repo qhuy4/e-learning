@@ -32,10 +32,6 @@ import {
   IInstructorPayoutRepository,
   INSTRUCTOR_PAYOUT_REPOSITORY,
 } from '@/modules/instructor-payouts/domain/repository/instructor-payout.repository';
-import {
-  IRevenueSplitRepository,
-  REVENUE_SPLIT_REPOSITORY,
-} from '@/modules/instructor-payouts/domain/repository/revenue-split.repository';
 import { CreateInstructorPayoutAccountDto } from '@/modules/instructor-payouts/presentation/dto/create-instructor-payout-account.dto';
 import { UpdatePayoutAccountDto } from '@/modules/instructor-payouts/presentation/dto/update-payout-account.dto';
 import { CasService } from '@/modules/instructor-payouts/infrastructure/cas/cas.service';
@@ -52,8 +48,6 @@ export class InstructorPayoutController {
     private readonly payoutAccountRepo: IPayoutAccountRepository,
     @Inject(INSTRUCTOR_PAYOUT_REPOSITORY)
     private readonly payoutRepo: IInstructorPayoutRepository,
-    @Inject(REVENUE_SPLIT_REPOSITORY)
-    private readonly revenueSplitRepo: IRevenueSplitRepository,
     private readonly commandBus: CommandBus,
     private readonly casService: CasService,
     private readonly casConfig: CasConfig,
@@ -67,7 +61,7 @@ export class InstructorPayoutController {
     if (!profile) {
       throw new AppException(ErrorCode.INSTRUCTOR_PROFILE_NOT_FOUND, HttpStatus.NOT_FOUND);
     }
-    return profile.id;
+    return Number(profile.id);
   }
 
   private async validateAccountOwnership(accountId: number, instructorProfileId: number) {
@@ -81,12 +75,12 @@ export class InstructorPayoutController {
     return account;
   }
 
-  private async validatePayoutOwnership(payoutId: number, instructorProfileId: number) {
+  private async validatePayoutOwnership(payoutId: number, userId: number) {
     const payout = await this.payoutRepo.findById(payoutId);
     if (!payout) {
       throw new AppException(ErrorCode.PAYOUT_NOT_FOUND, HttpStatus.NOT_FOUND);
     }
-    if (payout.instructorId !== instructorProfileId) {
+    if (payout.instructorId !== Number(userId)) {
       throw new ForbiddenException('You do not have access to this payout');
     }
     return payout;
@@ -237,11 +231,10 @@ export class InstructorPayoutController {
     @Query('limit') limit?: string,
     @Query('status') status?: string,
   ) {
-    const instructorProfileId = await this.resolveInstructorProfileId(userId);
     const result = await this.payoutRepo.findAll({
       page: page ? parseInt(page, 10) : 1,
       limit: limit ? parseInt(limit, 10) : 10,
-      instructorId: instructorProfileId,
+      instructorId: userId,
       status: status !== undefined ? parseInt(status, 10) : undefined,
     });
     return { data: result.data, meta: result.meta };
@@ -252,8 +245,7 @@ export class InstructorPayoutController {
     @CurrentUser('id') userId: number,
     @Param('id', ParseIntPipe) id: number,
   ) {
-    const instructorProfileId = await this.resolveInstructorProfileId(userId);
-    return this.validatePayoutOwnership(id, instructorProfileId);
+    return this.validatePayoutOwnership(id, userId);
   }
 
   @Post('request')
@@ -264,48 +256,14 @@ export class InstructorPayoutController {
     const instructorProfileId = await this.resolveInstructorProfileId(userId);
     await this.validateAccountOwnership(body.payoutAccountId, instructorProfileId);
 
-    const { data: splits } = await this.revenueSplitRepo.findAll({
-      page: 1,
-      limit: 10000,
-      instructorId: userId,
-      payoutStatus: 'pending',
-    });
-
-    let periodSplits = splits;
-    // createdAt là Date (mapper) — giữ nguyên runtime gọi split như ban đầu.
-    const periodStart =
-      body.periodStart ||
-      (splits[0]?.createdAt as unknown as string | undefined)?.split('T')[0] ||
-      new Date().toISOString().split('T')[0];
-    const periodEnd =
-      body.periodEnd ||
-      (
-        splits[splits.length - 1]?.createdAt as unknown as string | undefined
-      )?.split('T')[0] ||
-      new Date().toISOString().split('T')[0];
-
-    if (body.periodStart && body.periodEnd) {
-      const start = new Date(body.periodStart);
-      const end = new Date(body.periodEnd);
-      end.setHours(23, 59, 59, 999);
-      periodSplits = splits.filter((split) => {
-        const created = new Date(split.createdAt!);
-        return created >= start && created <= end;
-      });
-    }
-
-    if (periodSplits.length === 0) {
-      throw new AppException(ErrorCode.PAYOUT_NOT_FOUND, HttpStatus.NOT_FOUND);
-    }
-
     // Đi qua CreatePayoutCommand để phát PayoutCreatedEvent
     // -> admin nhận thông báo "Yêu cầu rút tiền mới".
     return this.commandBus.execute(
       new CreatePayoutCommand({
-        instructorId: instructorProfileId,
+        instructorId: userId,
         payoutAccountId: body.payoutAccountId,
-        periodStart,
-        periodEnd,
+        periodStart: body.periodStart,
+        periodEnd: body.periodEnd,
       }),
     );
   }

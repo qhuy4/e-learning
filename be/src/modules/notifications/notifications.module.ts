@@ -13,7 +13,6 @@ import { UserOrmEntity } from '@/modules/users/infrastructure/entity/user.orm.en
 import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
 import { ReviewOrmEntity } from '@/modules/reviews/infrastructure/entity/review.orm-entity';
 import { BookingOrmEntity } from '@/modules/bookings/infrastructure/entity/booking.orm-entity';
-import { InstructorProfileTypeOrmEntity } from '@/modules/instructors/infrastructure/entity/instructor-profile.orm.entity';
 
 import { NotificationsGateway } from '@/modules/notifications/presentation/notifications.gateway';
 import { NotificationsController } from '@/modules/notifications/presentation/notifications.controller';
@@ -146,7 +145,6 @@ const EventHandlers = [
       CourseOrmEntity,
       ReviewOrmEntity,
       BookingOrmEntity,
-      InstructorProfileTypeOrmEntity,
     ]),
     CqrsModule,
     JwtModule.registerAsync({

@@ -3,8 +3,8 @@ export class CreatePayoutCommand {
     public readonly data: {
       instructorId: number;
       payoutAccountId: number;
-      periodStart: string;
-      periodEnd: string;
+      periodStart?: string;
+      periodEnd?: string;
     },
   ) {}
 }

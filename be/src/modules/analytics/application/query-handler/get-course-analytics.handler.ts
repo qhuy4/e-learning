@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, NotFoundException } from '@nes
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import { DataSource } from 'typeorm';
 import { GetCourseAnalyticsQuery } from '../query/get-course-analytics.query';
+import { paidOrder } from '@/modules/instructor-payouts/application/instructor-revenue.sql';
 
 const DAYS: Record<string, number> = { '7d': 7, '30d': 30, '90d': 90, '6m': 180, '1y': 365 };
 
@@ -73,18 +74,18 @@ export class GetCourseAnalyticsHandler implements IQueryHandler<GetCourseAnalyti
         FROM order_items oi JOIN orders o ON o.id = oi.order_id
         LEFT JOIN instructor_profiles ip ON ip.user_id = oi.instructor_id
         LEFT JOIN LATERAL (SELECT id, instructor_amount FROM revenue_splits WHERE order_item_id = oi.id ORDER BY id DESC LIMIT 1) split ON true
-        WHERE oi.course_id = $1 AND o.status::text = '3'
+        WHERE oi.course_id = $1 AND ${paidOrder}
           AND ($2::date IS NULL OR COALESCE(o.paid_at, o.created_at) >= $2::date)
           AND ($3::date IS NULL OR COALESCE(o.paid_at, o.created_at) < $3::date + INTERVAL '1 day')`, args),
       this.dataSource.query(`SELECT TO_CHAR(COALESCE(o.paid_at, o.created_at), 'YYYY-MM-DD') AS date,
         SUM(oi.final_price) AS revenue FROM order_items oi JOIN orders o ON o.id = oi.order_id
-        WHERE oi.course_id = $1 AND o.status::text = '3'
+        WHERE oi.course_id = $1 AND ${paidOrder}
           AND COALESCE(o.paid_at, o.created_at) IS NOT NULL
           AND ($2::date IS NULL OR COALESCE(o.paid_at, o.created_at) >= $2::date)
           AND ($3::date IS NULL OR COALESCE(o.paid_at, o.created_at) < $3::date + INTERVAL '1 day')
         GROUP BY 1 ORDER BY 1`, args),
       this.dataSource.query(`SELECT COALESCE(SUM(oi.final_price), 0) AS gross FROM order_items oi
-        JOIN orders o ON o.id = oi.order_id WHERE oi.course_id = $1 AND o.status::text = '3'`, [courseId]),
+        JOIN orders o ON o.id = oi.order_id WHERE oi.course_id = $1 AND ${paidOrder}`, [courseId]),
     ]);
     const student = enrollments[0];
     const totalStudents = Number(student.students);
