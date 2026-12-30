@@ -101,6 +101,31 @@ describe('TOEIC score charts', () => {
     expect(recoverPendingCertificateOcr(previous, raw)?.scores).toEqual(expected);
     expect(extractCertificateOcr(raw.replace('430\n\n', '')).scores.reading).toBeNull();
   });
+
+  it('recovers the three scores from separate columns of a headerless OCR table', () => {
+    const raw = [
+      'ETS TOEIC',
+      '| | |',
+      '| --- | --- |',
+      '| Candidate details | **LISTENING** | **TOTAL SCORE** |',
+      '| | Your score | |',
+      '| | **445** | **875** |',
+      '| | 5 | |',
+      '| | 495 | |',
+      '| | **READING** | |',
+      '| | Your score | |',
+      '| | **430** | |',
+      '| | 5 | |',
+      '| | 495 | |',
+    ].join('\n');
+    const previous = extractCertificateOcr('TOEIC Official Score Certificate');
+    const expected = { overall: 875, listening: 445, reading: 430, writing: null, speaking: null };
+
+    expect(extractCertificateOcr(raw).scores).toEqual(expected);
+    expect(recoverPendingCertificateOcr(previous, raw)?.scores).toEqual(expected);
+    expect(recoverMissingToeicScores(previous, raw.replace('**875**', '**870**'))).toBe(previous);
+    expect(recoverMissingToeicScores(previous, raw.replace('**430**', ''))).toBe(previous);
+  });
 });
 
 describe('TOEIC document layouts', () => {
