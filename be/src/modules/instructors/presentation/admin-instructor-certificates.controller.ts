@@ -21,6 +21,7 @@ import { AppException } from '@/common/exception/app.exception';
 import { ErrorCode } from '@/common/enum/error-code.enum';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SkillAssessmentRunService } from '@/modules/skill-profiling/application/skill-assessment-run.service';
+import { certificateOcrSummary } from '@/modules/instructor-applications/domain/utils/extract-certificate-ocr';
 
 @Controller('admin/instructor-certificates')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -140,6 +141,7 @@ export class AdminInstructorCertificatesController {
       certificateName: entity.certificateName,
       issuer: entity.issuer,
       filePath: entity.filePath,
+      ocrSummary: certificateOcrSummary(entity.ocrExtractedData),
       issuedAt: entity.issuedAt,
       expiresAt: entity.expiresAt,
       certificateStatus: entity.certificateStatus,

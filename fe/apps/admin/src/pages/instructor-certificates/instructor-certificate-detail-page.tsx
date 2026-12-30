@@ -7,6 +7,7 @@ import { Badge } from "@fe/components/ui/badge";
 import { ArrowLeft, Check, X } from "lucide-react";
 import { toast } from "sonner";
 import { certificateFileUrl } from "@fe/lib/certificate-file-url";
+import { CertificateOcrSummary } from "@fe/components/certificates/certificate-ocr-summary";
 
 export function InstructorCertificateDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -150,6 +151,8 @@ export function InstructorCertificateDetailPage() {
           </div>
         </div>
       </div>
+
+      <CertificateOcrSummary result={certificate.ocrSummary} />
 
       {certificate.rejectReason && (
         <div className="rounded-xl border bg-card">

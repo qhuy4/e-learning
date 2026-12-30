@@ -253,14 +253,17 @@ export class SkillExtractorService {
   }
 
   private loadCertificates(userId: number) {
-    // `instructor_certificates` chỉ có OCR sau khi được copy lúc duyệt; với dữ
-    // liệu cũ, fallback sang chứng chỉ gốc trong hồ sơ ứng tuyển. Ưu tiên hàng
-    // đã có OCR (hàng upload lại sau có thể vẫn đang pending).
+    // Chỉ dùng dữ liệu từ luồng duyệt hồ sơ có bước đối chiếu điểm.
+    // Kết quả OCR của chứng chỉ tải riêng phục vụ hiển thị.
     return this.dataSource.query<CertificateRow[]>(
       `SELECT ic.id, ic.certificate_name, ic.issuer, ic.issued_at, ic.created_at,
               ic.reviewed_at,
               COALESCE(ic.ocr_raw_text, ac.ocr_raw_text) AS ocr_raw_text,
-              COALESCE(ic.ocr_extracted_data, ac.ocr_extracted_data) AS ocr_extracted_data
+              COALESCE(
+                CASE WHEN ic.ocr_extracted_data->>'source' IS DISTINCT FROM 'INSTRUCTOR_UPLOAD'
+                     THEN ic.ocr_extracted_data END,
+                ac.ocr_extracted_data
+              ) AS ocr_extracted_data
        FROM instructor_certificates ic
        LEFT JOIN LATERAL (
          SELECT aic.ocr_raw_text, aic.ocr_extracted_data

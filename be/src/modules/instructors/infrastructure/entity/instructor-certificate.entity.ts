@@ -69,7 +69,7 @@ export class InstructorCertificateEntity {
   @Column({ name: 'reject_reason', type: 'text', nullable: true })
   rejectReason: string | null;
 
-  /** OCR được copy từ hồ sơ khi chứng chỉ được duyệt (bằng chứng đã xác minh). */
+  /** Kết quả quét trực tiếp hoặc dữ liệu đã đối chiếu từ hồ sơ đăng ký. */
   @Column({
     name: 'ocr_status',
     type: 'varchar',
