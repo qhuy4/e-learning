@@ -101,7 +101,7 @@ export default function CreateCoursePage() {
         (data.benefits ?? []).map((item) => item.trim()).filter(Boolean),
       ),
     );
-    if (data.price !== undefined) formData.append("price", String(data.price));
+    formData.append("price", String(data.price ?? 0));
     if (status) formData.append("status", String(status));
     if (data.thumbnail instanceof File) {
       formData.append("thumbnail", data.thumbnail);

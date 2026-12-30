@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CqrsModule } from '@nestjs/cqrs';
+import { StorageModule } from '@/common/storage/storage.module';
 
 import { InstructorProfileRepository } from '@/modules/instructors/infrastructure/repository/instructor-profile.repository';
 import { InstructorProfileTypeOrmEntity } from '@/modules/instructors/infrastructure/entity/instructor-profile.orm.entity';
@@ -81,6 +82,7 @@ const CommandHandlers = [
 @Module({
   imports: [
     CqrsModule,
+    StorageModule,
     UserModule,
     SkillProfilingModule,
     CertificateModule,

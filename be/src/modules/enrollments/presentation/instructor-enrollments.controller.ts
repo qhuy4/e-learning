@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Inject,
   Param,
   Query,
   UseGuards,
@@ -10,6 +11,11 @@ import {
 import { QueryBus } from '@nestjs/cqrs';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
+import {
+  FILE_STORAGE,
+  FileStorage,
+} from '@/common/storage/domain/interface/file-storage.interface';
+import { resolveSignedUrl } from '@/modules/courses/presentation/dto/course-response.dto';
 import {
   GetInstructorEnrollmentsQuery,
   InstructorEnrollmentsPage,
@@ -33,6 +39,8 @@ export class InstructorEnrollmentsController {
   constructor(
     private readonly queryBus: QueryBus,
     private readonly enrollmentRepo: EnrollmentRepository,
+    @Inject(FILE_STORAGE)
+    private readonly storage: FileStorage,
   ) {}
 
   @Get()
@@ -83,7 +91,7 @@ export class InstructorEnrollmentsController {
       userEmail: enrollment.user?.email ?? '',
       courseId: enrollment.courseId,
       courseTitle: enrollment.course?.title ?? '',
-      courseThumbnail: enrollment.course?.thumbnail ?? null,
+      courseThumbnail: await resolveSignedUrl(course?.thumbnail ?? null, this.storage),
       progress: enrollment.progress,
       status: enrollment.status,
       pricePaid: enrollment.pricePaid,

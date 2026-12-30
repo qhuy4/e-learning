@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
-import { Navigate, useLocation, useParams } from "react-router";
-import { useMutation } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, Navigate, useLocation, useParams } from "react-router";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { ArrowRight, CalendarClock, Loader2 } from "lucide-react";
 import { api } from "@/shared/lib/axios";
 import { useAuth } from "@/features/auth/hooks/use-auth";
 import { studentLoginPath } from "@/features/auth/utils/student-login-path";
@@ -47,6 +48,12 @@ type BookingRequest = {
     };
 };
 
+type CheckoutStatus = {
+    bookingId: number;
+    status: 0 | 1 | 2;
+    checkoutOpen: boolean;
+};
+
 function readBookingRequest(storageKey: string): BookingRequest | null {
     try {
         const saved = sessionStorage.getItem(storageKey);
@@ -61,21 +68,24 @@ export const BookingProfileDetailPage = () => {
     const location = useLocation();
     const { user, isAuthenticated } = useAuth();
     const requestStorageKey = `piemind:bookingRequest:${user?.id}:${instructorId}`;
-    const [pendingRequest, setPendingRequest] = useState<BookingRequest | null>(null);
+    const [savedRequest, setSavedRequest] = useState(() => ({
+        storageKey: requestStorageKey,
+        request: readBookingRequest(requestStorageKey),
+    }));
 
-    useEffect(() => {
-        setPendingRequest(readBookingRequest(requestStorageKey));
-    }, [requestStorageKey]);
+    const pendingRequest = savedRequest.storageKey === requestStorageKey
+        ? savedRequest.request
+        : readBookingRequest(requestStorageKey);
 
-    function saveBookingRequest(request: BookingRequest | null) {
-        setPendingRequest(request);
+    const saveBookingRequest = useCallback((request: BookingRequest | null) => {
+        setSavedRequest({ storageKey: requestStorageKey, request });
         try {
             if (request) sessionStorage.setItem(requestStorageKey, JSON.stringify(request));
             else sessionStorage.removeItem(requestStorageKey);
         } catch {
             // The current page can still retry if browser storage is unavailable.
         }
-    }
+    }, [requestStorageKey]);
 
     const daysList = useMemo(() => getUpcomingDays(), []);
     const initialValidDay = daysList[0];
@@ -154,6 +164,40 @@ export const BookingProfileDetailPage = () => {
         },
     });
 
+    const { data: checkoutStatus, isPending: checkingRequest, refetch: refetchCheckoutStatus } = useQuery({
+        queryKey: ["booking-checkout-status", user?.id, id, pendingRequest?.key],
+        enabled: isAuthenticated && id > 0 && !!pendingRequest && !booking.isPending,
+        queryFn: async () => {
+            const { data } = await api.get<{ data: CheckoutStatus | null }>(
+                `/bookings/checkout/${id}/status`,
+                { headers: { "Idempotency-Key": pendingRequest!.key } },
+            );
+            return data.data;
+        },
+        retry: false,
+        refetchInterval: (query) => query.state.data?.status === 1 ? 5_000 : false,
+    });
+
+    const requestFinished = checkoutStatus?.status === 2 || checkoutStatus?.status === 0;
+    useEffect(() => {
+        if (requestFinished && !booking.isPending) saveBookingRequest(null);
+    }, [requestFinished, booking.isPending, saveBookingRequest]);
+
+    useEffect(() => {
+        if (!pendingRequest) return;
+        function refreshOnReturn(event: PageTransitionEvent) {
+            if (event.persisted) void refetchCheckoutStatus();
+        }
+        window.addEventListener("pageshow", refreshOnReturn);
+        return () => window.removeEventListener("pageshow", refreshOnReturn);
+    }, [pendingRequest, refetchCheckoutStatus]);
+
+    useEffect(() => {
+        if (instructor && location.hash === "#ho-so") {
+            document.getElementById("ho-so")?.scrollIntoView({ block: "start" });
+        }
+    }, [instructor, location.hash]);
+
     if (!isAuthenticated) return <Navigate to={studentLoginPath(location)} replace />;
     if (isLoading) return <BookingLoading />;
     if (isError || !instructor) return <BookingNotFound />;
@@ -166,6 +210,8 @@ export const BookingProfileDetailPage = () => {
     const submitError = booking.isError
         ? getApiErrorMessage(booking.error, "Không thể đặt lịch. Vui lòng thử lại.")
         : null;
+    const showRequest = !!pendingRequest && !requestFinished;
+    const paymentPending = checkoutStatus?.status === 1;
 
     return (
         <main className="min-h-screen w-full bg-muted/30 pb-20 pt-8 text-foreground">
@@ -175,6 +221,43 @@ export const BookingProfileDetailPage = () => {
 
                 <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
                     <div className="flex flex-col gap-6 lg:col-span-8">
+                        {showRequest && (
+                            <section aria-labelledby="unfinished-booking" className="rounded-xl border border-border bg-card p-4 sm:p-5">
+                                <div className="flex items-start gap-3">
+                                    <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                                        {checkingRequest || booking.isPending
+                                            ? <Loader2 className="size-5 animate-spin" aria-hidden />
+                                            : <CalendarClock className="size-5" aria-hidden />}
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                        <h2 id="unfinished-booking" className="font-semibold text-foreground">
+                                            {checkingRequest ? "Đang kiểm tra yêu cầu đặt lịch"
+                                                : paymentPending ? "Lịch hẹn đang chờ thanh toán"
+                                                    : "Yêu cầu đặt lịch chưa hoàn tất"}
+                                        </h2>
+                                        <p className="mt-1 text-sm tabular-nums text-muted-foreground">
+                                            {pendingRequest.body.bookingDate.split("-").reverse().join("/")} · {pendingRequest.body.startTime.slice(0, 5)}–{pendingRequest.body.endTime.slice(0, 5)}
+                                        </p>
+                                        {!checkingRequest && (
+                                            <div className="mt-3 flex flex-wrap gap-2">
+                                                {paymentPending && !checkoutStatus.checkoutOpen ? (
+                                                    <Link className="inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 text-sm font-semibold hover:bg-muted" to={`/payment/result?type=booking&bookingId=${checkoutStatus.bookingId}`}>
+                                                        Xem trạng thái <ArrowRight className="size-4" aria-hidden />
+                                                    </Link>
+                                                ) : (
+                                                    <Button size="sm" disabled={booking.isPending} onClick={() => booking.mutate(pendingRequest)}>
+                                                        {paymentPending ? "Tiếp tục thanh toán" : "Thử lại yêu cầu"}
+                                                    </Button>
+                                                )}
+                                                <Button variant="ghost" size="sm" disabled={booking.isPending} onClick={() => saveBookingRequest(null)}>
+                                                    Chọn lịch khác
+                                                </Button>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            </section>
+                        )}
                         <DateSlotPicker
                             daysList={daysList}
                             activeDay={activeDay}
@@ -215,26 +298,10 @@ export const BookingProfileDetailPage = () => {
                             </div>
                         )}
 
-                        {pendingRequest && (
-                            <div className="rounded-xl border bg-card p-4 text-sm">
-                                <p className="font-semibold">Bạn có một yêu cầu đặt lịch cần kiểm tra</p>
-                                <p className="mt-1 text-muted-foreground">
-                                    {pendingRequest.body.bookingDate} · {pendingRequest.body.startTime.slice(0, 5)}–{pendingRequest.body.endTime.slice(0, 5)}
-                                </p>
-                                <div className="mt-3 flex flex-wrap gap-2">
-                                    <Button disabled={booking.isPending} onClick={() => booking.mutate(pendingRequest)}>
-                                        Tiếp tục yêu cầu
-                                    </Button>
-                                    <Button variant="outline" disabled={booking.isPending} onClick={() => saveBookingRequest(null)}>
-                                        Chọn lịch khác
-                                    </Button>
-                                </div>
-                            </div>
-                        )}
                         <BookingSubmitSection
                             errorMessage={priceError ?? submitError}
                             isPending={booking.isPending}
-                            disabled={!activeTime || booking.isPending || !!pendingRequest || !!priceError}
+                            disabled={!activeTime || booking.isPending || showRequest || !!priceError}
                             amount={amount}
                             userEmail={user?.email}
                             onConfirm={() => {
@@ -254,7 +321,7 @@ export const BookingProfileDetailPage = () => {
                         />
                     </div>
 
-                    <aside className="sticky top-6 flex flex-col gap-4 lg:col-span-4">
+                    <aside id="ho-so" className="scroll-mt-24 lg:sticky lg:top-24 lg:col-span-4">
                         <InstructorSummaryCard
                             instructor={instructor}
                             summaryDate={summaryDate}

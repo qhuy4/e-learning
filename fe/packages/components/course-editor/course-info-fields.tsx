@@ -281,7 +281,7 @@ export function CourseInfoFields({ data, updateData, readOnly = false, classific
                   disabled={readOnly}
                   onChange={(e) =>
                     updateData({
-                      price: e.target.value === "" ? 0 : Number(e.target.value),
+                      price: e.target.value === "" ? undefined : Number(e.target.value),
                     })
                   }
                   className="h-11 pl-10 rounded-sm"
