@@ -12,7 +12,7 @@ const local = process.env.CHECKOUT_TEST_LOCAL_DB === '1' &&
     username: process.env.DB_USERNAME,
     password: process.env.DB_PASSWORD,
     database: process.env.DB_DATABASE,
-    extra: { max: 1, options: '-c search_path=pg_temp' },
+    extra: { max: 1, options: '-c search_path=pg_temp -c timezone=UTC' },
   });
 
   beforeAll(async () => {
@@ -38,7 +38,7 @@ const local = process.env.CHECKOUT_TEST_LOCAL_DB === '1' &&
       INSERT INTO order_items SELECT id, id, 1, 9, 100000 FROM orders;
       INSERT INTO payments VALUES (5,6);
       INSERT INTO revenue_splits
-        SELECT id,id,NULL,9,100000,30000,70000,30,70,'pending','2026-01-01'
+        SELECT id,id,NULL,9,100000,30000,70000,30,70,'pending','2025-12-31 20:00:00'
         FROM orders WHERE id <> 6;
       INSERT INTO bookings VALUES (1,9,0,2),(2,9,2,2),(3,9,2,1);
       INSERT INTO revenue_splits
@@ -62,6 +62,8 @@ const local = process.env.CHECKOUT_TEST_LOCAL_DB === '1' &&
     expect(Number(balance.net)).toBe(105000);
     expect(Number(balance.fee)).toBe(45000);
     expect(Number(balance.gross)).toBe(150000);
+    expect(balance.periodStart).toBe('2026-01-01');
+    expect(balance.periodEnd).toBe('2026-01-02');
     const [course] = await db.query(payoutBalance, [9, '2026-01-01', '2026-01-01', null]);
     expect(Number(course.net)).toBe(70000);
   });

@@ -42,9 +42,12 @@ export const validRevenueSplit = `(
 export const payoutBalance = `
   WITH earnings AS (
     SELECT rs.gross_amount AS gross, rs.platform_fee_amount AS fee,
-           rs.instructor_amount AS net, rs.created_at::date AS day,
+           rs.instructor_amount AS net, sale.day,
            rs.payout_status = '${RevenueSplitPayoutStatus.PENDING}' AS pending
     FROM revenue_splits rs
+    CROSS JOIN LATERAL (
+      SELECT (rs.created_at::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS day
+    ) sale
     WHERE rs.instructor_id = $1 AND ${validRevenueSplit}
       AND rs.created_at IS NOT NULL
       AND rs.instructor_amount > 0 AND rs.platform_fee_amount >= 0
@@ -55,8 +58,8 @@ export const payoutBalance = `
         THEN rs.gross_amount - ROUND(rs.gross_amount * rs.platform_fee_pct / 100)
         ELSE ROUND(rs.gross_amount * rs.instructor_share_pct / 100, 2) END
       AND rs.payout_status IN ('${RevenueSplitPayoutStatus.PENDING}', '${RevenueSplitPayoutStatus.INCLUDED_IN_PAYOUT}', '${RevenueSplitPayoutStatus.PAID}')
-      AND ($2::date IS NULL OR rs.created_at >= $2::date)
-      AND ($3::date IS NULL OR rs.created_at < $3::date + INTERVAL '1 day')
+      AND ($2::date IS NULL OR sale.day >= $2::date)
+      AND ($3::date IS NULL OR sale.day <= $3::date)
   ), commitments AS (
     SELECT p.total_gross AS gross, p.total_platform_fee AS fee, p.total_instructor_amount AS net
     FROM instructor_payouts p
