@@ -1,3 +1,5 @@
+import type { CertificateOcrSummaryData } from "@fe/components/certificates/certificate-ocr-summary";
+
 export type InstructorCertificateStatus = 0 | 1 | 2 | 3;
 
 export const instructorCertificateStatusLabel: Record<InstructorCertificateStatus, string> = {
@@ -26,6 +28,7 @@ export interface InstructorCertificate {
   certificateName: string;
   issuer: string | null;
   filePath: string;
+  ocrSummary?: CertificateOcrSummaryData | null;
   issuedAt: string | null;
   expiresAt: string | null;
   certificateStatus: InstructorCertificateStatus;

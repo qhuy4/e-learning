@@ -32,6 +32,7 @@ export interface CertificateOcrData {
   verification_status: 'UNVERIFIED';
   extraction_warnings: string[];
   document_image_hash: string | null;
+  source?: 'INSTRUCTOR_UPLOAD';
 }
 
 const field = <T>(value: T | null | undefined): OcrFieldValue<T> | null =>
@@ -385,11 +386,10 @@ function extractIssuingOrganization(text: string): string | null {
       return org;
     }
   }
-  const labeled = extractAfterLabel(
+  return extractAfterLabel(
     text,
-    /(?:issued?\s*by|issuer|organis?ation|cấp\s*bởi)\s*[:-]?\s*([^\n]{3,80})/i,
+    /^(?:issued\s+by|issuer|(?:issuing\s+)?organi[sz]ation|đơn\s+vị\s+cấp|cấp\s+bởi)[ \t]*[:：-][ \t]*([^\r\n]{3,80})/im,
   );
-  return labeled;
 }
 
 // ---------------------------------------------------------------------------
@@ -796,9 +796,24 @@ export function recoverPendingCertificateOcr(
   };
 }
 
-export function extractCertificateDetails(rawText: string) {
+export function certificateOcrSummary(ocr: CertificateOcrData | null) {
+  if (!ocr || ocr.document_type === 'UNKNOWN') return null;
+  return {
+    documentType: ocr.document_type,
+    candidateName: ocr.candidate_name?.value ?? null,
+    testDate: ocr.test_date?.value ?? null,
+    credentialNumber: ocr.test_report_form_number?.value ?? null,
+    cefrLevel: ocr.cefr_level ?? null,
+    scores: ocr.scores,
+    inconsistentScores: ocr.extraction_warnings?.includes('OVERALL_INCONSISTENT') ?? false,
+  };
+}
+
+export function extractCertificateDetails(
+  rawText: string,
+  ocr = extractCertificateOcr(rawText),
+) {
   const text = flattenMarkdownTables(rawText).normalize('NFC');
-  const ocr = extractCertificateOcr(text);
   const name = text.match(
     /^(?:certificate\s+(?:name|title)|course\s+name|tên\s+chứng\s+chỉ)[ \t]*[:：-][ \t]*([^\r\n]+)/im,
   )?.[1]?.trim();

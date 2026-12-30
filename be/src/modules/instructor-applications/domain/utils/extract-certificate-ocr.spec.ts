@@ -1,5 +1,6 @@
 import {
   certificateDisplayNameFromOcr,
+  certificateOcrSummary,
   extractCertificateDetails,
   extractCertificateOcr,
   recoverMissingToeicScores,
@@ -140,6 +141,35 @@ describe('extractCertificateDetails', () => {
       issuedAt: null,
       expiresAt: null,
     });
+  });
+
+  it('does not use a sentence about recognising organisations as the issuer', () => {
+    expect(extractCertificateDetails([
+      'IELTS Test Report Form',
+      'Recognising organisations at http://ielts.ucles.org.uk',
+    ].join('\n')).issuer).toBeNull();
+  });
+});
+
+describe('certificateOcrSummary', () => {
+  it('returns score values and leaves unread fields empty without exposing the raw OCR record', () => {
+    const ocr = extractCertificateOcr([
+      'TOEIC Listening and Reading Official Score Certificate',
+      'Listening 495',
+      'Reading 435',
+      'Total Score 930',
+    ].join('\n'));
+
+    expect(certificateOcrSummary(ocr)).toEqual({
+      documentType: 'TOEIC',
+      candidateName: null,
+      testDate: null,
+      credentialNumber: null,
+      cefrLevel: null,
+      scores: { overall: 930, listening: 495, reading: 435, writing: null, speaking: null },
+      inconsistentScores: false,
+    });
+    expect(certificateOcrSummary(null)).toBeNull();
   });
 });
 

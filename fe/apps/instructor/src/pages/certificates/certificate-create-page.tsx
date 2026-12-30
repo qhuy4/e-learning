@@ -49,7 +49,7 @@ export default function CertificateCreatePage() {
           <CardHeader>
             <CardTitle>Tải tệp chứng chỉ</CardTitle>
             <CardDescription>
-              OCR.space đọc tên chứng chỉ, đơn vị cấp, ngày cấp và ngày hết hạn từ tệp bạn tải lên.
+              Hệ thống đọc thông tin chứng chỉ và điểm TOEIC hoặc IELTS có trên tệp.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
