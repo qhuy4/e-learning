@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { certificateFileUrl } from "@fe/lib/certificate-file-url";
+import { CertificateOcrSummary } from "@fe/components/certificates/certificate-ocr-summary";
 import {
   ChevronLeft,
   FileText,
@@ -183,6 +184,8 @@ export default function CertificateDetailPage() {
           </CardContent>
         </Card>
       </div>
+
+      <CertificateOcrSummary result={cert.ocrSummary} />
 
       <ConfirmDialog
         open={showDeleteDialog}

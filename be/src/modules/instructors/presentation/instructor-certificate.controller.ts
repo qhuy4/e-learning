@@ -25,7 +25,7 @@ import { GetInstructorCertificateByIdQuery } from '@/modules/instructors/applica
 import { CreateInstructorCertificateCommand } from '@/modules/instructors/application/command/create-instructor-certificate.command';
 import { DeleteInstructorCertificateCommand } from '@/modules/instructors/application/command/delete-instructor-certificate.command';
 import { OCR_MAX_FILE_SIZE, OcrSpaceProvider } from '@/modules/certificates/providers/ocr-space.provider';
-import { extractCertificateDetails } from '@/modules/instructor-applications/domain/utils/extract-certificate-ocr';
+import { extractCertificateDetails, extractCertificateOcr } from '@/modules/instructor-applications/domain/utils/extract-certificate-ocr';
 
 const UPLOAD_ROOT = join(process.cwd(), 'uploads', 'instructor-certificates');
 
@@ -90,7 +90,8 @@ export class InstructorCertificateController {
       originalname: filename,
       mimetype: CERTIFICATE_FILE_TYPES[extension],
     });
-    const { certificateName, issuer, issuedAt, expiresAt } = extractCertificateDetails(rawText);
+    const ocr = extractCertificateOcr(rawText);
+    const { certificateName, issuer, issuedAt, expiresAt } = extractCertificateDetails(rawText, ocr);
     if (!certificateName) {
       throw new BadRequestException('Không đọc được tên chứng chỉ. Vui lòng tải bản rõ nét có hiển thị tên chứng chỉ.');
     }
@@ -109,6 +110,7 @@ export class InstructorCertificateController {
           issuedAt,
           expiresAt,
           `/uploads/instructor-certificates/${userId}/${filename}`,
+          { ...ocr, source: 'INSTRUCTOR_UPLOAD' },
         ),
       );
     } catch (error) {

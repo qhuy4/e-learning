@@ -6,6 +6,7 @@ import { ErrorCode } from '@/common/enum/error-code.enum';
 import { HttpStatus } from '@nestjs/common';
 import { GetInstructorCertificateByIdQuery } from '@/modules/instructors/application/query/get-instructor-certificate-by-id.query';
 import { InstructorCertificateEntity } from '@/modules/instructors/infrastructure/entity/instructor-certificate.entity';
+import { certificateOcrSummary } from '@/modules/instructor-applications/domain/utils/extract-certificate-ocr';
 
 @QueryHandler(GetInstructorCertificateByIdQuery)
 export class GetInstructorCertificateByIdHandler
@@ -30,6 +31,7 @@ export class GetInstructorCertificateByIdHandler
       certificateName: cert.certificateName,
       issuer: cert.issuer,
       filePath: cert.filePath,
+      ocrSummary: certificateOcrSummary(cert.ocrExtractedData),
       issuedAt: cert.issuedAt,
       expiresAt: cert.expiresAt,
       certificateStatus: cert.certificateStatus,

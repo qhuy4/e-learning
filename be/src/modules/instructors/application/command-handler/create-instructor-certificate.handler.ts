@@ -22,6 +22,8 @@ export class CreateInstructorCertificateHandler
       issuedAt: command.issuedAt,
       expiresAt: command.expiresAt,
       filePath: command.filePath,
+      ocrStatus: 'completed',
+      ocrExtractedData: command.ocr,
       certificateStatus: CertificateStatus.PENDING,
     });
 
