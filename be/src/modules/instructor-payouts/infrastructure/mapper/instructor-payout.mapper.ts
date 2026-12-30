@@ -5,9 +5,11 @@ import { PaymentMethod } from '@/modules/instructor-payouts/domain/enum/payment-
 
 export class InstructorPayoutMapper {
   static toDomain(entity: InstructorPayoutOrmEntity): InstructorPayout {
+    const owner = entity.payoutAccount?.instructorProfile;
+    const instructor = owner?.user ?? entity.instructor;
     return InstructorPayout.restore({
       id: Number(entity.id),
-      instructorId: Number(entity.instructorId),
+      instructorId: Number(owner?.userId ?? entity.instructorId),
       payoutAccountId: Number(entity.payoutAccountId),
       periodStart: entity.periodStart,
       periodEnd: entity.periodEnd,
@@ -22,8 +24,8 @@ export class InstructorPayoutMapper {
       paidAt: entity.paidAt,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,
-      instructor: entity.instructor
-        ? { id: Number(entity.instructor.id), name: entity.instructor.name }
+      instructor: instructor
+        ? { id: Number(instructor.id), name: instructor.name }
         : undefined,
       payoutAccount: entity.payoutAccount
         ? {

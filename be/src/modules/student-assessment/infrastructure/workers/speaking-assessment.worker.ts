@@ -15,11 +15,25 @@ const STALE_LOCK_MINUTES = 3;
 export class SpeakingAssessmentWorker {
   private readonly logger = new Logger(SpeakingAssessmentWorker.name);
   private running = false;
+  private cleaning = false;
 
   constructor(
     private readonly dataSource: DataSource,
     private readonly speaking: SpeakingAssessmentService,
   ) {}
+
+  @Interval(60_000)
+  async cleanupReplacedAudio() {
+    if (this.cleaning) return;
+    this.cleaning = true;
+    try {
+      await this.speaking.cleanupReplacedAudio();
+    } catch {
+      this.logger.warn('Chưa thể dọn các bản ghi Speaking đã thay thế.');
+    } finally {
+      this.cleaning = false;
+    }
+  }
 
   @Interval(5_000)
   async processQueue() {
@@ -67,6 +81,7 @@ export class SpeakingAssessmentWorker {
          SELECT queued.id
          FROM student_speaking_attempts AS queued
          WHERE queued.processing_attempts < $1
+           AND queued.audio_size > 0
            AND queued.next_attempt_at <= CURRENT_TIMESTAMP
            AND (
              queued.locked_at IS NULL

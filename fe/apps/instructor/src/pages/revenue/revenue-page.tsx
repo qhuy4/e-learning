@@ -30,21 +30,21 @@ export default function RevenuePage() {
       bgColor: "bg-blue-50",
     },
     {
-      title: "Đã kiếm được",
+      title: "Thu nhập sau hoa hồng",
       value: summary ? formatCurrency(summary.totalEarned) : "0",
       icon: TrendingUp,
       color: "text-green-600",
       bgColor: "bg-green-50",
     },
     {
-      title: "Đang chờ thanh toán",
+      title: "Số dư có thể rút",
       value: summary ? formatCurrency(summary.pendingPayout) : "0",
       icon: DollarSign,
       color: "text-orange-600",
       bgColor: "bg-orange-50",
     },
     {
-      title: "Tỷ lệ chia sẻ",
+      title: "Tỷ lệ chia hiện tại",
       value: summary ? `${summary.revenueSharePct}%` : "0%",
       icon: Star,
       color: "text-purple-600",
@@ -59,7 +59,7 @@ export default function RevenuePage() {
       <div>
         <h1 className="text-2xl font-bold">Doanh thu</h1>
         <p className="text-muted-foreground mt-1">
-          Theo dõi doanh thu và thanh toán.
+          Doanh thu từ khóa học đã thanh toán và lịch học đã xác nhận, trước khi trừ hoa hồng.
         </p>
       </div>
 
@@ -86,6 +86,11 @@ export default function RevenuePage() {
             ))}
       </div>
 
+      {summary && summary.unallocatedSales > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {summary.unallocatedSales} lượt mua chưa có dữ liệu chia doanh thu. Các khoản này chưa được tính vào thu nhập và số dư có thể rút.
+        </p>
+      )}
       <div>
         <h2 className="text-lg font-semibold mb-4">Doanh thu theo khóa học</h2>
         <DataTable

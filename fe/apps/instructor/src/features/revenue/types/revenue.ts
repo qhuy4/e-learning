@@ -4,6 +4,7 @@ export interface RevenueSummary {
   revenueSharePct: number;
   totalStudents: number;
   avgRating: number;
+  unallocatedSales: number;
   totalRevenue: number;
 }
 
@@ -14,5 +15,5 @@ export interface RevenueByCourse {
   enrollmentCount: number;
   totalRevenue: number;
   instructorShare: number;
-  revenueSharePct: number;
+  revenueSharePct: number | null;
 }

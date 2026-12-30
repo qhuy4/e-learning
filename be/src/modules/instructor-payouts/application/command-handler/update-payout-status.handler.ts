@@ -37,10 +37,11 @@ export class UpdatePayoutStatusHandler implements ICommandHandler<UpdatePayoutSt
       note,
     });
 
+    if (!result) throw new AppException(ErrorCode.PAYOUT_NOT_FOUND, 404);
     this.eventBus.publish(
       new PayoutStatusChangedEvent(
         Number(id),
-        Number(existing.instructorId),
+        result.instructorId,
         Number(status),
         note ?? null,
       ),

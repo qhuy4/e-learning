@@ -4,64 +4,50 @@ import { Repository } from 'typeorm';
 import { InstructorProfileTypeOrmEntity } from '@/modules/instructors/infrastructure/entity/instructor-profile.orm.entity';
 import { IPayoutAccountRepository } from '../domain/repository/payout-account.repository';
 import { IInstructorPayoutRepository } from '../domain/repository/instructor-payout.repository';
-import { IRevenueSplitRepository } from '../domain/repository/revenue-split.repository';
+import { InstructorPayoutRepository } from '../infrastructure/repository/instructor-payout.repository';
+import { CreatePayoutHandler } from '../application/command-handler/create-payout.handler';
+import { CreatePayoutCommand } from '../application/command/create-payout.command';
 import { InstructorPayoutController } from './instructor-payout.controller';
 
 describe('Instructor payout eligibility errors', () => {
-  it('rejects an empty revenue balance as a business validation error without creating a payout', async () => {
+  function setup() {
     const profiles = { findOne: jest.fn().mockResolvedValue({ id: 12 }) };
-    const accounts = {
-      findById: jest.fn().mockResolvedValue({ instructorProfileId: 12 }),
-    };
-    const revenue = {
-      findAll: jest.fn().mockResolvedValue({ data: [] }),
-    };
+    const accounts = { findById: jest.fn().mockResolvedValue({ instructorProfileId: 12 }) };
     const bus = { execute: jest.fn() };
     const controller = new InstructorPayoutController(
       profiles as unknown as Repository<InstructorProfileTypeOrmEntity>,
       accounts as unknown as IPayoutAccountRepository,
       {} as IInstructorPayoutRepository,
-      revenue as unknown as IRevenueSplitRepository,
       bus as unknown as CommandBus,
     );
-    const error = await controller
-      .requestWithdrawal(7, { payoutAccountId: 27 })
-      .catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(BadRequestException);
-    expect((error as BadRequestException).message).toContain('chưa có doanh thu');
-    expect(bus.execute).not.toHaveBeenCalled();
+    return { controller, bus };
+  }
+
+  it('rejects an empty balance before saving or publishing a payout', async () => {
+    const { controller, bus } = setup();
+    const manager = {
+      query: jest.fn().mockResolvedValueOnce([{ user_id: 7, is_active: true }]).mockResolvedValueOnce([]),
+      getRepository: jest.fn(),
+    };
+    const repository = new InstructorPayoutRepository({
+      manager: { transaction: (work: (tx: typeof manager) => unknown) => work(manager) },
+    } as never, {} as never);
+    const events = { publish: jest.fn() };
+    const handler = new CreatePayoutHandler(repository, events as never);
+    bus.execute.mockImplementation((command: CreatePayoutCommand) => handler.execute(command));
+
+    const request = controller.requestWithdrawal(7, { payoutAccountId: 27 });
+    await expect(request).rejects.toBeInstanceOf(BadRequestException);
+    await expect(request).rejects.toThrow('chưa có doanh thu');
+    expect(manager.getRepository).not.toHaveBeenCalled();
+    expect(events.publish).not.toHaveBeenCalled();
   });
 
-  it('derives the payout period from Date createdAt values (newest-first result)', async () => {
-    const profiles = { findOne: jest.fn().mockResolvedValue({ id: 12 }) };
-    const accounts = {
-      findById: jest.fn().mockResolvedValue({ instructorProfileId: 12 }),
-    };
-    const revenue = {
-      findAll: jest.fn().mockResolvedValue({
-        data: [
-          { id: 2, createdAt: new Date('2026-12-17T03:00:00+07:00') },
-          { id: 1, createdAt: new Date('2026-12-10T03:00:00+07:00') },
-        ],
-      }),
-    };
-    const bus = { execute: jest.fn().mockResolvedValue({ id: 99 }) };
-    const controller = new InstructorPayoutController(
-      profiles as unknown as Repository<InstructorProfileTypeOrmEntity>,
-      accounts as unknown as IPayoutAccountRepository,
-      {} as IInstructorPayoutRepository,
-      revenue as unknown as IRevenueSplitRepository,
-      bus as unknown as CommandBus,
-    );
+  it('uses the user ID and lets the transaction derive the full period', async () => {
+    const { controller, bus } = setup();
     await controller.requestWithdrawal(7, { payoutAccountId: 27 });
-
-    expect(bus.execute).toHaveBeenCalledTimes(1);
-    const command = bus.execute.mock.calls[0][0] as {
-      data: { instructorId: number; periodStart: string; periodEnd: string };
-    };
-    // Payout + revenue_splits dùng user id; account mới dùng profile id.
-    expect(command.data.instructorId).toBe(7);
-    expect(command.data.periodStart).toBe('2026-12-10');
-    expect(command.data.periodEnd).toBe('2026-12-17');
+    expect(bus.execute).toHaveBeenCalledWith(new CreatePayoutCommand({
+      instructorId: 7, payoutAccountId: 27, periodStart: undefined, periodEnd: undefined,
+    }));
   });
 });

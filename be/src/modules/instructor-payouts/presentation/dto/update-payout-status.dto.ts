@@ -1,7 +1,8 @@
-import { IsNumber, IsOptional, IsString, IsDateString } from 'class-validator';
+import { IsIn, IsOptional, IsString, IsDateString } from 'class-validator';
+import { PayoutStatus } from '../../domain/enum/payout-status.enum';
 
 export class UpdatePayoutStatusDto {
-  @IsNumber()
+  @IsIn(Object.values(PayoutStatus))
   status: number;
 
   @IsOptional()
