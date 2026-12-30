@@ -535,6 +535,43 @@ function extractToeicScores(text: string): CertificateOcrScores {
   return scores;
 }
 
+function extractToeicScoresFromDocument(
+  text: string,
+  rawText: string,
+): CertificateOcrScores {
+  const scores = extractToeicScores(text);
+  if (scores.listening != null && scores.reading != null && scores.overall != null) {
+    return scores;
+  }
+
+  // On photographed certificates OCR can put the entire score chart in a
+  // headerless Markdown table. Preserve the score labels and values by column.
+  const tables = rawText.match(/(?:^[ \t]*\|[^\r\n]*\|[ \t]*(?:\r?\n|$)){2,}/gm) ?? [];
+  for (const table of tables) {
+    const columns: string[][] = [];
+    for (const line of table.trim().split(/\r?\n/)) {
+      const cells = rowCells(line);
+      if (cells.every((cell) => TABLE_SEPARATOR_CELL.test(cell))) continue;
+      cells.forEach((cell, index) => {
+        (columns[index] ??= []).push(cell);
+      });
+    }
+
+    const candidates = columns.map((column) => extractToeicScores(column.join('\n')));
+    const read = (key: 'listening' | 'reading' | 'overall') => {
+      const values = [...new Set(candidates.map((score) => score[key]).filter((value) => value != null))];
+      return values.length === 1 ? values[0] : null;
+    };
+    const listening = scores.listening ?? read('listening');
+    const reading = scores.reading ?? read('reading');
+    const overall = scores.overall ?? read('overall');
+    if (listening != null && reading != null && overall === listening + reading) {
+      return { ...scores, listening, reading, overall };
+    }
+  }
+  return scores;
+}
+
 function roundToHalfBand(value: number): number {
   return Math.round(value * 2) / 2;
 }
@@ -720,7 +757,7 @@ export function extractCertificateOcr(
     documentType === 'IELTS_TRF'
       ? extractIeltsScores(text)
       : documentType === 'TOEIC'
-        ? extractToeicScores(text)
+        ? extractToeicScoresFromDocument(text, ocrRawText ?? '')
         : emptyScores();
 
   const extractionWarnings = buildWarnings(
@@ -772,7 +809,7 @@ export function recoverMissingToeicScores(
   const { scores } = previous;
   if (scores.listening != null && scores.reading != null && scores.overall != null) return previous;
 
-  const recovered = extractToeicScores(flattenMarkdownTables(rawText));
+  const recovered = extractToeicScoresFromDocument(flattenMarkdownTables(rawText), rawText);
   const listening = scores.listening ?? recovered.listening;
   const reading = scores.reading ?? recovered.reading;
   const overall = scores.overall ?? recovered.overall;
