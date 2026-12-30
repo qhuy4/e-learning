@@ -1,8 +1,7 @@
 "use client"
 
+import { SortHeader } from "@fe/components/data-table/sort-header";
 import {createColumnHelper} from "@tanstack/react-table"
-import {ArrowUp, ArrowDown, ArrowUpDown} from "lucide-react"
-import type {HeaderContext} from "@tanstack/react-table"
 
 import {type DataTableFeatures} from "@/components/common/data-table/data-table-features.ts"
 import {Badge} from "@fe/components/ui/badge.tsx"
@@ -10,48 +9,6 @@ import type {Review, ReviewStatus} from "@/features/reviews/types/review.ts";
 import {reviewStatusLabel, reviewStatusClassName} from "@/features/reviews/types/review.ts";
 
 const columnHelper = createColumnHelper<DataTableFeatures, Review>()
-
-interface TableMetaType {
-    sortBy?: string
-    sortOrder?: "asc" | "desc"
-    onSortChange?: (sortBy: string, sortOrder: "asc" | "desc") => void
-    onUpdateStatus?: (review: Review, status: number) => void
-}
-
-function SortHeader<TValue>({
-    label,
-    columnId,
-    info,
-}: {
-    label: string
-    columnId: string
-    info: HeaderContext<DataTableFeatures, Review, TValue>
-}) {
-    const meta = info.table.options.meta as TableMetaType | undefined
-    const isSorted = meta?.sortBy === columnId
-    const sortOrder = isSorted ? meta?.sortOrder : null
-
-    return (
-        <button
-            type="button"
-            className="flex items-center gap-1 cursor-pointer select-none hover:text-foreground font-medium text-left bg-transparent border-none p-0 outline-none"
-            onClick={(e) => {
-                e.stopPropagation()
-                const nextOrder = sortOrder === "asc" ? "desc" : "asc"
-                meta?.onSortChange?.(columnId, nextOrder)
-            }}
-        >
-            <span>{label}</span>
-            {sortOrder === "asc" ? (
-                <ArrowUp className="h-3.5 w-3.5 ml-1"/>
-            ) : sortOrder === "desc" ? (
-                <ArrowDown className="h-3.5 w-3.5 ml-1"/>
-            ) : (
-                <ArrowUpDown className="h-3.5 w-3.5 ml-1 text-muted-foreground/30"/>
-            )}
-        </button>
-    )
-}
 
 function formatDate(date: Date | null) {
     if (!date) return "—"

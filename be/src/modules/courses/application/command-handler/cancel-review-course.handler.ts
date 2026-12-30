@@ -33,7 +33,7 @@ export class CancelReviewCourseHandler
     course.status = CourseStatus.DRAFT;
     course.rejectReason = null;
 
-    await this.courseRepository.update(course);
+    await this.courseRepository.update(course, CourseStatus.PENDING_REVIEW);
 
     this.eventBus.publish(
       new CourseReviewCancelledEvent(

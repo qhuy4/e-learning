@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { ConflictException, HttpStatus, Injectable } from '@nestjs/common';
 import { AppException } from '@/common/exception/app.exception';
 import { ErrorCode } from '@/common/enum/error-code.enum';
 import { CommandHandler, EventBus, ICommandHandler } from '@nestjs/cqrs';
@@ -25,12 +25,16 @@ export class RejectCourseHandler
       throw new AppException(ErrorCode.COURSE_NOT_FOUND, HttpStatus.NOT_FOUND);
     }
 
+    const previousStatus = course.status;
+    if (previousStatus !== CourseStatus.PENDING_REVIEW && previousStatus !== CourseStatus.REJECTED) {
+      throw new ConflictException('Chỉ có thể từ chối khóa học đang chờ duyệt hoặc cập nhật lý do từ chối.');
+    }
     course.status = CourseStatus.REJECTED;
     course.reviewedAt = new Date();
     course.reviewedBy = command.reviewerId;
     course.rejectReason = requireCourseRejectionReason(command.reason);
 
-    await this.courseRepository.update(course);
+    await this.courseRepository.update(course, previousStatus);
 
     this.eventBus.publish(
       new CourseRejectedEvent(

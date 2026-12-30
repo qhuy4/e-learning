@@ -22,6 +22,7 @@ export interface IRevenueSplitRepository {
     limit: number;
     instructorId?: number;
     courseId?: number;
+    keyword?: string;
     payoutStatus?: string;
     sortBy?: string;
     sortOrder?: 'asc' | 'desc';

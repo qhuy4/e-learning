@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Plus, Edit, Copy, Trash2 } from "lucide-react";
+import { Plus, Edit, Copy, Trash2, Eye } from "lucide-react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
 
@@ -17,6 +17,7 @@ import {
 } from "@/features/courses/types/course.constants";
 import { getErrorMessage } from "@/shared/utils/error";
 import { CourseStatus } from "@/features/courses/types/course.types";
+import { canEditCourseContent } from "@fe/lib/course-editing";
 
 const STATUS_LABELS: Record<number, string> = {
   1: "Bản nháp",
@@ -196,6 +197,7 @@ export default function CoursesListPage() {
       header: "Thao tác",
       cell: ({ row }) => {
         const course = row.original;
+        const editable = canEditCourseContent(course.status, course.publishedAt);
         return (
           <div className="flex gap-1">
             <Button
@@ -203,9 +205,10 @@ export default function CoursesListPage() {
               size="icon"
               onClick={() => navigate(`/courses/${course.id}/edit`)}
               className="h-8 w-8 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-lg"
-              title="Chỉnh sửa"
+              title={editable ? "Chỉnh sửa" : "Xem khóa học"}
+              aria-label={editable ? "Chỉnh sửa" : "Xem khóa học"}
             >
-              <Edit className="h-4 w-4" />
+              {editable ? <Edit className="size-4" /> : <Eye className="size-4" />}
             </Button>
             <Button
               variant="ghost"

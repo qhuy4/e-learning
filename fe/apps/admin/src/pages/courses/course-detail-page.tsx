@@ -265,6 +265,7 @@ function CourseDetailContent({ course }: { course: AdminCourse }) {
           </label>
           <div className="flex flex-wrap gap-2">
             <Button
+              type="submit"
               variant="destructive"
               size="sm"
               disabled={review.isPending || !rejectReason.trim()}
@@ -310,7 +311,6 @@ function CourseDetailContent({ course }: { course: AdminCourse }) {
         <TabsContent className="mt-3" value="detail">
           <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,23rem)]">
             <CourseCurriculum
-              courseId={course.id}
               sections={sections}
               totalLessons={totalLessons}
             />

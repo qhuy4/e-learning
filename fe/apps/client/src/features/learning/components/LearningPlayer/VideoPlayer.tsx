@@ -174,8 +174,9 @@ export const VideoPlayer = ({
       const v = videoRef.current;
       if (!v || seekAppliedRef.current) return;
       const target = restoreSeekRef.current;
-      // Đã chạy qua vị trí lưu hoặc không có vị trí cần restore → không seek.
-      if (target <= 0 || v.currentTime > target) {
+      // Có thể metadata đã tải xong trong lúc API tiến độ vẫn đang trả dữ liệu.
+      if (target <= 0) return;
+      if (v.currentTime > target) {
         seekAppliedRef.current = true;
         return;
       }

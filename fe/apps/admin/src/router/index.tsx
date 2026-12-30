@@ -14,7 +14,7 @@ import SettingsPage from "@/pages/settings/settings-page.tsx";
 import {ProtectedRoute} from "@/router/protectedRoute.tsx";
 import {PublishRoute} from "@/router/publishRoute.tsx";
 
-import {CreateLessonPage} from "@/features/lessons/pages/create-lesson-page";
+import {ViewLessonPage} from "@/features/lessons/pages/view-lesson-page";
 import InstructorsPage from "@/pages/instructors/instructors-page.tsx";
 import {InstructorDetailPage} from "@/pages/instructors/instructor-detail-page.tsx";
 import {InstructorEditPage} from "@/pages/instructors/instructor-edit-page.tsx";
@@ -72,6 +72,8 @@ import ExamDetailPage from "@/pages/exams/exam-detail-page";
 import ExamEditPage from "@/pages/exams/exam-edit-page";
 import AdminDictationsPage from "@/features/dictations/pages/dictations-page";
 import AdminCreateDictationPage from "@/features/dictations/pages/create-dictation-page";
+import AdminFlashcardsPage from "@/features/flashcards/pages/flashcards-page";
+import AdminFlashcardSetDetailPage from "@/features/flashcards/pages/flashcard-set-detail-page";
 import ExamBuilderPage from "@/pages/exams/exam-builder-page";
 import ExamPreviewPage from "@/pages/exams/exam-preview-page";
 import ExamPackageImportPage from "@/pages/exams/exam-package-import-page";
@@ -172,13 +174,27 @@ export const router = createBrowserRouter([
                         ],
                     },
                     {
+                        path: "flashcards",
+                        children: [
+                            {
+                                index: true,
+                                element: <AdminFlashcardsPage />,
+                            },
+                            {
+                                path: ":id",
+                                element: <AdminFlashcardSetDetailPage />,
+                            },
+                        ],
+                    },
+                    {
                         path: "lessons/create",
-                        element: <CreateLessonPage />,
+                        element: <ViewLessonPage />,
                     },
                     {
                         path: "lessons/:id/edit",
-                        element: <CreateLessonPage />,
+                        element: <ViewLessonPage />,
                     },
+                    { path: "lessons/:id", element: <ViewLessonPage /> },
                     {
                         path: "instructors",
                         children: [

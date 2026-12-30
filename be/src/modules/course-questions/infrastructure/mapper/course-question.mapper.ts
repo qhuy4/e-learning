@@ -24,6 +24,8 @@ export class CourseQuestionMapper {
         userId: Number(a.userId),
         content: a.content,
         status: a.status,
+        isAccepted: a.isAccepted,
+        acceptedAt: a.acceptedAt,
         createdAt: a.createdAt,
         user: a.user ? { id: Number(a.user.id), name: a.user.name } : undefined,
       })),

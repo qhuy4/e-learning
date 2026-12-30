@@ -1,7 +1,7 @@
 import { ErrorCode } from '@/common/enum/error-code.enum';
 
 export const ERROR_MESSAGES: Record<ErrorCode, string> = {
-  [ErrorCode.INTERNAL_SERVER_ERROR]: 'Lỗi hệ thống',
+  [ErrorCode.INTERNAL_SERVER_ERROR]: 'Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau.',
   [ErrorCode.VALIDATION_ERROR]: 'Dữ liệu không hợp lệ',
 
   [ErrorCode.USER_NOT_FOUND]: 'Không tìm thấy người dùng',
@@ -10,6 +10,10 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   [ErrorCode.INVALID_PERMISSION]: 'Không có quyền truy cập',
   [ErrorCode.PASSWORD_MISMATCH]: 'Mật khẩu không khớp',
   [ErrorCode.EMAIL_ALREADY_EXISTS]: 'Email đã tồn tại',
+  [ErrorCode.INSTRUCTOR_APPLICATION_EMAIL_CONFLICT]:
+    'Email của hồ sơ đã được sử dụng. Vui lòng kiểm tra tài khoản liên quan trước khi duyệt lại.',
+  [ErrorCode.NAME_ALREADY_EXISTS]:
+    'Tên hiển thị đã có người dùng khác sử dụng, vui lòng chọn tên khác',
   [ErrorCode.INVALID_CREDENTIALS]: 'Thông tin đăng nhập không hợp lệ',
   [ErrorCode.EMAIL_ALREADY_VERIFIED]: 'Email đã được xác minh',
   [ErrorCode.INVALID_EMAIL_VERIFICATION_TOKEN]:
@@ -19,6 +23,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   [ErrorCode.EMAIL_VERIFICATION_REQUIRED]:
     'Vui lòng xác minh email trước khi đăng nhập',
   [ErrorCode.ACCOUNT_BLOCKED]: 'Tài khoản đã bị khóa',
+  [ErrorCode.INVALID_GOOGLE_CREDENTIAL]: 'Phiên đăng nhập Google không hợp lệ',
 
   [ErrorCode.AVAILABILITY_CONFLICT]: 'Lịch đã tồn tại khung giờ này',
 
@@ -86,6 +91,8 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   [ErrorCode.PAYOUT_NOT_FOUND]: 'Không tìm thấy yêu cầu rút tiền',
   [ErrorCode.PAYOUT_ALREADY_PROCESSED]: 'Yêu cầu rút tiền đã được xử lý',
   [ErrorCode.PAYOUT_ACCOUNT_NOT_FOUND]: 'Tài khoản thanh toán không tồn tại',
+  [ErrorCode.PAYOUT_ACCOUNT_REQUIRED]:
+    'Bạn cần thêm tài khoản nhận tiền trước khi gửi yêu cầu rút',
 
   [ErrorCode.REVIEW_NOT_FOUND]: 'Không tìm thấy đánh giá',
   [ErrorCode.COURSE_QUESTION_NOT_FOUND]: 'Câu hỏi không tồn tại',

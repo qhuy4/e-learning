@@ -130,6 +130,8 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
       },
     };
     const gateway = {
+      canSettleLocalSandboxReturn: () => false,
+      createCoursePaymentReference: (orderId: number, paymentId: number) => `C${orderId}P${paymentId}`,
       createPaymentUrl: jest.fn(async () => ({
         paymentUrl: 'https://example.invalid/?vnp_CreateDate=20261202190100',
         transactionId: 'initial',
@@ -162,7 +164,7 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
       await db.query(`
       CREATE TABLE users (id bigint PRIMARY KEY);
       CREATE TABLE courses (id bigint PRIMARY KEY, instructor_id bigint, price numeric, status int, deleted_at timestamptz, title text);
-      CREATE TABLE orders (id serial PRIMARY KEY, user_id bigint, coupon_id bigint, status varchar, total numeric, currency text, paid_at timestamptz, updated_at timestamptz);
+      CREATE TABLE orders (id serial PRIMARY KEY, user_id bigint, coupon_id bigint, order_code varchar, status varchar, total numeric, currency text, paid_at timestamptz, updated_at timestamptz);
       CREATE TABLE order_items (id serial PRIMARY KEY, order_id bigint, course_id bigint, instructor_id bigint, final_price numeric, discount_amount numeric);
       CREATE TABLE payments (id serial PRIMARY KEY, order_id bigint, gateway text, status varchar, amount numeric, currency text, transaction_id text, paid_at timestamptz, created_at timestamptz DEFAULT NOW(), updated_at timestamptz);
       CREATE TABLE enrollments (id serial PRIMARY KEY, user_id bigint, course_id bigint, status int, progress int, price_paid numeric, currency text, enrolled_at timestamptz, created_at timestamptz, updated_at timestamptz, expires_at timestamptz, deleted_at timestamptz);
@@ -300,7 +302,7 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
       expect(row.total).toBe(1);
     });
 
-    it('uses one QueryDR worker claim then grants access after a missing IPN', async () => {
+    it('retries and settles a legacy VNPay reference through QueryDR when the IPN is missing', async () => {
       const [order] = await db.query(
         "INSERT INTO orders (user_id,status,total,currency) VALUES (7,'1',10000,'VND') RETURNING id",
       );
@@ -312,7 +314,7 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
         data: { orderId: order.id, userId: 7, gateway: PaymentGateway.VNPAY },
       });
       await db.query(
-        "UPDATE payments SET reconcile_after=NOW()-INTERVAL '1 minute' WHERE id=$1",
+        "UPDATE payments SET vnpay_reference=NULL, reconcile_after=NOW()-INTERVAL '1 minute' WHERE id=$1",
         [payment.id],
       );
       const vnpay = {
@@ -321,7 +323,7 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
           amount: 10_000,
           status: 'success',
           transactionId: 'sandbox-verified-2',
-          rawResponse: {},
+          rawResponse: { vnp_TxnRef: String(order.id) },
         }),
       };
       const bus = { execute: (command) => settle.execute(command) };
@@ -346,6 +348,7 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
       );
       await Promise.all(workers.map((worker) => worker.reconcileDuePayments()));
       expect(vnpay.queryTransaction).toHaveBeenCalledTimes(2);
+      expect(vnpay.queryTransaction).toHaveBeenLastCalledWith(String(order.id), expect.any(String));
       expect(
         await db.query(
           'SELECT status, reconcile_after FROM payments WHERE id=$1',

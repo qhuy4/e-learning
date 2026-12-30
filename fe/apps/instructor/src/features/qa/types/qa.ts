@@ -19,6 +19,8 @@ export interface QuestionAnswer {
   userId: number;
   content: string;
   status: number;
+  isAccepted?: boolean;
+  acceptedAt?: string | null;
   createdAt: string | null;
   user?: { id: number; name: string };
 }

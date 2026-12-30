@@ -1,47 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, FileSpreadsheet, Layers } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@fe/components/ui/button";
-import { Input } from "@fe/components/ui/input";
-import { Textarea } from "@fe/components/ui/textarea";
-import { Checkbox } from "@fe/components/ui/checkbox";
-import { Skeleton } from "@fe/components/ui/skeleton";
 import { useExam, useUpdateExam } from "@/features/exams/hooks/use-exams";
 import { useExamFormat, useExamFormatSections } from "@/features/exams/hooks/use-exam-formats";
 
-function PageSkeleton() {
-  return (
-    <div className="p-6 mx-auto space-y-6">
-      <Skeleton className="h-8 w-32" />
-      <div className="rounded-xl border bg-card">
-        <div className="px-6 py-4 border-b">
-          <Skeleton className="h-6 w-48" />
-        </div>
-        <div className="p-6 space-y-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="space-y-1.5">
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-10 w-full" />
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="rounded-xl border bg-card">
-      <div className="px-6 py-4 border-b">
-        <h3 className="font-semibold">{title}</h3>
-      </div>
-      <div className="p-6 space-y-4">{children}</div>
-    </div>
-  );
-}
+import { ExamFormActions, ExamFormCard, ExamFormSkeleton } from "@/features/exams/components/exam-form-layout";
+import { useExamFormState } from "@/features/exams/hooks/use-exam-form-state";
+import { ExamDescription, ExamFields } from "@/features/exams/components/exam-fields";
+import { getExamDetailsPayload, getExamFormError } from "@/features/exams/utils/exam-form-values";
 
 export default function ExamEditPage() {
   const { id } = useParams<{ id: string }>();
@@ -51,13 +20,12 @@ export default function ExamEditPage() {
   const { data: formatSections = [] } = useExamFormatSections(exam?.examFormatId ?? 0);
   const updateExam = useUpdateExam();
 
-  const [form, setForm] = useState({
+  const { form, setForm, errors, setErrors, setField } = useExamFormState({
     title: "",
     description: "",
     isPremium: false,
     durationSeconds: "" as number | "",
   });
-  const [errors, setErrors] = useState<Record<string, string | undefined>>({});
 
   useEffect(() => {
     if (exam) {
@@ -68,12 +36,7 @@ export default function ExamEditPage() {
         durationSeconds: exam.durationSeconds ?? "",
       });
     }
-  }, [exam]);
-
-  const setField = (key: string, value: string | number | boolean) => {
-    setForm((prev) => ({ ...prev, [key]: value }));
-    setErrors((prev) => ({ ...prev, [key]: undefined }));
-  };
+  }, [exam, setForm]);
 
   const validate = () => {
     const errs: Record<string, string> = {};
@@ -93,22 +56,16 @@ export default function ExamEditPage() {
     try {
       await updateExam.mutateAsync({
         id: Number(id),
-        data: {
-          title: form.title.trim(),
-          description: form.description.trim() || undefined,
-          isPremium: form.isPremium,
-          durationSeconds: form.durationSeconds !== "" ? Number(form.durationSeconds) : undefined,
-        },
+        data: getExamDetailsPayload(form),
       });
       toast.success("Cập nhật đề thi thành công!", { id: tid });
       navigate(`/exams/${id}`);
-    } catch (error: any) {
-      const message = error?.response?.data?.message || error?.message || "Có lỗi xảy ra";
-      toast.error(message, { id: tid });
+    } catch (error) {
+      toast.error(getExamFormError(error), { id: tid });
     }
   };
 
-  if (isLoading) return <PageSkeleton />;
+  if (isLoading) return <ExamFormSkeleton rows={4} />;
 
   if (!exam) {
     return (
@@ -125,7 +82,7 @@ export default function ExamEditPage() {
         Quay lại chi tiết
       </Button>
 
-      <Section title="Chỉnh sửa đề thi">
+      <ExamFormCard title="Chỉnh sửa đề thi">
         <p className="text-sm text-muted-foreground -mt-2">
           Cập nhật thông tin đề thi <span className="font-medium">{exam.title}</span>.
         </p>
@@ -198,76 +155,19 @@ export default function ExamEditPage() {
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium" htmlFor="exam-title">
-                Tiêu đề <span className="text-destructive">*</span>
-              </label>
-              <Input
-                id="exam-title"
-                value={form.title}
-                onChange={(e) => setField("title", e.target.value)}
-                placeholder="VD: Đề thi TOEIC Practice Test 1"
-                aria-invalid={!!errors.title}
-              />
-              {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium" htmlFor="exam-duration">
-                Thời lượng (giây)
-              </label>
-              <Input
-                id="exam-duration"
-                type="number"
-                value={form.durationSeconds}
-                onChange={(e) => setField("durationSeconds", e.target.value ? Number(e.target.value) : "")}
-                placeholder="VD: 3600"
-                min={0}
-              />
-            </div>
-
-            <div className="space-y-1.5 flex items-end pb-1">
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="exam-premium"
-                  checked={form.isPremium}
-                  onCheckedChange={(checked) => setField("isPremium", !!checked)}
-                />
-                <label className="text-sm font-medium" htmlFor="exam-premium">
-                  Premium
-                </label>
-              </div>
-            </div>
+            <ExamFields form={form} errors={errors} setField={setField} />
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium" htmlFor="exam-description">
-              Mô tả
-            </label>
-            <Textarea
-              id="exam-description"
-              value={form.description}
-              onChange={(e) => setField("description", e.target.value)}
-              placeholder="Mô tả về đề thi..."
-              rows={3}
-            />
-          </div>
+          <ExamDescription form={form} setField={setField} />
 
-          <div className="flex justify-end gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => navigate(`/exams/${id}`)}
-              disabled={updateExam.isPending}
-            >
-              Hủy
-            </Button>
-            <Button type="submit" variant="outline" disabled={updateExam.isPending}>
-              {updateExam.isPending ? "Đang lưu..." : "Cập nhật"}
-            </Button>
-          </div>
+          <ExamFormActions
+            onCancel={() => navigate(`/exams/${id}`)}
+            isPending={updateExam.isPending}
+            label="Cập nhật"
+            pendingLabel="Đang lưu..."
+          />
         </form>
-      </Section>
+      </ExamFormCard>
     </div>
   );
 }

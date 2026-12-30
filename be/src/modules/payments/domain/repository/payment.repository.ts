@@ -6,8 +6,11 @@ export interface FindPaymentsOptions {
   page: number;
   limit: number;
   orderId?: number;
+  keyword?: string;
   status?: number;
   gateway?: string;
+  sortBy?: string;
+  sortOrder?: string;
 }
 
 export interface IPaymentRepository {

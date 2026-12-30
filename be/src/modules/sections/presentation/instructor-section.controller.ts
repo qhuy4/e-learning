@@ -11,7 +11,7 @@ import {
 
 import { CommandBus } from '@nestjs/cqrs';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
-import { CourseOwnershipGuard, RequireCourseOwnership } from '@/common/guards/course-ownership.guard';
+import { CourseOwnershipGuard, RequireCourseContentWrite, RequireCourseOwnership } from '@/common/guards/course-ownership.guard';
 
 import { CreateSectionDto } from '@/modules/sections/presentation/dto/create-section.dto';
 import { UpdateSectionDto } from '@/modules/sections/presentation/dto/update-section.dto';
@@ -29,6 +29,7 @@ export class InstructorSectionController {
   constructor(private readonly commandBus: CommandBus) {}
 
   @Post()
+  @RequireCourseContentWrite()
   create(
     @Param('courseId', ParseIntPipe) courseId: number,
     @Body() dto: CreateSectionDto,

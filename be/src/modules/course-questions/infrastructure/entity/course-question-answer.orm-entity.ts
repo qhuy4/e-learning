@@ -27,6 +27,12 @@ export class CourseQuestionAnswerOrmEntity {
   @Column({ name: 'status', type: 'smallint', default: 1 })
   status: number;
 
+  @Column({ name: 'is_accepted', type: 'boolean', default: false })
+  isAccepted: boolean;
+
+  @Column({ name: 'accepted_at', type: 'timestamp', nullable: true })
+  acceptedAt: Date | null;
+
   @ManyToOne(() => CourseQuestionOrmEntity, (q) => q.answers)
   @JoinColumn({ name: 'question_id' })
   question: CourseQuestionOrmEntity;

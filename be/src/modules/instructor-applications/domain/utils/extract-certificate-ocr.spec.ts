@@ -1,7 +1,147 @@
 import {
   certificateDisplayNameFromOcr,
+  extractCertificateDetails,
   extractCertificateOcr,
+  recoverMissingToeicScores,
+  recoverPendingCertificateOcr,
 } from './extract-certificate-ocr';
+
+const GENERAL_TRAINING_DATES = `IELTS GENERAL TRAINING — Test Report Form
+This report is valid from the date of the test.
+
+| Centre Number | Date | Candidate Number |
+| --- | --- | --- |
+| ZZ000 | 26/NOV/2022 | 100000 |
+
+| Date of Birth | Sex |
+| --- | --- |
+| 24/08/2005 | F |
+
+| Date | Test Report Form Number |
+| --- | --- |
+| 30/11/2022 | SAMPLE |`;
+
+it('reads the General Training test date from the candidate header', () => {
+  const result = extractCertificateOcr(GENERAL_TRAINING_DATES);
+  expect(result.test_date?.value).toBe('2022-11-26');
+  const previous = { ...result, test_date: null, extraction_warnings: ['MISSING_TEST_DATE'] };
+  expect(recoverPendingCertificateOcr(previous, GENERAL_TRAINING_DATES)?.test_date?.value).toBe('2022-11-26');
+  expect(extractCertificateOcr(GENERAL_TRAINING_DATES.replace('26/NOV/2022', '—')).test_date).toBeNull();
+});
+
+const TOEIC_CHART = `TOEIC LISTENING AND READING SCORE REPORT
+
+### LISTENING
+
+Your score
+5
+495
+495
+
+### READING
+
+Your score
+5
+480
+495
+
+### TOTAL SCORE
+
+975`;
+
+describe('TOEIC score charts', () => {
+  it('reads the values separately from the chart scale', () => {
+    expect(extractCertificateOcr(TOEIC_CHART).scores).toEqual({
+      overall: 975, listening: 495, reading: 480, writing: null, speaking: null,
+    });
+  });
+
+  it('recovers older missing scores only when all three values agree', () => {
+    const previous = extractCertificateOcr('TOEIC LISTENING AND READING SCORE REPORT');
+    const recovered = recoverMissingToeicScores(previous, TOEIC_CHART);
+    expect(recovered?.scores.overall).toBe(975);
+    expect(recovered?.extraction_warnings).not.toContain('MISSING_OVERALL');
+    expect(recoverMissingToeicScores(previous, TOEIC_CHART.replace('975', '970'))).toBe(previous);
+    expect(recoverMissingToeicScores(previous, TOEIC_CHART.replace('480\n495', '495'))).toBe(previous);
+  });
+});
+
+describe('TOEIC document layouts', () => {
+  const institutional = `TOEIC LISTENING AND READING OFFICIAL SCORE REPORT
+
+| | | |
+| --- | --- | --- |
+| **Sample Candidate** | | **1990/04/08** |
+| Name | | Date of Birth |
+| **999000123456** | | |
+| Identification | | |
+| Number | | |
+| **2025/02/23** | | **2027/02/23** |
+| Test Date | | Valid Until |`;
+
+  it('reads values above the labels without turning the candidate ID into a report number', () => {
+    const result = extractCertificateOcr(institutional);
+    expect(result.candidate_name?.value).toBe('Sample Candidate');
+    expect(result.test_date?.value).toBe('2025-02-23');
+    expect(result.date_of_birth?.value).toBe('1990-04-08');
+    expect(result.test_report_form_number).toBeNull();
+    const existing = extractCertificateOcr('TOEIC Listening and Reading');
+    expect(recoverPendingCertificateOcr(existing, institutional)).toMatchObject({
+      candidate_name: { value: 'Sample Candidate' },
+      test_date: { value: '2025-02-23' },
+      test_report_form_number: null,
+    });
+  });
+
+  it('reads the printed number from a labeled score certificate', () => {
+    const result = extractCertificateOcr(`TOEIC Official Score Certificate
+Full Name: Sample Candidate
+Certificate No.: SCORE-7401
+Identification Number: 999000123456
+Test Date: 23 February 2025`);
+
+    expect(result.candidate_name?.value).toBe('Sample Candidate');
+    expect(result.test_date?.value).toBe('2025-02-23');
+    expect(result.test_report_form_number?.value).toBe('SCORE-7401');
+  });
+});
+
+describe('extractCertificateDetails', () => {
+  it('reads labeled certificate metadata and Vietnamese dates', () => {
+    expect(extractCertificateDetails([
+      'Tên chứng chỉ: Kỹ năng giảng dạy',
+      'Đơn vị cấp: Trung tâm đào tạo',
+      'Ngày cấp: 05/06/2025',
+      'Ngày hết hạn: 05/06/2027',
+    ].join('\n'))).toEqual({
+      certificateName: 'Kỹ năng giảng dạy',
+      issuer: 'Trung tâm đào tạo',
+      issuedAt: '2025-06-05',
+      expiresAt: '2027-06-05',
+    });
+  });
+
+  it('keeps test dates and ambiguous numeric dates out of issuance fields', () => {
+    expect(extractCertificateDetails([
+      'IELTS Test Report Form', 'Test Date: 25 May 2025',
+      'British Council', 'Expiry Date: 05/06/2027',
+    ].join('\n'))).toEqual({
+      certificateName: 'IELTS — Test Report Form',
+      issuer: 'British Council',
+      issuedAt: null,
+      expiresAt: null,
+    });
+  });
+
+  it('does not invent a name or accept invalid dates', () => {
+    expect(extractCertificateDetails('Certificate Name:\nIssued Date: 31 February 2025')).toEqual({
+      certificateName: null,
+      issuer: null,
+      issuedAt: null,
+      expiresAt: null,
+    });
+  });
+});
 
 // Văn bản OCR thực tế từ một IELTS Academic Test Report Form — OCR.space trả
 // về dạng markdown bảng, nhãn và giá trị nằm ở hai ô khác nhau.

@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useId } from "react";
 import { Star, X, Loader2, CheckCircle, ImagePlus, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@fe/components/ui/dialog";
 import { useCreateOrUpdateReview } from "../hooks/use-reviews";
 import type { ReviewItem } from "../types/review.type";
 
@@ -28,35 +29,9 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = ({
   const [comment, setComment] = useState<string>("");
   const [images, setImages] = useState<LocalImagePreview[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const commentId = useId();
 
   const createOrUpdateMutation = useCreateOrUpdateReview(courseId);
-
-  // 100% Bulletproof Cross-Browser Background Scroll Locking
-  useEffect(() => {
-    if (isOpen) {
-      const scrollY = window.scrollY;
-      const prevBodyOverflow = document.body.style.overflow;
-      const prevBodyPosition = document.body.style.position;
-      const prevBodyTop = document.body.style.top;
-      const prevBodyWidth = document.body.style.width;
-      const prevHtmlOverflow = document.documentElement.style.overflow;
-
-      document.body.style.overflow = "hidden";
-      document.body.style.position = "fixed";
-      document.body.style.top = `-${scrollY}px`;
-      document.body.style.width = "100%";
-      document.documentElement.style.overflow = "hidden";
-
-      return () => {
-        document.body.style.overflow = prevBodyOverflow;
-        document.body.style.position = prevBodyPosition;
-        document.body.style.top = prevBodyTop;
-        document.body.style.width = prevBodyWidth;
-        document.documentElement.style.overflow = prevHtmlOverflow;
-        window.scrollTo(0, scrollY);
-      };
-    }
-  }, [isOpen]);
 
   useEffect(() => {
     if (existingReview) {
@@ -74,8 +49,6 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = ({
     }
     setErrorMessage(null);
   }, [existingReview, isOpen]);
-
-  if (!isOpen) return null;
 
   // Local file selection (preview only, no server upload yet!)
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -168,40 +141,32 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = ({
   const currentLabel = starLabels[currentActiveStar] || starLabels[5];
 
   return (
-    <div
-      className="fixed inset-0 z-[9999] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-hidden"
-      onWheel={(e) => e.stopPropagation()}
-      onTouchMove={(e) => e.stopPropagation()}
-    >
-      {/* Modal Backdrop click to close */}
-      <div className="fixed inset-0" onClick={onClose} />
-
-      <div
-        className="relative bg-card rounded-3xl shadow-2xl max-w-2xl w-full overflow-hidden border border-border z-10 my-auto max-h-[90vh] flex flex-col transform transition-all animate-in zoom-in-95 duration-200"
-        onClick={(e) => e.stopPropagation()}
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent
+        showCloseButton={false}
+        className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden rounded-3xl border border-border bg-card p-0 text-foreground shadow-2xl sm:max-w-2xl"
       >
         {/* Clean Light Header Bar */}
         <div className="px-6 py-4 border-b border-border flex items-center justify-between bg-card shrink-0">
           <div>
-            <h3 className="text-base font-extrabold text-foreground tracking-tight">
+            <DialogTitle className="text-base font-extrabold text-foreground tracking-tight">
               {existingReview ? "Chỉnh sửa đánh giá của bạn" : "Viết đánh giá khóa học"}
-            </h3>
-            <p className="text-xs text-muted-foreground mt-0.5">
+            </DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground mt-0.5">
               Chia sẻ trải nghiệm học tập thực tế để giúp giảng viên và cộng đồng học viên.
-            </p>
+            </DialogDescription>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
+          <DialogClose
+            aria-label="Đóng hộp đánh giá"
             className="text-muted-foreground hover:text-foreground p-2 rounded-full hover:bg-muted transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
-          </button>
+          </DialogClose>
         </div>
 
         {/* Scrollable Form Content */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto max-h-[calc(90vh-84px)]">
+        <form onSubmit={handleSubmit} className="min-h-0 space-y-5 overflow-y-auto p-6">
           {errorMessage && (
             <div className="p-3.5 bg-destructive/10 border border-destructive/20 text-destructive text-xs font-semibold rounded-xl flex items-center gap-2">
               <AlertCircle className="w-4 h-4 text-destructive shrink-0" />
@@ -222,10 +187,12 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = ({
                   <button
                     type="button"
                     key={star}
+                    aria-label={`${star} sao`}
+                    aria-pressed={rating === star}
                     onClick={() => setRating(star)}
                     onMouseEnter={() => setHoverRating(star)}
                     onMouseLeave={() => setHoverRating(0)}
-                    className="p-1 transition-transform transform hover:scale-125 focus:outline-none cursor-pointer"
+                    className="cursor-pointer rounded-md p-1 transition-transform hover:scale-125 focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     <Star
                       className={`w-8 h-8 transition-colors duration-150 ${
@@ -249,7 +216,7 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = ({
           {/* Comment Textarea */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-bold uppercase tracking-wider text-foreground">
+              <label htmlFor={commentId} className="text-xs font-bold uppercase tracking-wider text-foreground">
                 Nội dung đánh giá chi tiết
               </label>
               <span className="text-[11px] text-muted-foreground font-medium">
@@ -257,6 +224,7 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = ({
               </span>
             </div>
             <textarea
+              id={commentId}
               value={comment}
               onChange={(e) => setComment(e.target.value.slice(0, 1000))}
               placeholder="Nhập cảm nhận của bạn về nội dung bài giảng, cách truyền đạt của giảng viên hoặc kiến thức thực tế thu nhận được..."
@@ -283,6 +251,7 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = ({
                   <img src={img.url} alt={`Preview ${idx}`} className="w-full h-full object-cover" />
                   <button
                     type="button"
+                    aria-label={`Xóa ảnh ${idx + 1}`}
                     onClick={() => handleRemoveImage(idx)}
                     className="absolute top-1 right-1 bg-slate-900/80 hover:bg-rose-600 text-white p-1 rounded-full transition-colors cursor-pointer"
                   >
@@ -297,14 +266,14 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = ({
               ))}
 
               {images.length < 5 && (
-                <label className="aspect-square border-2 border-dashed border-border hover:border-piemind-pink rounded-xl flex flex-col items-center justify-center cursor-pointer transition-all hover:bg-piemind-pink/5 text-muted-foreground hover:text-piemind-pink group">
+                <label className="aspect-square border-2 border-dashed border-border hover:border-piemind-pink rounded-xl flex flex-col items-center justify-center cursor-pointer transition-all hover:bg-piemind-pink/5 text-muted-foreground hover:text-piemind-pink focus-within:ring-2 focus-within:ring-primary group">
                   <ImagePlus className="w-5 h-5 mb-1 group-hover:scale-110 transition-transform" />
                   <span className="text-[11px] font-bold">Thêm ảnh</span>
                   <input
                     type="file"
                     accept="image/*"
                     multiple
-                    className="hidden"
+                    className="sr-only"
                     onChange={handleFileSelect}
                     disabled={createOrUpdateMutation.isPending}
                   />
@@ -343,7 +312,7 @@ export const ReviewFormModal: React.FC<ReviewFormModalProps> = ({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 };

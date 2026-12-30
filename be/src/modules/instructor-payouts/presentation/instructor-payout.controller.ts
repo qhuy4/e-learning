@@ -34,9 +34,6 @@ import {
 } from '@/modules/instructor-payouts/domain/repository/instructor-payout.repository';
 import { CreateInstructorPayoutAccountDto } from '@/modules/instructor-payouts/presentation/dto/create-instructor-payout-account.dto';
 import { UpdatePayoutAccountDto } from '@/modules/instructor-payouts/presentation/dto/update-payout-account.dto';
-import { CasService } from '@/modules/instructor-payouts/infrastructure/cas/cas.service';
-import { CasConfig } from '@/modules/instructor-payouts/infrastructure/cas/cas.config';
-import { namesMatch } from '@/modules/instructor-payouts/infrastructure/cas/utils/name.util';
 
 @Controller('instructor/payouts')
 @UseGuards(JwtAuthGuard)
@@ -49,8 +46,6 @@ export class InstructorPayoutController {
     @Inject(INSTRUCTOR_PAYOUT_REPOSITORY)
     private readonly payoutRepo: IInstructorPayoutRepository,
     private readonly commandBus: CommandBus,
-    private readonly casService: CasService,
-    private readonly casConfig: CasConfig,
   ) {}
 
   private async resolveInstructorProfileId(userId: number): Promise<number> {
@@ -143,7 +138,6 @@ export class InstructorPayoutController {
     if (bankIdentityChanged) {
       updateData.isVerified = false;
       updateData.verifiedAt = null;
-      updateData.casGrantId = null;
     }
 
     return this.payoutAccountRepo.update(id, updateData);
@@ -158,70 +152,6 @@ export class InstructorPayoutController {
     await this.validateAccountOwnership(id, instructorProfileId);
     await this.payoutAccountRepo.delete(id);
     return null;
-  }
-
-  @Post('accounts/:id/link')
-  async createLinkToken(
-    @CurrentUser('id') userId: number,
-    @Param('id', ParseIntPipe) id: number,
-  ) {
-    const instructorProfileId = await this.resolveInstructorProfileId(userId);
-    const account = await this.validateAccountOwnership(id, instructorProfileId);
-
-    if (account.accountType !== 'bank') {
-      throw new BadRequestException('Only bank accounts can be verified via Cas');
-    }
-
-    const redirectUri = this.casConfig.redirectUri;
-    const state = `accountId=${id}`;
-    const { grantToken } = await this.casService.createGrantToken(redirectUri);
-    const casLinkUrl = this.casService.buildCasLinkUrl(grantToken, redirectUri, state);
-
-    await this.payoutAccountRepo.update(id, { casGrantId: grantToken });
-
-    return { grantToken, casLinkUrl };
-  }
-
-  @Post('accounts/:id/verify')
-  async verifyAccount(
-    @CurrentUser('id') userId: number,
-    @Param('id', ParseIntPipe) id: number,
-    @Body() body: { publicToken: string },
-  ) {
-    if (!body.publicToken) {
-      throw new BadRequestException('publicToken is required');
-    }
-
-    const instructorProfileId = await this.resolveInstructorProfileId(userId);
-    const account = await this.validateAccountOwnership(id, instructorProfileId);
-
-    if (account.isVerified) {
-      return { verified: true, message: 'Account is already verified' };
-    }
-
-    const { accessToken } = await this.casService.exchangePublicToken(body.publicToken);
-
-    const identity = await this.casService.getIdentity(accessToken);
-
-    if (!identity.accountHolderName) {
-      throw new BadRequestException('Could not retrieve account holder name from Cas');
-    }
-
-    const matched = namesMatch(account.accountHolderName, identity.accountHolderName);
-
-    if (matched) {
-      await this.payoutAccountRepo.update(id, {
-        isVerified: true,
-        verifiedAt: new Date(),
-        casGrantId: null,
-      });
-      return { verified: true, message: 'Account verified successfully' };
-    } else {
-      return {
-        verified: false,
-        message: `Verification failed: name mismatch. Expected "${account.accountHolderName}", got "${identity.accountHolderName}"`,
-      };
-    }
   }
 
   @Get()
@@ -253,15 +183,25 @@ export class InstructorPayoutController {
     @CurrentUser('id') userId: number,
     @Body() body: { payoutAccountId: number; periodStart?: string; periodEnd?: string },
   ) {
+    // N4: payoutAccountId thiếu/sai kiểu trước đây lọt xuống repository rồi
+    // crash 500 "undefined.toString()". Chặn ngay ở tầng presentation.
+    const accountId = Number(body?.payoutAccountId);
+    if (!Number.isInteger(accountId) || accountId <= 0) {
+      throw new AppException(
+        ErrorCode.PAYOUT_ACCOUNT_REQUIRED,
+        HttpStatus.BAD_REQUEST,
+      );
+    }
     const instructorProfileId = await this.resolveInstructorProfileId(userId);
-    await this.validateAccountOwnership(body.payoutAccountId, instructorProfileId);
+    await this.validateAccountOwnership(accountId, instructorProfileId);
 
     // Đi qua CreatePayoutCommand để phát PayoutCreatedEvent
     // -> admin nhận thông báo "Yêu cầu rút tiền mới".
+    // instructor_id của payout/revenue_splits là user id; tài khoản nhận tiền dùng profile id.
     return this.commandBus.execute(
       new CreatePayoutCommand({
         instructorId: userId,
-        payoutAccountId: body.payoutAccountId,
+        payoutAccountId: accountId,
         periodStart: body.periodStart,
         periodEnd: body.periodEnd,
       }),

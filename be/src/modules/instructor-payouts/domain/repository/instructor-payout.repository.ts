@@ -13,6 +13,7 @@ export interface IInstructorPayoutRepository {
     page: number;
     limit: number;
     instructorId?: number;
+    keyword?: string;
     status?: number;
     sortBy?: string;
     sortOrder?: 'asc' | 'desc';

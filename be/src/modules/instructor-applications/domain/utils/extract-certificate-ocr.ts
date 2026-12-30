@@ -141,7 +141,7 @@ const MONTHS: Record<string, number> = {
   dec: 12, december: 12,
 };
 
-function normalizeDate(raw: string): string | null {
+function normalizeDate(raw: string, dayFirst?: boolean): string | null {
   const cleaned = raw.trim();
 
   let m = cleaned.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
@@ -154,8 +154,9 @@ function normalizeDate(raw: string): string | null {
     const day = Number(m[1]);
     const month = Number(m[2]);
     if (day > 12 && month > 12) return null;
-    const isoDay = day > 12 ? day : month;
-    const isoMonth = day > 12 ? month : day;
+    const useDayFirst = dayFirst ?? day > 12;
+    const isoDay = useDayFirst ? day : month;
+    const isoMonth = useDayFirst ? month : day;
     return `${m[3]}-${String(isoMonth).padStart(2, '0')}-${String(isoDay).padStart(2, '0')}`;
   }
 
@@ -206,11 +207,29 @@ function extractDateAfterLabel(text: string, labels: RegExp): string | null {
   const raw = extractAfterLabel(text, labels);
   if (!raw) return null;
   const datePattern =
-    /\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-\s/]+[A-Za-z]{3,9}[-\s/.,]+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4}/;
+    /\b(?:\d{1,2}[-/.]\d{1,2}[-/.]\d{4}|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-\s/]+[A-Za-z]{3,9}[-\s/.,]+\d{4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4})\b/;
   const dateMatch = raw.match(datePattern);
   if (!dateMatch) return null;
   const iso = normalizeDate(dateMatch[0]);
   return iso && isValidIsoDate(iso) ? iso : null;
+}
+
+function extractTestDate(text: string, documentType: CertificateDocumentType): string | null {
+  const explicit = extractDateAfterLabel(
+    text,
+    /^[ \t]*(?:test[ \t]+date|date[ \t]+of[ \t]+(?:the[ \t]+)?test|exam[ \t]+date|ngày[ \t]+thi)[ \t]*[:–-]?[ \t]*([^\r\n]{1,40})/im,
+  );
+  if (explicit) return explicit;
+
+  if (documentType === 'IELTS_TRF') {
+    // The TRF test date sits between the centre and candidate numbers.
+    // A second bare "Date" beside the TRF number is the report date.
+    const header = text.match(/^[ \t]*cent(?:re|er)[ \t]+number[ \t]*:[^\r\n]*\r?\n[ \t]*date[ \t]*:[^\r\n]*\r?\n[ \t]*candidate[ \t]+number[ \t]*:/im)?.[0];
+    return header ? extractDateAfterLabel(header, /^[ \t]*date[ \t]*:[ \t]*([^\r\n]{1,40})/im) : null;
+  }
+  return documentType === 'TOEIC'
+    ? extractDateAfterLabel(text, /^[ \t]*date[ \t]*:[ \t]*([^\r\n]{1,40})/im)
+    : null;
 }
 
 // Boilerplate that follows a name label but is not a person's name.
@@ -293,6 +312,55 @@ function extractTrfNumber(text: string): string | null {
 
   const bare = text.match(/\b([A-Z]{1,3}\d{6,14})\b/);
   return bare ? bare[1].toUpperCase() : null;
+}
+
+function extractToeicMetadata(rawText: string, text: string) {
+  const nameLabel = /^(?:(?:candidate|full|test[ -]taker)[ \t]+name|name|họ[ \t]+(?:và[ \t]+)?tên)$/i;
+  const numberLabel = /^(?:(?:certificate|(?:score[ \t]+)?report)[ \t]+(?:serial[ \t]+)?(?:number|no\.?)|số[ \t]+(?:chứng[ \t]+chỉ|phiếu[ \t]+điểm))$/i;
+  const testDateLabel = /^(?:test[ \t]+date|date[ \t]+of[ \t]+(?:the[ \t]+)?test|exam[ \t]+date|ngày[ \t]+thi)$/i;
+  const birthLabel = /^(?:date[ \t]+of[ \t]+birth|birth[ \t]+date|ngày[ \t]+sinh)$/i;
+  const rows = rawText.split(/\r?\n/);
+  const unbold = (value: string) => value.replace(/^\*\*(.+)\*\*$/, '$1').trim();
+
+  function read(label: RegExp, parse: (value: string) => string | null): string | null {
+    for (const line of text.split(/\r?\n/)) {
+      const match = line.match(/^([^:：]+)[:：][ \t]*(.+)$/);
+      if (match && label.test(unbold(match[1].trim()))) {
+        const value = parse(unbold(match[2]));
+        if (value) return value;
+      }
+    }
+    // The institutional score report puts bold values above their labels.
+    for (let index = 1; index < rows.length; index++) {
+      if (!isTableRow(rows[index]) || !isTableRow(rows[index - 1])) continue;
+      const labels = rowCells(rows[index]);
+      const values = rowCells(rows[index - 1]);
+      const column = labels.findIndex((cell) => label.test(unbold(cell)));
+      const above = values[column] ?? '';
+      if (values.length !== labels.length || !/^\*\*.+\*\*$/.test(above)) continue;
+      const value = parse(unbold(above));
+      if (value) return value;
+    }
+    return null;
+  }
+
+  const date = (value: string): string | null => {
+    const normalized = normalizeDate(value);
+    return normalized && isValidIsoDate(normalized) ? normalized : null;
+  };
+  const name = (value: string): string | null =>
+    /^\p{L}[\p{L}\p{M} .’'-]{1,79}$/u.test(value) && !isBoilerplateName(value)
+      ? cleanName(value)
+      : null;
+  const certified = extractAfterLabel(text, /this\s+is\s+to\s+certify\s+that\s*[:-]?\s*([^\r\n]{2,80})/i);
+
+  return {
+    candidateName: read(nameLabel, name) ?? (certified && name(certified)),
+    // Identification Number belongs to the candidate, not the score report.
+    reportNumber: read(numberLabel, (value) => /^[A-Z0-9-]{4,30}$/i.test(value) && /\d/.test(value) ? value.toUpperCase() : null),
+    testDate: read(testDateLabel, date) ?? extractTestDate(text, 'TOEIC'),
+    dateOfBirth: read(birthLabel, date),
+  };
 }
 
 function extractTestType(text: string): CertificateTestType | null {
@@ -413,23 +481,40 @@ function extractToeicScores(text: string): CertificateOcrScores {
       const match = line.match(labels);
       if (!match) continue;
       const value = Number(match[1]);
-      if (isToeicScore(value, max)) return value;
+      if (isToeicScore(value, max) && (max !== 990 || value >= 10)) return value;
     }
     return null;
   };
 
+  // OCR renders the chart as a heading followed by the scale and the score.
+  const chartScore = (section: 'listening' | 'reading'): number | null => {
+    const lines = text.split(/\r?\n/).map((line) => line.trim());
+    const heading = lines.findIndex((line) =>
+      line.replace(/^#{1,6}[ \t]+/, '').toLowerCase() === section,
+    );
+    if (heading < 0) return null;
+    const [label, min, score, max] = lines.slice(heading + 1).filter(Boolean);
+    if (label?.toLowerCase() !== 'your score' || min !== '5' || max !== '495') return null;
+    const value = /^\d{1,3}$/.test(score ?? '') ? Number(score) : NaN;
+    return isToeicScore(value, 495) ? value : null;
+  };
+
   scores.listening = lineValue(
-    /\blistening\b\s*(?:score)?\s*[:-]?\s*(\d{2,4})\b/i,
+    /\blistening\b\s*(?:score)?\s*[:-]?\s*(\d{1,3})\b(?!\s*[-–%])/i,
     495,
-  );
+  ) ?? chartScore('listening');
   scores.reading = lineValue(
-    /\breading\b\s*(?:score)?\s*[:-]?\s*(\d{2,4})\b/i,
+    /\breading\b\s*(?:score)?\s*[:-]?\s*(\d{1,3})\b(?!\s*[-–%])/i,
     495,
-  );
+  ) ?? chartScore('reading');
   scores.overall = lineValue(
-    /\b(?:total|overall)\b\s*(?:score)?\s*[:-]?\s*(\d{2,4})\b/i,
+    /\b(?:total|overall)\b\s*(?:score)?\s*[:-]?\s*(\d{2,3})\b(?!\s*[-–%])/i,
     990,
   );
+  if (scores.overall == null) {
+    const total = Number(text.match(/^#{1,6}[ \t]+(?:total|overall)[ \t]+score[ \t]*\r?\n\s*(\d{2,3})[ \t]*$/im)?.[1]);
+    if (total >= 10 && isToeicScore(total, 990)) scores.overall = total;
+  }
 
   return scores;
 }
@@ -606,17 +691,12 @@ export function extractCertificateOcr(
     };
   }
 
-  const candidateName = extractCandidateName(text);
-  const trfNumber = extractTrfNumber(text);
-  // TOEIC reports use a bare "date:" label; the lookahead stops it from
-  // stealing "date of birth".
-  const testDate = extractDateAfterLabel(
-    text,
-    /(?:test\s*date|date\s*of\s*test|exam\s*date|date(?!\s*of\s*birth))\s*[:-]?\s*([^\n]{0,40})/i,
-  );
-  const dateOfBirth = extractDateAfterLabel(
-    text,
-    /(?:date\s*of\s*birth|dob|birth\s*date)\s*[:-]?\s*([^\n]{0,40})/i,
+  const toeic = documentType === 'TOEIC' ? extractToeicMetadata(ocrRawText ?? '', text) : null;
+  const candidateName = toeic ? toeic.candidateName : extractCandidateName(text);
+  const trfNumber = toeic ? toeic.reportNumber : extractTrfNumber(text);
+  const testDate = toeic ? toeic.testDate : extractTestDate(text, documentType);
+  const dateOfBirth = toeic ? toeic.dateOfBirth : extractDateAfterLabel(
+    text, /(?:date\s*of\s*birth|dob|birth\s*date)\s*[:-]?\s*([^\n]{0,40})/i,
   );
   const testType = extractTestType(text);
   const issuingOrganization = extractIssuingOrganization(text);
@@ -666,4 +746,106 @@ export function certificateDisplayNameFromOcr(
     return 'TOEIC Listening & Reading — Score Report';
   }
   return fallbackFileName.replace(/\.[^.]+$/, '').slice(0, 255);
+}
+
+export function recoverMissingToeicScores(
+  previous: CertificateOcrData | null,
+  rawText: string | null,
+): CertificateOcrData | null {
+  if (!rawText || previous?.document_type !== 'TOEIC') return previous;
+  const { scores } = previous;
+  if (scores.listening != null && scores.reading != null && scores.overall != null) return previous;
+
+  const recovered = extractToeicScores(flattenMarkdownTables(rawText));
+  const listening = scores.listening ?? recovered.listening;
+  const reading = scores.reading ?? recovered.reading;
+  const overall = scores.overall ?? recovered.overall;
+  if (listening == null || reading == null || overall == null || listening + reading !== overall) {
+    return previous;
+  }
+
+  return {
+    ...previous,
+    scores: { ...scores, listening, reading, overall },
+    extraction_warnings: previous.extraction_warnings.filter((warning) =>
+      !['MISSING_OVERALL', 'MISSING_COMPONENT_SCORES', 'INCOMPLETE_COMPONENT_SCORES', 'OVERALL_INCONSISTENT'].includes(warning),
+    ),
+  };
+}
+
+export function recoverPendingCertificateOcr(
+  previous: CertificateOcrData | null,
+  rawText: string | null,
+): CertificateOcrData | null {
+  const recovered = recoverMissingToeicScores(previous, rawText);
+  if (!rawText || !recovered || recovered.document_type === 'UNKNOWN') return recovered;
+  const text = flattenMarkdownTables(rawText);
+  const toeic = recovered.document_type === 'TOEIC' ? extractToeicMetadata(rawText, text) : null;
+  const testDate = recovered.test_date ?? field(toeic ? toeic.testDate : extractTestDate(text, recovered.document_type));
+  const candidate = recovered.candidate_name ?? field(toeic?.candidateName);
+  return {
+    ...recovered,
+    test_date: testDate,
+    candidate_name: candidate,
+    test_report_form_number: recovered.test_report_form_number ?? field(toeic?.reportNumber),
+    date_of_birth: recovered.date_of_birth ?? field(toeic?.dateOfBirth),
+    extraction_warnings: recovered.extraction_warnings.filter((warning) =>
+      !(warning === 'MISSING_TEST_DATE' && testDate) &&
+      !(warning === 'MISSING_CANDIDATE_NAME' && candidate),
+    ),
+  };
+}
+
+export function extractCertificateDetails(rawText: string) {
+  const text = flattenMarkdownTables(rawText).normalize('NFC');
+  const ocr = extractCertificateOcr(text);
+  const name = text.match(
+    /^(?:certificate\s+(?:name|title)|course\s+name|tên\s+chứng\s+chỉ)[ \t]*[:：-][ \t]*([^\r\n]+)/im,
+  )?.[1]?.trim();
+  const heading = text.match(
+    /^(?:certificate\s+of\s+(?:completion|achievement|participation|attendance|recognition)|chứng\s+(?:chỉ|nhận)\s+[^\r\n]+)\s*$/im,
+  )?.[0]?.trim();
+  const type =
+    ocr.document_type === 'IELTS_TRF'
+      ? ocr.test_type
+        ? certificateDisplayNameFromOcr(ocr, '')
+        : 'IELTS — Test Report Form'
+      : ocr.document_type === 'TOEIC'
+        ? 'TOEIC — Score Report'
+        : null;
+  const issuer = text.match(
+    /^(?:issued\s+by|issuer|issuing\s+organi[sz]ation|đơn\s+vị\s+cấp|cấp\s+bởi)[ \t]*[:：-][ \t]*([^\r\n]+)/im,
+  )?.[1]?.trim();
+  const recognizedIssuer = ocr.issuing_organization?.value;
+  const knownIssuer =
+    ocr.document_type !== 'UNKNOWN' &&
+    (recognizedIssuer !== 'ETS' || /\bETS\b/i.test(text))
+      ? recognizedIssuer
+      : null;
+
+  function readDate(labels: RegExp): string | null {
+    const match = text.match(labels);
+    if (!match) return null;
+    const [, label, value] = match;
+    const dayFirst = /^(?:ngày|có)/i.test(label);
+    const date = normalizeDate(value, dayFirst || undefined);
+    const numeric = /^(\d{1,2})[-/.](\d{1,2})[-/.]\d{4}$/.exec(value.trim());
+    if (
+      !dayFirst && numeric && Number(numeric[1]) <= 12 &&
+      Number(numeric[2]) <= 12 && Number(numeric[1]) !== Number(numeric[2])
+    ) {
+      return null;
+    }
+    return date && parseCertificateTestDate(date) ? date : null;
+  }
+
+  const issuedAt = readDate(/^(date\s+of\s+issu(?:e|ance)|issue[d]?\s+date|issued\s+on|ngày\s+cấp)\s*[:：-]?\s*([^\r\n]+)/im);
+  const expiresAt = readDate(/^(expir(?:y|ation)\s+date|expires\s+on|valid\s+(?:until|through)|ngày\s+hết\s+hạn|có\s+hiệu\s+lực\s+đến)\s*[:：-]?\s*([^\r\n]+)/im);
+
+  return {
+    certificateName: (name || type || heading)?.slice(0, 255) ?? null,
+    issuer: (issuer || knownIssuer)?.slice(0, 255) ?? null,
+    issuedAt,
+    expiresAt: issuedAt && expiresAt && expiresAt < issuedAt ? null : expiresAt,
+  };
 }

@@ -1,6 +1,7 @@
 import { useParams, useNavigate } from "react-router";
 import {
   Edit,
+  Eye,
   BookOpen,
   Clock,
   Users,
@@ -20,14 +21,11 @@ import { Card, CardContent } from "@fe/components/ui/card";
 import { Skeleton } from "@fe/components/ui/skeleton";
 import { Separator } from "@fe/components/ui/separator";
 import { CourseDate } from "@/features/courses/components/course-date";
+import { canEditCourseContent } from "@fe/lib/course-editing";
 
 function formatPrice(price: number): string {
   if (price <= 0) return "Miễn phí";
   return `${Number(price).toLocaleString("vi-VN")}đ`;
-}
-
-function canEditCourse(status?: number): boolean {
-  return status !== 2 && status !== 6 && status !== 7;
 }
 
 function formatDuration(seconds: number): string {
@@ -93,7 +91,7 @@ export default function CourseOverviewTab() {
   if (!course) return null;
 
   const statusCfg = COURSE_STATUS_CONFIG[course.status];
-  const editable = canEditCourse(course.status);
+  const editable = canEditCourseContent(course.status, course.publishedAt);
   const sections = course.sections ?? [];
   const allLessons = sections.flatMap((s: any) => s.lessons ?? []);
   const totalLessons = allLessons.length;
@@ -172,11 +170,10 @@ export default function CourseOverviewTab() {
                 variant="outline"
                 size="sm"
                 onClick={() => navigate(`/courses/${courseId}/edit`)}
-                disabled={!editable}
                 className="shrink-0 h-8"
               >
-                <Edit className="h-3.5 w-3.5 mr-1.5" />
-                {editable ? "Chỉnh sửa" : "Đang chờ duyệt"}
+                {editable ? <Edit className="mr-1.5 size-3.5" /> : <Eye className="mr-1.5 size-3.5" />}
+                {editable ? "Chỉnh sửa" : "Xem khóa học"}
               </Button>
             </div>
           </CardContent>
@@ -290,9 +287,9 @@ export default function CourseOverviewTab() {
               <div className="px-5 py-10 text-center">
                 <BookOpen className="h-8 w-8 text-muted-foreground/40 mx-auto mb-2" />
                 <p className="text-sm text-muted-foreground">Chưa có chương trình học</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Nhấn "Chỉnh sửa" để thêm chương và bài học.
-                </p>
+                {editable && (
+                  <p className="mt-1 text-xs text-muted-foreground">Nhấn “Chỉnh sửa” để thêm chương và bài học.</p>
+                )}
               </div>
             )}
           </CardContent>

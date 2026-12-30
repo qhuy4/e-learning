@@ -5,6 +5,8 @@ import { UserOrmEntity } from '@/modules/users/infrastructure/entity/user.orm.en
 import { IUserRepository } from '@/modules/users/domain/repository/user.repository';
 import { User } from '@/modules/users/domain/entity/user.entity';
 import { UserMapper } from '@/modules/users/infrastructure/mapper/user.mapper';
+import { UserRole } from '@/modules/users/domain/enum/user.role';
+import { ApprovalStatus } from '@/modules/instructors/domain/enum/instructor-profile.status';
 
 export interface FindUsersOptions {
   page: number;
@@ -36,6 +38,20 @@ export class UserRepository implements IUserRepository {
     return UserMapper.toDomain(entity);
   }
 
+  /**
+   * Tìm user có đúng tên hiển thị (không phân biệt hoa/thường).
+   * users.name có unique constraint -> đăng ký cần kiểm tra trước để trả
+   * 409 thân thiện thay vì 500 lộ raw duplicate-key (bug N1).
+   */
+  async findByName(name: string): Promise<User | null> {
+    const entity = await this.repository
+      .createQueryBuilder('user')
+      .where('UPPER(user.name) = UPPER(:name)', { name: name.trim() })
+      .getOne();
+
+    return entity ? UserMapper.toDomain(entity) : null;
+  }
+
   async findById(id: number): Promise<User | null> {
     const entity = await this.repository.findOne({
       where: {
@@ -56,14 +72,20 @@ export class UserRepository implements IUserRepository {
   async save(user: User): Promise<User> {
     const entity = UserMapper.toPersistence(user);
 
-    try {
-      const savedEntity = await this.repository.save(entity);
-
-      return UserMapper.toDomain(savedEntity);
-    } catch (error) {
-      console.error(error);
-      throw error;
+    if (user.role !== UserRole.INSTRUCTOR) {
+      return UserMapper.toDomain(await this.repository.save(entity));
     }
+
+    return this.repository.manager.transaction(async (manager) => {
+      const saved = await manager.getRepository(UserOrmEntity).save(entity);
+      await manager.query(
+        `INSERT INTO instructor_profiles (user_id, approval_status)
+         VALUES ($1, $2)
+         ON CONFLICT (user_id) DO NOTHING`,
+        [saved.id, ApprovalStatus.PENDING],
+      );
+      return UserMapper.toDomain(saved);
+    });
   }
 
   async delete(user: User): Promise<void> {
@@ -75,11 +97,7 @@ export class UserRepository implements IUserRepository {
   }
 
   async create(user: User): Promise<User> {
-    const entity = UserMapper.toPersistence(user);
-
-    const savedEntity = await this.repository.save(entity);
-
-    return UserMapper.toDomain(savedEntity);
+    return this.save(user);
   }
 
   async findAll(

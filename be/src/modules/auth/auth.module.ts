@@ -26,8 +26,10 @@ import { RefreshSession } from '@/modules/auth/infrastructure/refresh-session.en
 import { RefreshSessionRepository } from '@/modules/auth/infrastructure/repository/refresh-session.repository';
 import { RefreshTokenHandler } from '@/modules/auth/application/command-handler/refresh-token.handler';
 import { LogoutHandler } from '@/modules/auth/application/command-handler/logout.handler';
+import { GoogleLoginHandler } from '@/modules/auth/application/command-handler/google-login.handler';
 import { AuthSecurityController } from '@/modules/auth/presentation/controllers/auth-security.controller';
 import { PasswordRecoveryService } from '@/modules/auth/services/password-recovery.service';
+import { GoogleAuthService } from '@/modules/auth/services/google-auth.service';
 
 @Module({
   imports: [
@@ -70,6 +72,8 @@ import { PasswordRecoveryService } from '@/modules/auth/services/password-recove
     RefreshSessionRepository,
     RefreshTokenHandler,
     LogoutHandler,
+    GoogleLoginHandler,
+    GoogleAuthService,
   ],
   exports: [AuthService, MailService, JwtModule, PassportModule],
 })

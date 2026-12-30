@@ -1,61 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { earningsService } from "@/features/earnings/services/earnings.service";
 
+type RevenueListParams = Parameters<typeof earningsService.listRevenueSplits>[0];
+type PayoutListParams = Parameters<typeof earningsService.listPayouts>[0];
+
 export const earningsKeys = {
   all: ["earnings"] as const,
   revenueSplits: () => [...earningsKeys.all, "revenue-splits"] as const,
-  revenueSplitList: (
-    page: number,
-    limit: number,
-    instructorId?: number,
-    courseId?: number,
-    payoutStatus?: string,
-    sortBy?: string,
-    sortOrder?: string,
-  ) =>
-    [
-      ...earningsKeys.revenueSplits(),
-      { page, limit, instructorId, courseId, payoutStatus, sortBy, sortOrder },
-    ] as const,
+  revenueSplitList: (params: RevenueListParams) =>
+    [...earningsKeys.revenueSplits(), params] as const,
   revenueSummary: (instructorId?: number) =>
     [...earningsKeys.all, "revenue-summary", { instructorId }] as const,
   payouts: () => [...earningsKeys.all, "payouts"] as const,
-  payoutList: (
-    page: number,
-    limit: number,
-    instructorId?: number,
-    status?: number,
-    sortBy?: string,
-    sortOrder?: string,
-  ) =>
-    [
-      ...earningsKeys.payouts(),
-      { page, limit, instructorId, status, sortBy, sortOrder },
-    ] as const,
+  payoutList: (params: PayoutListParams) =>
+    [...earningsKeys.payouts(), params] as const,
   payoutDetail: (id: string) => [...earningsKeys.payouts(), id] as const,
 };
 
-export function useRevenueSplits(
-  page: number,
-  limit: number,
-  instructorId?: number,
-  courseId?: number,
-  payoutStatus?: string,
-  sortBy?: string,
-  sortOrder?: "asc" | "desc",
-) {
+export function useRevenueSplits(params: RevenueListParams) {
   return useQuery({
-    queryKey: earningsKeys.revenueSplitList(page, limit, instructorId, courseId, payoutStatus, sortBy, sortOrder),
-    queryFn: () =>
-      earningsService.listRevenueSplits({
-        page,
-        limit,
-        instructorId,
-        courseId,
-        payoutStatus,
-        sortBy,
-        sortOrder,
-      }),
+    queryKey: earningsKeys.revenueSplitList(params),
+    queryFn: () => earningsService.listRevenueSplits(params),
   });
 }
 
@@ -66,25 +31,10 @@ export function useRevenueSummary(instructorId?: number) {
   });
 }
 
-export function usePayouts(
-  page: number,
-  limit: number,
-  instructorId?: number,
-  status?: number,
-  sortBy?: string,
-  sortOrder?: "asc" | "desc",
-) {
+export function usePayouts(params: PayoutListParams) {
   return useQuery({
-    queryKey: earningsKeys.payoutList(page, limit, instructorId, status, sortBy, sortOrder),
-    queryFn: () =>
-      earningsService.listPayouts({
-        page,
-        limit,
-        instructorId,
-        status,
-        sortBy,
-        sortOrder,
-      }),
+    queryKey: earningsKeys.payoutList(params),
+    queryFn: () => earningsService.listPayouts(params),
   });
 }
 

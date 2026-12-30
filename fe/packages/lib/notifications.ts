@@ -29,7 +29,6 @@ export const NotificationType = {
   BOOKING_CREATED: "booking.created",
   BOOKING_CONFIRMED: "booking.confirmed",
   BOOKING_CANCELLED: "booking.cancelled",
-  BOOKING_COMPLETED: "booking.completed",
   BOOKING_REMINDER: "booking.reminder",
 
   QUESTION_CREATED: "question.created",
@@ -49,7 +48,9 @@ export const NotificationType = {
 
   ACHIEVEMENT_AWARDED: "achievement.awarded",
 
-  SUBSCRIPTION_EXPIRING: "subscription.expiring",
+  BLOG_APPROVED: "blog.approved",
+  BLOG_REJECTED: "blog.rejected",
+  BLOG_EDITED: "blog.edited",
 } as const;
 
 export type NotificationTypeValue =
@@ -80,7 +81,6 @@ export const NOTIFICATION_TYPE_LABELS: Record<string, string> = {
   [NotificationType.BOOKING_CREATED]: "Lịch hẹn mới",
   [NotificationType.BOOKING_CONFIRMED]: "Lịch hẹn xác nhận",
   [NotificationType.BOOKING_CANCELLED]: "Lịch hẹn bị huỷ",
-  [NotificationType.BOOKING_COMPLETED]: "Lịch hẹn hoàn thành",
   [NotificationType.BOOKING_REMINDER]: "Nhắc buổi học",
 
   [NotificationType.QUESTION_CREATED]: "Câu hỏi mới",
@@ -100,7 +100,9 @@ export const NOTIFICATION_TYPE_LABELS: Record<string, string> = {
 
   [NotificationType.ACHIEVEMENT_AWARDED]: "Phần thưởng mới",
 
-  [NotificationType.SUBSCRIPTION_EXPIRING]: "Gói premium sắp hết hạn",
+  [NotificationType.BLOG_APPROVED]: "Blog được duyệt",
+  [NotificationType.BLOG_REJECTED]: "Blog cần chỉnh sửa",
+  [NotificationType.BLOG_EDITED]: "Blog được admin sửa",
 };
 
 export function notificationTypeLabel(type: string): string {
@@ -202,6 +204,14 @@ function destroyHolder() {
   holder = null;
 }
 
+/**
+ * Huỷ socket hiện tại (gọi khi logout) để không giữ kết nối realtime của
+ * tài khoản cũ và không đẩy notification cho người dùng mới đăng nhập lại.
+ */
+export function resetNotificationSocket() {
+  destroyHolder();
+}
+
 export function useNotificationSocket({
   token,
   baseUrl,
@@ -235,7 +245,10 @@ export function useNotificationSocket({
       active.listeners.delete(listener);
       active.statusListeners.delete(statusListener);
       active.refs -= 1;
-      if (active.refs <= 0) destroyHolder();
+      // Chỉ huỷ khi chính holder này vẫn đang là holder hiện hành và không còn
+      // ai dùng. Nếu holder đã bị thay thế (đổi token) thì KHÔNG được đụng vào
+      // holder mới, tránh làm rớt kết nối realtime đang chạy (B8).
+      if (holder === active && active.refs <= 0) destroyHolder();
     };
   }, [token, baseUrl]);
 

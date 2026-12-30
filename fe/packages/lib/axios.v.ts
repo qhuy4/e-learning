@@ -7,8 +7,10 @@ interface RetryableRequestConfig extends InternalAxiosRequestConfig {
     _retry?: boolean;
 }
 
+const API_BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3001";
+
 const refreshClient = axios.create({
-    baseURL: import.meta.env.VITE_API_URL,
+    baseURL: API_BASE_URL,
     withCredentials: true,
 });
 
@@ -88,7 +90,7 @@ export const createApi = (
     refreshPath = "",
 ): AxiosInstance => {
     const api = axios.create({
-        baseURL: `${import.meta.env.VITE_API_URL}${prefix}`,
+        baseURL: `${API_BASE_URL}${prefix}`,
         withCredentials: true,
     });
 

@@ -1,6 +1,6 @@
-import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { Brackets, EntityManager, Repository } from 'typeorm';
 import { payoutBalance } from '../../application/instructor-revenue.sql';
 import { PaymentMethod } from '../../domain/enum/payment-method.enum';
 import { PayoutStatus } from '../../domain/enum/payout-status.enum';
@@ -30,11 +30,12 @@ export class InstructorPayoutRepository implements IInstructorPayoutRepository {
     page: number;
     limit: number;
     instructorId?: number;
+    keyword?: string;
     status?: number;
     sortBy?: string;
     sortOrder?: 'asc' | 'desc';
   }) {
-    const { page, limit, instructorId, status, sortBy, sortOrder } = options;
+    const { page, limit, instructorId, keyword, status, sortBy, sortOrder } = options;
 
     const query = this.repository
       .createQueryBuilder('p')
@@ -48,6 +49,15 @@ export class InstructorPayoutRepository implements IInstructorPayoutRepository {
 
     if (status !== undefined) {
       query.andWhere('p.status = :status', { status });
+    }
+
+    if (keyword) {
+      query.andWhere(new Brackets((where) => {
+        where
+          .where('instructor.name ILIKE :keyword')
+          .orWhere('instructor.email ILIKE :keyword')
+          .orWhere('p.transaction_ref ILIKE :keyword');
+      }), { keyword: `%${keyword.replace(/[\\%_]/g, '\\$&')}%` });
     }
 
     const sortableColumns: Record<string, string> = {
@@ -106,6 +116,9 @@ export class InstructorPayoutRepository implements IInstructorPayoutRepository {
     const [selected] = start && end
       ? await manager.query(payoutBalance, [userId, start, end, excludeId ?? null])
       : [total];
+    if (!selected && excludeId == null) {
+      throw new BadRequestException('Bạn chưa có doanh thu khả dụng sau hoa hồng trong kỳ này.');
+    }
     if (!total || !selected || Number(selected.net) > Number(total.net)) {
       throw new ConflictException('Không đủ số dư sau hoa hồng trong kỳ này. Vui lòng kiểm tra các yêu cầu rút tiền trước đó.');
     }

@@ -1,8 +1,8 @@
-import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
+import { IQueryHandler, QueryBus, QueryHandler } from '@nestjs/cqrs';
 import { Inject, HttpStatus } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
-import { GetMyOrderByIdQuery } from '@/modules/orders/application/query/get-my-order-by-id.query';
+import { GetMyOrderByIdQuery, GetMyPendingCourseOrderQuery } from '@/modules/orders/application/query/get-my-order-by-id.query';
 import {
   ORDER_REPOSITORY,
   IOrderRepository,
@@ -28,7 +28,10 @@ export class GetMyOrderByIdHandler
     }
 
     const [payment] = await this.dataSource.query(
-      'SELECT status FROM payments WHERE order_id=$1 ORDER BY id DESC LIMIT 1',
+      `SELECT id, status, gateway,
+         checkout_url IS NOT NULL AND (checkout_expires_at IS NULL OR checkout_expires_at > NOW()) AS checkout_open
+       FROM payments WHERE order_id=$1
+       ORDER BY (status='3') DESC, (status IN ('1','2')) DESC, id DESC LIMIT 1`,
       [order.id],
     );
     return {
@@ -39,17 +42,42 @@ export class GetMyOrderByIdHandler
       total: order.total,
       currency: order.currency,
       status: order.status,
+      paymentId: payment ? Number(payment.id) : null,
       paymentStatus: payment ? Number(payment.status) : null,
+      paymentGateway: payment?.gateway ?? null,
+      paymentCheckoutOpen: payment?.checkout_open ?? false,
       paidAt: order.paidAt,
       createdAt: order.createdAt,
       items: (order.items ?? []).map((item: any) => ({
         id: item.id,
         courseId: item.courseId,
+        courseSlug: item.course?.slug ?? null,
         courseTitle: item.course?.title ?? '',
         courseThumbnail: item.course?.thumbnail ?? null,
         unitPrice: item.unitPrice,
         finalPrice: item.finalPrice,
       })),
     };
+  }
+}
+
+@QueryHandler(GetMyPendingCourseOrderQuery)
+export class GetMyPendingCourseOrderHandler implements IQueryHandler<GetMyPendingCourseOrderQuery> {
+  constructor(private readonly dataSource: DataSource, private readonly queries: QueryBus) {}
+
+  async execute({ data: { userId, courseId } }: GetMyPendingCourseOrderQuery) {
+    const [pending] = await this.dataSource.query(
+      `SELECT o.id FROM orders o JOIN order_items item ON item.order_id=o.id
+       WHERE o.user_id=$1 AND o.status='1' AND item.course_id=$2
+         AND NOT EXISTS (SELECT 1 FROM order_items other WHERE other.order_id=o.id AND other.id<>item.id)
+         AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.user_id=$1 AND e.course_id=$2
+           AND e.status IN (1,2) AND e.deleted_at IS NULL)
+       ORDER BY EXISTS (SELECT 1 FROM payments p WHERE p.order_id=o.id AND p.status IN ('1','2','3')) DESC,
+         EXISTS (SELECT 1 FROM payments p WHERE p.order_id=o.id) DESC, o.id DESC LIMIT 1`,
+      [userId, courseId],
+    );
+    if (!pending) return null;
+    const order = await this.queries.execute(new GetMyOrderByIdQuery({ userId, id: Number(pending.id) }));
+    return order.status === 1 ? order : null;
   }
 }

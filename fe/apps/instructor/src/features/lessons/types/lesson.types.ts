@@ -32,6 +32,18 @@ export interface Lesson {
   thumbnail?: File | string;
 }
 
+export interface LessonDetail extends Omit<Lesson, 'duration' | 'content' | 'videoSource' | 'thumbnail'> {
+  id: string | number;
+  duration: number | null;
+  content: string | null;
+  videoSource: string | null;
+  thumbnail: string | null;
+  courseId?: string | number | null;
+  courseTitle?: string | null;
+  sectionTitle?: string | null;
+  canEditContent?: boolean;
+}
+
 export interface LessonMaterial {
   id: number;
   lessonId: number;

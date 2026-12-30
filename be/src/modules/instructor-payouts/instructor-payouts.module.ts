@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CqrsModule } from '@nestjs/cqrs';
-import { HttpModule } from '@nestjs/axios';
 
 import { RevenueSplitOrmEntity } from '@/modules/instructor-payouts/infrastructure/entity/revenue-split.orm-entity';
 import { InstructorPayoutOrmEntity } from '@/modules/instructor-payouts/infrastructure/entity/instructor-payout.orm-entity';
@@ -31,9 +30,6 @@ import { AdminPayoutsController } from '@/modules/instructor-payouts/presentatio
 import { AdminPayoutAccountsController } from '@/modules/instructor-payouts/presentation/admin-payout-accounts.controller';
 import { InstructorPayoutController } from '@/modules/instructor-payouts/presentation/instructor-payout.controller';
 
-import { CasConfig } from '@/modules/instructor-payouts/infrastructure/cas/cas.config';
-import { CasService } from '@/modules/instructor-payouts/infrastructure/cas/cas.service';
-
 const QueryHandlers = [
   GetAdminRevenueSplitsHandler,
   GetAdminRevenueSummaryHandler,
@@ -53,9 +49,6 @@ const CommandHandlers = [
 @Module({
   imports: [
     CqrsModule,
-    HttpModule.register({
-      timeout: 15000,
-    }),
     TypeOrmModule.forFeature([
       RevenueSplitOrmEntity,
       InstructorPayoutOrmEntity,
@@ -80,8 +73,6 @@ const CommandHandlers = [
       provide: PAYOUT_ACCOUNT_REPOSITORY,
       useExisting: PayoutAccountRepository,
     },
-    CasConfig,
-    CasService,
     ...QueryHandlers,
     ...CommandHandlers,
   ],

@@ -17,6 +17,8 @@ export interface CourseQuestionAnswerRef {
   userId: number;
   content: string;
   status: number;
+  isAccepted: boolean;
+  acceptedAt: Date | null;
   createdAt: Date | null;
   user?: CourseQuestionUserRef;
 }

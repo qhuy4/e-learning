@@ -235,7 +235,7 @@ export function SortableSection({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => navigate(`/lessons/create?sectionId=${section.id}`)}
+                onClick={() => navigate(`/lessons/create?sectionId=${section.id}&courseId=${courseId}`)}
                 className="rounded-md text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 shadow-sm"
               >
                 <Plus className="h-4 w-4 mr-1.5" />

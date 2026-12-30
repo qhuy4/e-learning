@@ -44,13 +44,4 @@ export const adminCourseService = {
         return response.data.data;
     },
 
-    async toggleLessonPreview(lessonId: string, isPreview: boolean) {
-        const response = await adminApi.patch(`/courses/lessons/${lessonId}/preview`, {isPreview});
-        return response.data;
-    },
-
-    async toggleLessonStatus(lessonId: string, status: number) {
-        const response = await adminApi.patch(`/courses/lessons/${lessonId}/status`, {status});
-        return response.data;
-    },
 };

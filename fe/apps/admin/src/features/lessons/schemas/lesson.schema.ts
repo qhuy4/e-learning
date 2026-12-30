@@ -6,10 +6,10 @@ export const lessonSchema = z.object({
     .trim()
     .min(1, "Vui lòng nhập tên bài học.")
     .max(255, "Tên bài học không được vượt quá 255 ký tự."),
-  duration: z.coerce.number().min(0, "Thời lượng phải lớn hơn hoặc bằng 0.").optional(),
+  duration: z.number().int("Thời lượng phải là số giây nguyên.").min(0, "Thời lượng phải lớn hơn hoặc bằng 0.").optional(),
 });
 
-export const validateLesson = (data: any) => {
+export const validateLesson = (data: z.input<typeof lessonSchema>) => {
   const result = lessonSchema.safeParse(data);
   if (!result.success) {
     return result.error.issues[0].message;

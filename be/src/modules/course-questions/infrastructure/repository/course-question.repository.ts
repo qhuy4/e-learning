@@ -117,6 +117,47 @@ export class CourseQuestionRepository implements ICourseQuestionRepository {
     return answer;
   }
 
+  async acceptAnswer(questionId: number, answerId: number, accept: boolean) {
+    return this.repository.manager.transaction(async (manager) => {
+      const answers = manager.getRepository(CourseQuestionAnswerOrmEntity);
+      const target = await answers.findOne({
+        where: { id: String(answerId), questionId: String(questionId), status: 1 },
+      });
+      if (!target) return null;
+
+      if (accept) {
+        const changed = !target.isAccepted;
+        // Mỗi câu hỏi chỉ giữ tối đa 1 câu trả lời được chấp nhận.
+        await answers.update(
+          { questionId: String(questionId), isAccepted: true },
+          { isAccepted: false, acceptedAt: null },
+        );
+        if (changed) {
+          await answers.update(String(answerId), {
+            isAccepted: true,
+            acceptedAt: new Date(),
+          });
+          await manager
+            .getRepository(CourseQuestionOrmEntity)
+            .update(String(questionId), { lastActivityAt: new Date() });
+        }
+        return { answererId: Number(target.userId), answerId, changed };
+      }
+
+      const changed = target.isAccepted;
+      if (changed) {
+        await answers.update(String(answerId), {
+          isAccepted: false,
+          acceptedAt: null,
+        });
+        await manager
+          .getRepository(CourseQuestionOrmEntity)
+          .update(String(questionId), { lastActivityAt: new Date() });
+      }
+      return { answererId: Number(target.userId), answerId, changed };
+    });
+  }
+
   async deleteAnswer(id: number) {
     await this.answerRepository.delete(id.toString());
   }

@@ -11,6 +11,7 @@ import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
 import { RolesGuard } from '@/common/guards/roles.guard';
 import { Roles } from '@/common/decorators/roles.decorator';
 import { Role } from '@/common/enum/role.enum';
+import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { NotificationRepository } from '@/modules/notifications/infrastructure/repository/notification.repository';
 import { AppException } from '@/common/exception/app.exception';
 import { ErrorCode } from '@/common/enum/error-code.enum';
@@ -28,19 +29,31 @@ export class AdminNotificationsController {
     @Query('type') type?: string,
     @Query('isRead') isRead?: string,
     @Query('keyword') keyword?: string,
+    @Query('scope') scope?: string,
+    @CurrentUser('id') adminId?: number,
   ) {
+    // scope=mine -> chỉ notification của chính admin; mặc định = toàn hệ thống
+    // (tab "Quản lý thông báo hệ thống"). FE hiện dùng endpoint user-scoped
+    // cho "mine", tham số này để API nhất quán và an toàn khi gọi thẳng.
     return this.notificationRepository.findAll({
       page: page ? parseInt(page, 10) : 1,
       limit: limit ? parseInt(limit, 10) : 10,
       type,
       isRead: isRead !== undefined ? isRead === 'true' : undefined,
       keyword,
+      recipientIds: scope === 'mine' && adminId ? [adminId] : undefined,
     });
   }
 
   @Get('unread-count')
-  async unreadCount() {
-    return this.notificationRepository.countUnread();
+  async unreadCount(
+    @Query('scope') scope?: string,
+    @CurrentUser('id') adminId?: number,
+  ) {
+    // Giống findAll: scope=mine -> đếm cho riêng admin, mặc định = cả hệ thống.
+    return this.notificationRepository.countUnread(
+      scope === 'mine' && adminId ? [adminId] : undefined,
+    );
   }
 
   @Get(':id')
@@ -62,8 +75,10 @@ export class AdminNotificationsController {
   }
 
   @Patch('read-all')
-  async markAllAsRead() {
-    return this.notificationRepository.markAllAsRead();
+  async markAllAsRead(@CurrentUser('id') adminId: number) {
+    // Chỉ đánh dấu đã đọc cho CHÍNH admin đang đăng nhập. Không bao giờ
+    // để trống phạm vi -> tránh UPDATE toàn bộ bảng notifications (B1).
+    return this.notificationRepository.markAllAsRead([adminId]);
   }
 
   @Delete(':id')

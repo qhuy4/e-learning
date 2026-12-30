@@ -4,6 +4,7 @@ export class GetPaymentsQuery {
       page: number;
       limit: number;
       orderId?: number;
+      keyword?: string;
       status?: number;
       sortBy?: string;
       gateway?: string;

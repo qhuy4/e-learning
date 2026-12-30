@@ -1,9 +1,9 @@
 import { useParams, useNavigate } from "react-router-dom";
 import { useBooking, useUpdateBookingStatus, useDeleteBooking } from "@/features/bookings/hooks/use-bookings";
-import { bookingStatusLabel, bookingStatusColor, type BookingStatus } from "@/features/bookings/types/booking";
+import { BookingPaymentStatus, BookingStatus, bookingStatusLabel, bookingStatusColor } from "@/features/bookings/types/booking";
 import { Button } from "@fe/components/ui/button";
 import { Badge } from "@fe/components/ui/badge";
-import { ArrowLeft, Trash2, CheckCircle, XCircle, Clock } from "lucide-react";
+import { ArrowLeft, Trash2, CheckCircle, XCircle } from "lucide-react";
 import { toast } from "sonner";
 
 export default function BookingDetailPage() {
@@ -13,7 +13,7 @@ export default function BookingDetailPage() {
   const updateStatusMutation = useUpdateBookingStatus();
   const deleteMutation = useDeleteBooking();
 
-  const handleStatusUpdate = (status: number) => {
+  const handleStatusUpdate = (status: BookingStatus) => {
     updateStatusMutation.mutate(
       { id: Number(id), status },
       {
@@ -53,7 +53,8 @@ export default function BookingDetailPage() {
     );
   }
 
-  const status = booking.status as BookingStatus;
+  const status = booking.status;
+  const awaitingPayment = status === BookingStatus.PENDING && booking.paymentStatus !== BookingPaymentStatus.PAID;
 
   return (
     <div className="p-6 space-y-6">
@@ -69,43 +70,24 @@ export default function BookingDetailPage() {
           </Button>
         </div>
         <div className="flex items-center gap-2">
-          {status === 0 && (
-            <>
-              <Button
-                size="sm"
-                onClick={() => handleStatusUpdate(1)}
-                disabled={updateStatusMutation.isPending}
-              >
-                <CheckCircle className="h-4 w-4 mr-1" /> Xác nhận
-              </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => handleStatusUpdate(2)}
-                disabled={updateStatusMutation.isPending}
-              >
-                <XCircle className="h-4 w-4 mr-1" /> Hủy
-              </Button>
-            </>
+          {status === BookingStatus.PENDING && (
+            <Button
+              size="sm"
+              onClick={() => handleStatusUpdate(BookingStatus.CONFIRMED)}
+              disabled={updateStatusMutation.isPending || awaitingPayment}
+            >
+              <CheckCircle className="h-4 w-4 mr-1" /> Xác nhận
+            </Button>
           )}
-          {status === 1 && (
-            <>
-              <Button
-                size="sm"
-                onClick={() => handleStatusUpdate(3)}
-                disabled={updateStatusMutation.isPending}
-              >
-                <Clock className="h-4 w-4 mr-1" /> Hoàn thành
-              </Button>
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={() => handleStatusUpdate(2)}
-                disabled={updateStatusMutation.isPending}
-              >
-                <XCircle className="h-4 w-4 mr-1" /> Hủy
-              </Button>
-            </>
+          {(status === BookingStatus.PENDING || status === BookingStatus.CONFIRMED) && (
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => handleStatusUpdate(BookingStatus.CANCELLED)}
+              disabled={updateStatusMutation.isPending}
+            >
+              <XCircle className="h-4 w-4 mr-1" /> Hủy
+            </Button>
           )}
           <Button variant="destructive" size="sm" onClick={handleDelete} disabled={deleteMutation.isPending}>
             <Trash2 className="h-4 w-4 mr-1" /> Xóa
@@ -119,6 +101,9 @@ export default function BookingDetailPage() {
           {bookingStatusLabel[status]}
         </Badge>
       </div>
+      {awaitingPayment && (
+        <p className="text-sm text-muted-foreground">Có thể xác nhận lịch sau khi học viên hoàn tất thanh toán.</p>
+      )}
 
       <div className="rounded-xl border bg-card">
         <div className="px-6 py-4 border-b">

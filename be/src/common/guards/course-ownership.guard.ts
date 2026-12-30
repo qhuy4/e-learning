@@ -10,6 +10,8 @@ import { LessonMaterialOrmEntity } from '@/modules/lessons/infrastructure/entity
 type CourseScope = 'course' | 'section' | 'lesson' | 'material';
 const COURSE_SCOPE = 'course-ownership-scope';
 export const RequireCourseOwnership = (scope: CourseScope) => SetMetadata(COURSE_SCOPE, scope);
+const COURSE_CONTENT_WRITE = 'course-content-write';
+export const RequireCourseContentWrite = () => SetMetadata(COURSE_CONTENT_WRITE, true);
 
 @Injectable()
 export class CourseOwnershipGuard implements CanActivate {
@@ -20,11 +22,18 @@ export class CourseOwnershipGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<{
       user?: { id: number; role: UserRole };
       params: Record<string, string>;
+      method: string;
     }>();
     const user = request.user;
     if (!scope || !user || !Number.isSafeInteger(Number(user.id)) || Number(user.id) <= 0 ||
         ![UserRole.ADMIN, UserRole.INSTRUCTOR].includes(Number(user.role))) {
       throw new ForbiddenException('Bạn không có quyền quản lý khóa học.');
+    }
+
+    const writesContent = this.reflector.get<boolean>(COURSE_CONTENT_WRITE, context.getHandler())
+      || (scope !== 'course' && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method));
+    if (Number(user.role) === UserRole.ADMIN && writesContent) {
+      throw new ForbiddenException('Quản trị viên chỉ được xem nội dung bài học.');
     }
 
     const params = request.params;

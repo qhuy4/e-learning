@@ -120,15 +120,15 @@ function reviewedOcrInput(
 
 function getErrorMessage(error: unknown, fallback: string) {
   const err = error as {
-    response?: { data?: { error?: { message?: string }; message?: string } };
+    response?: { data?: { error?: { code?: string; message?: string; details?: unknown }; message?: string } };
     message?: string;
   };
-  return (
-    err.response?.data?.error?.message ||
-    err.response?.data?.message ||
-    err.message ||
-    fallback
-  );
+  const apiError = err.response?.data?.error;
+  if (apiError?.code === "INTERNAL_SERVER_ERROR") return "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau.";
+  const detail = Array.isArray(apiError?.details)
+    ? apiError.details.find((value): value is string => typeof value === "string" && value.trim() !== "")
+    : undefined;
+  return detail || apiError?.message || err.response?.data?.message || fallback;
 }
 
 function formatDate(value: string | null | undefined) {
@@ -612,8 +612,8 @@ export function InstructorApplicationDetailPage() {
               ) : (
                 <div className="space-y-4">
                   {application.certificates.map((certificate) => {
-                    const docType =
-                      certificate.ocrExtractedData?.document_type ?? null;
+                    const ocr = certificate.ocrExtractedData;
+                    const docType = ocr?.document_type ?? null;
                     const isToeic = docType === "TOEIC";
                     const draft = certificateDrafts[String(certificate.id)];
                     const canEditCertificate =
@@ -786,12 +786,13 @@ export function InstructorApplicationDetailPage() {
                               <div>
                                 <p className="text-sm font-semibold">Dữ liệu admin xác nhận</p>
                                 <p className="text-xs text-muted-foreground">
-                                  Kiểm tra và sửa theo file gốc trước khi duyệt.
+                                  Đối chiếu bản gốc trước khi duyệt. Các trường đã được OCR đọc sẽ bị khóa. Bạn có thể bổ sung các trường còn thiếu.
                                 </p>
                               </div>
                               <div className="space-y-1.5">
                                 <label className="text-xs font-medium">Loại chứng chỉ</label>
                                 <Select
+                                  disabled={docType != null && docType !== "UNKNOWN"}
                                   value={draft.documentType}
                                   onValueChange={(value) =>
                                     setCertificateField(
@@ -815,6 +816,7 @@ export function InstructorApplicationDetailPage() {
                                 <div className="space-y-1.5">
                                   <label className="text-xs font-medium">Tên thí sinh</label>
                                   <Input
+                                    disabled={Boolean(ocr?.candidate_name?.value.trim())}
                                     value={draft.candidateName}
                                     onChange={(event) =>
                                       setCertificateField(certificate.id, "candidateName", event.target.value)
@@ -826,15 +828,22 @@ export function InstructorApplicationDetailPage() {
                                     {draft.documentType === "TOEIC" ? "Số chứng chỉ" : "Số TRF"}
                                   </label>
                                   <Input
+                                    disabled={Boolean(ocr?.test_report_form_number?.value.trim())}
                                     value={draft.credentialNumber}
                                     onChange={(event) =>
                                       setCertificateField(certificate.id, "credentialNumber", event.target.value)
                                     }
                                   />
+                                  {draft.documentType === "TOEIC" && !ocr?.test_report_form_number?.value && (
+                                    <p className="text-xs text-muted-foreground">
+                                      Chỉ nhập nếu phiếu có in mã phiếu điểm. Số định danh của thí sinh là trường khác.
+                                    </p>
+                                  )}
                                 </div>
                                 <div className="space-y-1.5">
                                   <label className="text-xs font-medium">Ngày thi</label>
                                   <Input
+                                    disabled={Boolean(ocr?.test_date?.value)}
                                     type="date"
                                     value={draft.testDate}
                                     onChange={(event) =>
@@ -845,6 +854,7 @@ export function InstructorApplicationDetailPage() {
                                 <div className="space-y-1.5">
                                   <label className="text-xs font-medium">Đơn vị cấp</label>
                                   <Input
+                                    disabled={Boolean(ocr?.issuing_organization?.value.trim())}
                                     value={draft.issuer}
                                     onChange={(event) =>
                                       setCertificateField(certificate.id, "issuer", event.target.value)
@@ -859,6 +869,7 @@ export function InstructorApplicationDetailPage() {
                                     <div key={key} className="space-y-1">
                                       <label className="text-[11px] capitalize text-muted-foreground">{key}</label>
                                       <Input
+                                        disabled={ocr?.scores[key] != null}
                                         type="number"
                                         step={draft.documentType === "IELTS_TRF" ? "0.5" : "1"}
                                         value={draft[key]}
@@ -873,6 +884,7 @@ export function InstructorApplicationDetailPage() {
                                       <div key={key} className="space-y-1">
                                         <label className="text-[11px] capitalize text-muted-foreground">{key}</label>
                                         <Input
+                                          disabled={ocr?.scores[key] != null}
                                           type="number"
                                           step="0.5"
                                           value={draft[key]}
@@ -884,9 +896,11 @@ export function InstructorApplicationDetailPage() {
                                     ))}
                                 </div>
                               </div>
-                              <p className="text-xs text-muted-foreground">
-                                Ngày thi tương lai chỉ hiển thị cảnh báo trong dữ liệu test; không tự động thay bằng ngày tải lên.
-                              </p>
+                              {ocr?.extraction_warnings.includes("OVERALL_INCONSISTENT") && (
+                                <p className="text-xs text-amber-700 dark:text-amber-400">
+                                  Điểm tổng OCR chưa khớp với điểm thành phần. Vui lòng đối chiếu bản gốc trước khi duyệt.
+                                </p>
+                              )}
                             </div>
                           )}
                         </div>

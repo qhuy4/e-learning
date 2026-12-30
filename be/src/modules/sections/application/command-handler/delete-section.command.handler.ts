@@ -16,8 +16,7 @@ import {
 import { AppException } from '@/common/exception/app.exception';
 import { ErrorCode } from '@/common/enum/error-code.enum';
 
-// DRAFT(1), APPROVED(3), REJECTED(4), PUBLISHED(5) — chặn PENDING_REVIEW(2) & ARCHIVED(6)
-const EDITABLE_STATUSES = [1, 3, 4, 5];
+import { assertCourseContentEditable } from '@/modules/courses/application/course-content-policy';
 
 @CommandHandler(DeleteSectionCommand)
 export class DeleteSectionHandler implements ICommandHandler<DeleteSectionCommand> {
@@ -36,9 +35,7 @@ export class DeleteSectionHandler implements ICommandHandler<DeleteSectionComman
     }
 
     const course = await this.courseRepository.findById(section.courseId);
-    if (course && !EDITABLE_STATUSES.includes(course.status)) {
-      throw new AppException(ErrorCode.COURSE_NOT_EDITABLE, HttpStatus.FORBIDDEN);
-    }
+    assertCourseContentEditable(course);
 
     await this.sectionRepository.delete(command.id);
 

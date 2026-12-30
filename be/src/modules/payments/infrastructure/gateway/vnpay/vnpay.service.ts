@@ -13,6 +13,8 @@ import {
   VerifyCallbackOutput,
 } from '@/modules/payments/domain/gateway/payment-gateway.interface';
 
+const COURSE_PAYMENT_REFERENCE = /^C([1-9]\d*)P([1-9]\d*)(?:S([a-f0-9]{32}))?$/;
+
 @Injectable()
 export class VnpayService implements PaymentGatewayService {
   private readonly logger = new Logger(VnpayService.name);
@@ -35,6 +37,48 @@ export class VnpayService implements PaymentGatewayService {
       (new URL(this.payUrl).hostname === 'sandbox.vnpayment.vn'
         ? 'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction'
         : undefined);
+  }
+
+  canSettleLocalSandboxReturn(): boolean {
+    const environment = this.configService.get<string>('NODE_ENV');
+    if (environment && environment !== 'development' && environment !== 'test') {
+      return false;
+    }
+    const gateway = new URL(this.payUrl);
+    if (!URL.canParse(this.returnUrl)) return false;
+    const callback = new URL(this.returnUrl);
+    return (
+      gateway.origin === 'https://sandbox.vnpayment.vn' &&
+      ['http:', 'https:'].includes(callback.protocol) &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(callback.hostname)
+    );
+  }
+
+  private isHostedSandboxReturnEnabled(): boolean {
+    if (
+      this.configService.get<string>('VNP_SANDBOX_HOSTED_RETURN_ENABLED') !== 'true' ||
+      new URL(this.payUrl).origin !== 'https://sandbox.vnpayment.vn' ||
+      !URL.canParse(this.returnUrl)
+    ) {
+      return false;
+    }
+    const callback = new URL(this.returnUrl);
+    return callback.protocol === 'https:' && callback.pathname === '/payments/webhook/vnpay';
+  }
+
+  createCoursePaymentReference(orderId: number, paymentId: number): string {
+    const reference = `C${orderId}P${paymentId}`;
+    if (!this.isHostedSandboxReturnEnabled()) return reference;
+    return `${reference}S${crypto.randomUUID().replace(/-/g, '')}`;
+  }
+
+  canSettleCourseSandboxReturn(reference: unknown): boolean {
+    if (typeof reference !== 'string') return false;
+    const match = COURSE_PAYMENT_REFERENCE.exec(reference);
+    if (!match) return false;
+    return match[3]
+      ? this.isHostedSandboxReturnEnabled()
+      : this.canSettleLocalSandboxReturn();
   }
 
   createPaymentUrl(input: CreatePaymentInput): Promise<CreatePaymentOutput> {
@@ -182,7 +226,7 @@ export class VnpayService implements PaymentGatewayService {
 
   private paymentResult(response: Record<string, string>): VerifyCallbackOutput {
     const reference = response.vnp_TxnRef ?? '';
-    const match = /^C([1-9]\d*)P([1-9]\d*)$/.exec(reference);
+    const match = COURSE_PAYMENT_REFERENCE.exec(reference);
     const booking = /^B([1-9]\d*)$/.exec(reference);
     const legacyId = /^[1-9]\d*$/.test(reference) ? Number(reference) : 0;
     const legacyBooking = /^Thanh toan buoi hoc #\d+$/.test(response.vnp_OrderInfo ?? '');

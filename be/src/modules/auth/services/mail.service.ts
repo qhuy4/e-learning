@@ -1,6 +1,11 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
+import { emailButton, piemindEmailAttachments, renderPiEMindEmail } from '@/common/mail/piemind-email';
+import {
+  clientBaseUrl,
+  instructorBaseUrl,
+} from '@/common/utils/frontend-url.util';
 
 /**
  * Cổng nhận email đặt lại mật khẩu: app học viên hay cổng giảng viên.
@@ -69,46 +74,34 @@ export class MailService implements OnModuleInit {
     await this.transporter.sendMail({
       from: this.configService.get<string>(
         'MAIL_FROM',
-        `"E-Learning Platform" <${this.configService.get<string>('SMTP_USER')}>`,
+        `"PiEMind" <${this.configService.get<string>('SMTP_USER')}>`,
       ),
       to: email,
       subject,
       html,
+      attachments: piemindEmailAttachments(html),
     });
   }
 
   async sendEmailVerification(email: string, token: string): Promise<void> {
-    const frontendUrl = this.configService.get<string>(
-      'FRONTEND_CLIENT_URL',
-      'http://localhost:5173',
-    );
+    // N3: mặc định phải là domain thật khi chạy production (env thiếu thì
+    // email vẫn đúng), chỉ dev local mới dùng localhost.
+    const frontendUrl = clientBaseUrl();
     const verificationUrl = `${frontendUrl.replace(/\/$/, '')}/student/verify-email?token=${encodeURIComponent(token)}`;
-    const htmlContent = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px;">
-        <h2 style="color: #f38181;">Xác minh địa chỉ email</h2>
-        <p>Cảm ơn bạn đã đăng ký PiEMind. Nhấn nút bên dưới để kích hoạt tài khoản:</p>
-        <p style="margin: 28px 0;">
-          <a href="${verificationUrl}" style="background: #f38181; color: white; padding: 12px 24px; border-radius: 999px; text-decoration: none; font-weight: bold;">Xác minh email</a>
-        </p>
-        <p>Liên kết có hiệu lực trong 24 giờ. Nếu bạn không tạo tài khoản, hãy bỏ qua email này.</p>
-        <p style="word-break: break-all; color: #666; font-size: 13px;">${verificationUrl}</p>
-      </div>
-    `;
+    const htmlContent = renderPiEMindEmail(
+      'Xác minh địa chỉ email',
+      `<p>Cảm ơn bạn đã đăng ký PiEMind. Vui lòng xác minh địa chỉ email để kích hoạt tài khoản.</p>
+      ${emailButton('Xác minh email', verificationUrl, true)}
+      <p>Liên kết có hiệu lực trong 24 giờ. Nếu bạn không tạo tài khoản, hãy bỏ qua email này.</p>`,
+      'Bảo mật tài khoản',
+    );
 
     if (!this.transporter) {
       this.logger.warn(`Email verification link for ${email}: ${verificationUrl}`);
       return;
     }
 
-    await this.transporter.sendMail({
-      from: this.configService.get<string>(
-        'MAIL_FROM',
-        `"E-Learning Platform" <${this.configService.get<string>('SMTP_USER')}>`,
-      ),
-      to: email,
-      subject: 'Xác minh email - PiEMind',
-      html: htmlContent,
-    });
+    await this.sendHtml(email, 'Xác minh email — PiEMind', htmlContent);
   }
 
   async sendPasswordReset(
@@ -117,39 +110,24 @@ export class MailService implements OnModuleInit {
     audience: ResetAudience = 'client',
   ): Promise<void> {
     const isInstructorPortal = audience === 'instructor';
-    const frontendUrl = this.configService.get<string>(
-      isInstructorPortal ? 'FRONTEND_INSTRUCTOR_URL' : 'FRONTEND_CLIENT_URL',
-      isInstructorPortal ? 'http://localhost:5175' : 'http://localhost:5173',
-    );
+    const frontendUrl = isInstructorPortal ? instructorBaseUrl() : clientBaseUrl();
     const resetPath = isInstructorPortal
       ? '/reset-password'
       : '/student/reset-password';
     const resetUrl = `${frontendUrl.replace(/\/$/, '')}${resetPath}?token=${encodeURIComponent(token)}`;
-    const htmlContent = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px;">
-        <h2 style="color: #f38181;">Đặt lại mật khẩu</h2>
-        <p>Chúng tôi nhận được yêu cầu đặt lại mật khẩu PiEMind của bạn.</p>
-        <p style="margin: 28px 0;">
-          <a href="${resetUrl}" style="background: #f38181; color: white; padding: 12px 24px; border-radius: 999px; text-decoration: none; font-weight: bold;">Đặt lại mật khẩu</a>
-        </p>
-        <p>Liên kết có hiệu lực trong 1 giờ. Nếu bạn không yêu cầu thao tác này, hãy bỏ qua email.</p>
-        <p style="word-break: break-all; color: #666; font-size: 13px;">${resetUrl}</p>
-      </div>
-    `;
+    const htmlContent = renderPiEMindEmail(
+      'Đặt lại mật khẩu',
+      `<p>PiEMind đã nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn.</p>
+      ${emailButton('Đặt lại mật khẩu', resetUrl, true)}
+      <p>Liên kết có hiệu lực trong 1 giờ. Nếu bạn không yêu cầu thao tác này, hãy bỏ qua email.</p>`,
+      'Bảo mật tài khoản',
+    );
 
     if (!this.transporter) {
       this.logger.warn(`Password reset link for ${email}: ${resetUrl}`);
       return;
     }
 
-    await this.transporter.sendMail({
-      from: this.configService.get<string>(
-        'MAIL_FROM',
-        `"E-Learning Platform" <${this.configService.get<string>('SMTP_USER')}>`,
-      ),
-      to: email,
-      subject: 'Đặt lại mật khẩu - PiEMind',
-      html: htmlContent,
-    });
+    await this.sendHtml(email, 'Đặt lại mật khẩu — PiEMind', htmlContent);
   }
 }

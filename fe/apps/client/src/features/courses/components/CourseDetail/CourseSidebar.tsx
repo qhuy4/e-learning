@@ -7,12 +7,14 @@ interface CourseSidebarProps {
   course?: CourseDetail;
   isEnrolled?: boolean;
   previewMode?: boolean;
+  checkoutAction?: { href: string; label: string };
 }
 
 export const CourseSidebar = ({
   course,
   isEnrolled,
   previewMode,
+  checkoutAction,
 }: CourseSidebarProps) => {
   const sections = course?.sections || [];
   const totalLessons = sections.reduce((acc, s) => acc + (s.lessons?.length || 0), 0);
@@ -62,10 +64,10 @@ export const CourseSidebar = ({
           </Link>
         ) : isForSale ? (
           <Link
-            to={`/checkout/${course?.slug}`}
+            to={checkoutAction?.href ?? `/checkout/${course?.slug}`}
             className="w-full py-3 px-4 rounded-xl bg-piemind-pink text-white font-bold text-sm hover:bg-piemind-pink/90 transition-all shadow-[0_4px_16px_rgba(243,129,129,0.3)] hover:shadow-lg hover:shadow-piemind-pink/25 text-center"
           >
-            {Number(course?.price) === 0 ? "Đăng ký miễn phí" : "Mua ngay"}
+            {checkoutAction?.label ?? (Number(course?.price) === 0 ? "Đăng ký miễn phí" : "Mua ngay")}
           </Link>
         ) : null}
       </div>

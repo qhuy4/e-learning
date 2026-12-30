@@ -1,6 +1,8 @@
+import { PracticeChecklist } from "../../exams/components/PracticeChecklist";
+import { usePracticeEnvironment } from "../../exams/lib/use-practice-environment";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { ArrowLeft, Check, Headphones, Maximize, Play, Server, Wifi, X } from "lucide-react";
+import { ArrowLeft, Headphones, Maximize, Play, Server, Wifi, X } from "lucide-react";
 import { Button } from "@fe/components/ui/button";
 import { CandidateInfoCard } from "../components/instructions/CandidateInfoCard";
 import { ExamInstructionCard } from "../components/instructions/ExamInstructionCard";
@@ -13,29 +15,6 @@ import type { ToeicExamConfig, ToeicMode } from "../types";
 import { DEFAULT_MODE_MINUTES } from "../constants";
 import { startRouteForConfig } from "../utils";
 
-function playTestBeep(): boolean {
-  try {
-    const Ctx =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctx) return false;
-    const ctx = new Ctx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.value = 880;
-    gain.gain.setValueAtTime(0.12, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.6);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.6);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Pre-test setup + instructions: config (mode/parts/time), rules, checklist, begin. */
 export function ToeicInstructionsPage() {
   const navigate = useNavigate();
@@ -44,8 +23,7 @@ export function ToeicInstructionsPage() {
   const [beginning, setBeginning] = useState(false);
   const [beginError, setBeginError] = useState<string | null>(null);
   const [searchParams] = useSearchParams();
-  const [audioOk, setAudioOk] = useState<boolean | null>(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const { audioOk, isFullscreen, handleAudioTest, handleFullscreen } = usePracticeEnvironment();
   const online = typeof navigator !== "undefined" ? navigator.onLine : true;
 
   // Deep links from the exams page / landing:
@@ -109,21 +87,7 @@ export function ToeicInstructionsPage() {
   const withExamId = (route: string): string =>
     isApiMode && apiExam ? `${route}${route.includes("?") ? "&" : "?"}examId=${apiExam.id}` : route;
 
-  const handleAudioTest = () => setAudioOk(playTestBeep());
 
-  const handleFullscreen = async () => {
-    try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-        setIsFullscreen(false);
-      } else {
-        await document.documentElement.requestFullscreen();
-        setIsFullscreen(true);
-      }
-    } catch {
-      setIsFullscreen(false);
-    }
-  };
 
   // Bắt đầu: với đề API thì tạo lượt thi trên máy chủ trước khi vào bài.
   const handleBegin = async () => {
@@ -263,46 +227,7 @@ export function ToeicInstructionsPage() {
           <ExamInstructionCard />
         </div>
 
-        {/* Checklist */}
-        <section className="rounded-2xl border border-border bg-card p-6 shadow-sm">
-          <h2 className="text-base font-extrabold text-foreground">Danh sách kiểm tra</h2>
-          <ul className="mt-4 space-y-3">
-            {checklist.map((item) => (
-              <li
-                key={item.label}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 px-4 py-3"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span
-                    className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${
-                      item.ok ? "bg-emerald-50 text-emerald-600" : "bg-card text-muted-foreground"
-                    }`}
-                  >
-                    <item.icon className="size-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-foreground">{item.label}</p>
-                    <p
-                      className={`text-xs font-semibold ${
-                        item.ok ? "text-emerald-600" : "text-muted-foreground"
-                      }`}
-                    >
-                      {item.state}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  {item.ok && (
-                    <span className="flex size-6 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-                      <Check className="size-3.5" />
-                    </span>
-                  )}
-                  {item.action}
-                </div>
-              </li>
-            ))}
-          </ul>
-
+        <PracticeChecklist items={checklist}>
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
             <p className="text-xs text-muted-foreground">
               {beginError ? (
@@ -326,7 +251,7 @@ export function ToeicInstructionsPage() {
               </Button>
             </div>
           </div>
-        </section>
+        </PracticeChecklist>
       </main>
     </div>
   );

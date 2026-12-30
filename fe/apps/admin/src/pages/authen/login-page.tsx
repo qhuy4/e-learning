@@ -1,5 +1,5 @@
 import { CreditCard, GraduationCap, LayoutDashboard } from "lucide-react";
-import { useTheme } from "@/components/theme-provider.tsx";
+import { useTheme } from "@fe/components/ui/portal-theme-context";
 import { LoginForm } from "@/features/auth/components/login-form";
 import {
   PortalAuthScreen,

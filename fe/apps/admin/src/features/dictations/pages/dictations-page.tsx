@@ -87,7 +87,7 @@ export default function AdminDictationsPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
             <Headphones className="h-8 w-8 text-primary" />
-            Quản lý bài nghe chính tả (Admin)
+            Quản lý bài nghe chính tả
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
             Quản trị và tạo các bài luyện nghe chép chính tả chung cho toàn hệ thống

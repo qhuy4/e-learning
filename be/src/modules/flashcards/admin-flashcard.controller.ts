@@ -9,6 +9,7 @@ import {
   Query,
   UseGuards,
   NotFoundException,
+  ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
@@ -52,6 +53,14 @@ interface BatchImportCardsDto {
   }[];
 }
 
+interface UpdateFlashcardItemDto {
+  term?: string;
+  definition?: string;
+  pronunciation?: string;
+  exampleSentence?: string;
+  exampleTranslation?: string;
+}
+
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(Role.ADMIN)
 @Controller('admin/flashcards')
@@ -70,7 +79,7 @@ export class AdminFlashcardController {
              COUNT(c.id)::int AS "cardCount"
       FROM flashcard_sets s
       LEFT JOIN flashcards c ON c.set_id = s.id
-      WHERE 1=1
+      WHERE s.is_system = TRUE
     `;
 
     if (category && category !== 'ALL') {
@@ -123,10 +132,15 @@ export class AdminFlashcardController {
   ) {
     const setId = Number(id);
     const [existing] = await this.dataSource.query(
-      `SELECT id FROM flashcard_sets WHERE id = $1`,
+      `SELECT id, is_system FROM flashcard_sets WHERE id = $1`,
       [setId],
     );
     if (!existing) throw new NotFoundException('Không tìm thấy bộ thẻ');
+    if (!existing.is_system) {
+      throw new ForbiddenException(
+        'Bộ thẻ cá nhân của học viên không thuộc phạm vi quản trị của admin',
+      );
+    }
 
     await this.dataSource.query(
       `UPDATE flashcard_sets
@@ -154,10 +168,15 @@ export class AdminFlashcardController {
   async deleteSet(@Param('id') id: string) {
     const setId = Number(id);
     const [existing] = await this.dataSource.query(
-      `SELECT id FROM flashcard_sets WHERE id = $1`,
+      `SELECT id, is_system FROM flashcard_sets WHERE id = $1`,
       [setId],
     );
     if (!existing) throw new NotFoundException('Không tìm thấy bộ thẻ');
+    if (!existing.is_system) {
+      throw new ForbiddenException(
+        'Bộ thẻ cá nhân của học viên không thuộc phạm vi quản trị của admin',
+      );
+    }
 
     await this.dataSource.query(`DELETE FROM flashcard_sets WHERE id = $1`, [setId]);
     return { ok: true, deletedId: setId };
@@ -166,6 +185,14 @@ export class AdminFlashcardController {
   @Get('sets/:id/cards')
   async getSetCards(@Param('id') id: string) {
     const setId = Number(id);
+    const [set] = await this.dataSource.query(
+      `SELECT id FROM flashcard_sets WHERE id = $1 AND is_system = TRUE`,
+      [setId],
+    );
+    if (!set) {
+      throw new NotFoundException('Không tìm thấy bộ thẻ hệ thống');
+    }
+
     const cards = await this.dataSource.query(
       `SELECT c.id, c.set_id AS "setId", c.term, c.definition, c.pronunciation,
               c.example_sentence AS "exampleSentence",
@@ -183,6 +210,14 @@ export class AdminFlashcardController {
   async addCard(@Body() body: CreateFlashcardItemDto) {
     if (!body.setId || !body.term?.trim() || !body.definition?.trim()) {
       throw new BadRequestException('Vui lòng cung cấp setId, từ vựng và định nghĩa');
+    }
+
+    const [targetSet] = await this.dataSource.query(
+      `SELECT id FROM flashcard_sets WHERE id = $1 AND is_system = TRUE`,
+      [body.setId],
+    );
+    if (!targetSet) {
+      throw new ForbiddenException('Chỉ được thêm thẻ vào bộ thẻ hệ thống');
     }
 
     const [maxPos] = await this.dataSource.query(
@@ -222,8 +257,16 @@ export class AdminFlashcardController {
     @Body() body: BatchImportCardsDto,
   ) {
     const setId = Number(id);
-    const [set] = await this.dataSource.query(`SELECT id FROM flashcard_sets WHERE id = $1`, [setId]);
+    const [set] = await this.dataSource.query(
+      `SELECT id, is_system FROM flashcard_sets WHERE id = $1`,
+      [setId],
+    );
     if (!set) throw new NotFoundException('Không tìm thấy bộ thẻ');
+    if (!set.is_system) {
+      throw new ForbiddenException(
+        'Bộ thẻ cá nhân của học viên không thuộc phạm vi quản trị của admin',
+      );
+    }
 
     const cards = body.cards || [];
     if (!cards.length) throw new BadRequestException('Danh sách thẻ rỗng');
@@ -258,9 +301,69 @@ export class AdminFlashcardController {
     return { ok: true, importedCount, totalRequested: cards.length };
   }
 
+  @Put('cards/:id')
+  async updateCard(@Param('id') id: string, @Body() body: UpdateFlashcardItemDto) {
+    const cardId = Number(id);
+    const [existing] = await this.dataSource.query(
+      `SELECT c.id, c.set_id, s.is_system
+       FROM flashcards c
+       JOIN flashcard_sets s ON s.id = c.set_id
+       WHERE c.id = $1`,
+      [cardId],
+    );
+    if (!existing) throw new NotFoundException('Không tìm thấy thẻ');
+    if (!existing.is_system) {
+      throw new ForbiddenException(
+        'Thẻ thuộc bộ thẻ cá nhân của học viên, không thuộc phạm vi quản trị của admin',
+      );
+    }
+
+    const term = body.term?.trim();
+    if (term) {
+      const [duplicate] = await this.dataSource.query(
+        `SELECT id FROM flashcards WHERE set_id = $1 AND term = $2 AND id <> $3`,
+        [existing.set_id, term, cardId],
+      );
+      if (duplicate) {
+        throw new BadRequestException('Từ vựng này đã tồn tại trong bộ thẻ');
+      }
+    }
+
+    const [updated] = await this.dataSource.query(
+      `UPDATE flashcards
+        SET term = COALESCE($1, term),
+            definition = COALESCE($2, definition),
+            pronunciation = COALESCE($3, pronunciation),
+            example_sentence = COALESCE($4, example_sentence),
+            example_translation = COALESCE($5, example_translation),
+            updated_at = CURRENT_TIMESTAMP
+       WHERE id = $6
+       RETURNING id, set_id AS "setId", term, definition, pronunciation,
+                 example_sentence AS "exampleSentence", example_translation AS "exampleTranslation", position`,
+      [
+        term || null,
+        body.definition?.trim() || null,
+        body.pronunciation?.trim() || null,
+        body.exampleSentence?.trim() || null,
+        body.exampleTranslation?.trim() || null,
+        cardId,
+      ],
+    );
+    return updated;
+  }
+
   @Delete('cards/:id')
   async deleteCard(@Param('id') id: string) {
     const cardId = Number(id);
+    const [card] = await this.dataSource.query(
+      `SELECT c.id FROM flashcards c
+       JOIN flashcard_sets s ON s.id = c.set_id
+       WHERE c.id = $1 AND s.is_system = TRUE`,
+      [cardId],
+    );
+    if (!card) {
+      throw new NotFoundException('Không tìm thấy thẻ hệ thống');
+    }
     await this.dataSource.query(`DELETE FROM flashcards WHERE id = $1`, [cardId]);
     return { ok: true, deletedId: cardId };
   }

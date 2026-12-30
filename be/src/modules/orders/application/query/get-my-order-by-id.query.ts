@@ -6,3 +6,7 @@ export class GetMyOrderByIdQuery {
     },
   ) {}
 }
+
+export class GetMyPendingCourseOrderQuery {
+  constructor(public readonly data: { userId: number; courseId: number }) {}
+}

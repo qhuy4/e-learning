@@ -38,6 +38,7 @@ export class CreateInstructorCertificateHandler
         certificateStatus: saved.certificateStatus,
         createdAt: saved.createdAt,
       },
+      meta: null,
     };
   }
 }

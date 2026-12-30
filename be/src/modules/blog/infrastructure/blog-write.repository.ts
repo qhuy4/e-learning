@@ -11,6 +11,22 @@ import { Role } from '@/common/enum/role.enum';
 import { BlogActionDto, SaveBlogDto, TermKind } from '../application/blog.dto';
 import { safeBlogUrl, validateBlogContent } from '../domain/blog-content';
 import { blogPostSlug, blogSlug } from '../domain/blog-slug';
+import { NotificationsGateway } from '@/modules/notifications/presentation/notifications.gateway';
+
+/** Payload realtime khớp RealtimeNotificationPayload phía FE. */
+interface BlogRealtimeNotice {
+  id: string;
+  userId: number;
+  type: string;
+  title: string;
+  body: string;
+  data: Record<string, unknown>;
+  actionUrl: string;
+  entityType: string;
+  entityId: number;
+  createdAt: Date | string;
+  isRead: boolean;
+}
 
 export interface BlogActor {
   id: number;
@@ -52,7 +68,35 @@ const NOTICE_TITLES = {
 
 @Injectable()
 export class BlogWriteRepository {
-  constructor(private readonly db: DataSource) {}
+  constructor(
+    private readonly db: DataSource,
+    private readonly gateway: NotificationsGateway,
+  ) {}
+
+  /** Đẩy realtime SAU khi transaction commit (không nằm trong transaction). */
+  private pushRealtime(notices: BlogRealtimeNotice[]) {
+    for (const n of notices) {
+      try {
+        this.gateway.pushToUser(n.userId, {
+          event: 'notification.created',
+          payload: {
+            id: n.id,
+            type: n.type,
+            title: n.title,
+            body: n.body,
+            data: n.data,
+            actionUrl: n.actionUrl,
+            entityType: n.entityType,
+            entityId: n.entityId,
+            createdAt: n.createdAt,
+            isRead: n.isRead,
+          },
+        });
+      } catch {
+        // realtime chỉ là side-effect, không được làm hỏng luồng chính
+      }
+    }
+  }
 
   create(actor: BlogActor, rawTitle = '') {
     const title = rawTitle?.trim() ?? '';
@@ -73,11 +117,12 @@ export class BlogWriteRepository {
     });
   }
 
-  save(actor: BlogActor, id: number, dto: SaveBlogDto) {
+  async save(actor: BlogActor, id: number, dto: SaveBlogDto) {
     const { content, text } = validateBlogContent(dto.content);
     const coverUrl = dto.coverUrl ? safeBlogUrl(dto.coverUrl) : null;
     const title = dto.title.trim();
-    return this.db.transaction(async (manager) => {
+    const realtime: BlogRealtimeNotice[] = [];
+    const result = await this.db.transaction(async (manager) => {
       const work = await this.lockWork(manager, actor, id);
       this.expectVersion(work, dto);
       const auditEdit =
@@ -164,16 +209,20 @@ export class BlogWriteRepository {
         'edited',
         `${adminEdit.editorName} đã chỉnh sửa bài “${title || 'Bài chưa đặt tên'}”.\n${reason}`,
         { editId: adminEdit.id },
+        realtime,
       );
       return {
         version: next.version,
         adminEdit: { ...adminEdit, revision: work.revision },
       };
     });
+    this.pushRealtime(realtime);
+    return result;
   }
 
-  action(actor: BlogActor, id: number, dto: BlogActionDto) {
-    return this.db.transaction(async (manager) => {
+  async action(actor: BlogActor, id: number, dto: BlogActionDto) {
+    const realtime: BlogRealtimeNotice[] = [];
+    const result = await this.db.transaction(async (manager) => {
       const work = await this.lockWork(manager, actor, id);
       const admin = actor.role === Role.ADMIN;
       if (
@@ -287,7 +336,7 @@ export class BlogWriteRepository {
             [id, work.working_revision_id],
           );
           if (work.status === 'PENDING_REVIEW')
-            await this.notify(manager, work, 'approved');
+            await this.notify(manager, work, 'approved', undefined, undefined, realtime);
           break;
         case 'reject': {
           if (work.status !== 'PENDING_REVIEW')
@@ -299,7 +348,7 @@ export class BlogWriteRepository {
                reviewed_by=$3,version=version+1,updated_at=now() WHERE id=$1`,
             [work.working_revision_id, reason, actor.id],
           );
-          await this.notify(manager, work, 'rejected', reason);
+          await this.notify(manager, work, 'rejected', reason, undefined, realtime);
           break;
         }
       }
@@ -309,6 +358,8 @@ export class BlogWriteRepository {
       );
       return { id };
     });
+    this.pushRealtime(realtime);
+    return result;
   }
 
   async saveTerm(kind: TermKind, name: string, id?: number) {
@@ -449,24 +500,44 @@ export class BlogWriteRepository {
     decision: keyof typeof NOTICE_TITLES,
     body = work.title,
     extra?: { editId: string },
+    realtime?: BlogRealtimeNotice[],
   ) {
-    await manager.query(
+    const id = randomUUID();
+    const data = {
+      postId: Number(work.id),
+      revision: work.revision,
+      ...extra,
+    };
+    // INSERT vẫn nằm trong transaction (giữ atomic với luồng blog), nhưng
+    // RETURNING created_at để payload realtime khớp bản ghi thực tế.
+    const [row] = await manager.query(
       `INSERT INTO notifications(id,type,title,body,data,notifiable_type,notifiable_id,action_url,entity_type,entity_id,created_at,updated_at)
-       VALUES($1,$2,$3,$4,$5::json,'user',$6,$7,'blog',$8,now(),now())`,
+       VALUES($1,$2,$3,$4,$5::json,'user',$6,$7,'blog',$8,now(),now()) RETURNING created_at`,
       [
-        randomUUID(),
+        id,
         'blog.' + decision,
         NOTICE_TITLES[decision],
         body,
-        JSON.stringify({
-          postId: Number(work.id),
-          revision: work.revision,
-          ...extra,
-        }),
+        JSON.stringify(data),
         work.author_id,
         '/blog/' + work.id,
         work.id,
       ],
     );
+    if (realtime) {
+      realtime.push({
+        id,
+        userId: Number(work.author_id),
+        type: 'blog.' + decision,
+        title: NOTICE_TITLES[decision],
+        body,
+        data,
+        actionUrl: '/blog/' + work.id,
+        entityType: 'blog',
+        entityId: Number(work.id),
+        createdAt: row?.created_at ?? new Date(),
+        isRead: false,
+      });
+    }
   }
 }

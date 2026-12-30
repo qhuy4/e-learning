@@ -1,5 +1,8 @@
+import { Inject } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import { DataSource } from 'typeorm';
+import { FILE_STORAGE, FileStorage } from '@/common/storage/domain/interface/file-storage.interface';
+import { resolveSignedUrl } from '@/modules/courses/presentation/dto/course-response.dto';
 import { GetInstructorRevenueByCourseQuery } from '@/modules/instructors/application/query/get-instructor-revenue-by-course.query';
 import { paidCourseSales } from '@/modules/instructor-payouts/application/instructor-revenue.sql';
 
@@ -7,7 +10,10 @@ import { paidCourseSales } from '@/modules/instructor-payouts/application/instru
 export class GetInstructorRevenueByCourseHandler
   implements IQueryHandler<GetInstructorRevenueByCourseQuery>
 {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    @Inject(FILE_STORAGE) private readonly storage: FileStorage,
+  ) {}
 
   async execute({ userId, page, limit }: GetInstructorRevenueByCourseQuery) {
     const base = `WITH sales AS (${paidCourseSales})
@@ -27,12 +33,13 @@ export class GetInstructorRevenueByCourseHandler
     ]);
 
     return {
-      data: rows.map((row) => ({
+      data: await Promise.all(rows.map(async (row) => ({
         ...row,
+        courseThumbnail: await resolveSignedUrl(row.courseThumbnail, this.storage),
         totalRevenue: Number(row.totalRevenue),
         instructorShare: Number(row.instructorShare),
         revenueSharePct: row.revenueSharePct == null ? null : Number(row.revenueSharePct),
-      })),
+      }))),
       meta: { page, limit, total: count.total, totalPages: Math.ceil(count.total / limit) },
     };
   }

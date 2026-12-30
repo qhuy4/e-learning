@@ -194,7 +194,6 @@ export class AvailabilityRepository {
       .leftJoinAndSelect('teacher.reviews', 'review')
       .where('teacher.id IN (:...teacherIds)', { teacherIds })
       .getMany();
-    console.log(teachers);
     return {
       data: teachers.map((item) => ({
         id: item.id,

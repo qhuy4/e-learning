@@ -1,38 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { paymentsService } from "@/features/payments/services/payments.service";
 
+type PaymentListParams = Parameters<typeof paymentsService.list>[0];
+
 export const paymentsKeys = {
   all: ["payments"] as const,
-  list: (
-    page: number,
-    limit: number,
-    orderId?: string,
-    status?: number,
-    gateway?: string,
-    sortBy?: string,
-    sortOrder?: string,
-  ) =>
-    [
-      ...paymentsKeys.all,
-      "list",
-      { page, limit, orderId, status, gateway, sortBy, sortOrder },
-    ] as const,
+  list: (params: PaymentListParams) => [...paymentsKeys.all, "list", params] as const,
   detail: (id: string) => [...paymentsKeys.all, "detail", id] as const,
 };
 
-export function usePayments(
-  page: number,
-  limit: number,
-  orderId?: string,
-  status?: number,
-  gateway?: string,
-  sortBy?: string,
-  sortOrder?: "asc" | "desc",
-) {
+export function usePayments(params: PaymentListParams) {
   return useQuery({
-    queryKey: paymentsKeys.list(page, limit, orderId, status, gateway, sortBy, sortOrder),
-    queryFn: () =>
-      paymentsService.list({ page, limit, orderId, status, gateway, sortBy, sortOrder }),
+    queryKey: paymentsKeys.list(params),
+    queryFn: () => paymentsService.list(params),
   });
 }
 

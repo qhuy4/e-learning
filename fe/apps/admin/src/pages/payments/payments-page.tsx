@@ -23,26 +23,27 @@ export default function PaymentsPage() {
     page,
     limit,
     search,
+    debouncedSearch,
     sortBy,
     sortOrder,
     setPage,
     setLimit,
     setSearch,
     handleSortChange,
-  } = useListPage();
+  } = useListPage({ sortBy: "createdAt", sortOrder: "desc" });
 
   const [statusFilter, setStatusFilter] = useState("all");
   const [gatewayFilter, setGatewayFilter] = useState("all");
 
-  const { data, isLoading, refetch, isFetching } = usePayments(
+  const { data, isLoading, refetch, isFetching } = usePayments({
     page,
     limit,
-    undefined,
-    statusFilter !== "all" ? Number(statusFilter) : undefined,
-    gatewayFilter !== "all" ? gatewayFilter : undefined,
+    keyword: debouncedSearch.trim() || undefined,
+    status: statusFilter !== "all" ? Number(statusFilter) : undefined,
+    gateway: gatewayFilter !== "all" ? gatewayFilter : undefined,
     sortBy,
     sortOrder,
-  );
+  });
 
   const payments = data?.data ?? [];
   const meta = data?.meta;

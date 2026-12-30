@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import babel from "@rolldown/plugin-babel";
 import { readFileSync } from "node:fs";
@@ -12,9 +12,11 @@ const appVersion = (
     ) as { version: string }
 ).version;
 
+const envDir = fileURLToPath(new URL("../../", import.meta.url));
+
 // https://vite.dev/config/
-export default defineConfig({
-    envDir: "../../",
+export default defineConfig(({ mode }) => ({
+    envDir,
     define: {
         "import.meta.env.VITE_APP_VERSION": JSON.stringify(appVersion),
     },
@@ -25,7 +27,7 @@ export default defineConfig({
             // Ảnh upload (avatar, thumbnail) BE trả về dạng /storage/img/...
             // → chuyển tiếp về BE khi dev.
             "/storage": {
-                target: "http://localhost:3001",
+                target: loadEnv(mode, envDir).VITE_API_URL ?? "http://localhost:3001",
                 changeOrigin: true,
             },
         },
@@ -40,4 +42,4 @@ export default defineConfig({
             "@": fileURLToPath(new URL("./src", import.meta.url)),
         },
     },
-});
+}));

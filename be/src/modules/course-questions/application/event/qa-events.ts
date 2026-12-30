@@ -36,5 +36,8 @@ export class AnswerAcceptedEvent {
     public readonly answerId: number,
     public readonly questionId: number,
     public readonly answererId: number,
+    public readonly askerId: number,
+    public readonly askerName: string | null,
+    public readonly courseId: number | null,
   ) {}
 }

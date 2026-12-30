@@ -8,6 +8,8 @@ import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 import FormData from 'form-data';
 
+export const OCR_MAX_FILE_SIZE = 1024 * 1024;
+
 interface OcrSpacePage {
   ParsedText: string;
   FileParseExitCode: number;
@@ -36,7 +38,7 @@ export class OcrSpaceProvider {
     }
 
     // Giới hạn gói free: 1 MiB/file.
-    if (file.size > 1024 * 1024) {
+    if (file.size > OCR_MAX_FILE_SIZE) {
       throw new PayloadTooLargeException(
         'File exceeds OCR.space free-plan limit of 1 MiB',
       );

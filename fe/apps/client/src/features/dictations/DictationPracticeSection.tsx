@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import {
   ArrowLeft,
   AudioLines,
@@ -11,6 +12,7 @@ import {
 } from "lucide-react";
 import { Button } from "@fe/components/ui/button";
 import { Input } from "@fe/components/ui/input";
+import { useAuth } from "@/features/auth/hooks/use-auth";
 import { dictationService } from "./services/dictation.service";
 import { DictationCard } from "./components/DictationCard";
 import { DictationPlayer } from "./components/DictationPlayer";
@@ -42,6 +44,9 @@ export function DictationPracticeSection({
 }: {
   onSwitchToFlashcards?: () => void;
 }) {
+  const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
+
   const [items, setItems] = useState<DictationSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -135,6 +140,17 @@ export function DictationPracticeSection({
     if (pos <= 0) return null;
     return lessonListForNav[pos - 1];
   }, [activeId, lessonListForNav]);
+
+  // "Làm tới câu nào / bài nào" là dữ liệu tiến trình theo từng tài khoản
+  // → tài khoản khách phải đăng nhập trước khi vào phòng luyện nghe.
+  const openPractice = (id: number) => {
+    if (!isAuthenticated) {
+      navigate(`/student/login?redirect=${encodeURIComponent("/practice/dictation")}`);
+      return;
+    }
+    setActiveId(id);
+    setView("PRACTICE");
+  };
 
   if (view === "PRACTICE" && activeId != null) {
     return (
@@ -315,10 +331,7 @@ export function DictationPracticeSection({
                     <DictationCard
                       key={item.id}
                       dictation={item}
-                      onOpen={(id) => {
-                        setActiveId(id);
-                        setView("PRACTICE");
-                      }}
+                      onOpen={openPractice}
                     />
                   ))}
                 </div>

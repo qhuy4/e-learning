@@ -15,15 +15,8 @@ export class GetPaymentsHandler implements IQueryHandler<GetPaymentsQuery> {
   ) {}
 
   async execute(query: GetPaymentsQuery) {
-    const { page, limit, orderId, status, gateway } = query.data;
-
-    const { payments, total } = await this.paymentRepository.findAll({
-      page,
-      limit,
-      orderId,
-      status,
-      gateway,
-    });
+    const { page, limit } = query.data;
+    const { payments, total } = await this.paymentRepository.findAll(query.data);
 
     return {
       data: payments.map((p) => ({

@@ -12,6 +12,7 @@ import {
   FileQuestion,
   Radio,
   Edit,
+  Eye,
 } from "lucide-react";
 import {
   useGetCourseDetail,
@@ -30,10 +31,7 @@ import { Skeleton } from "@fe/components/ui/skeleton";
 import { SortableLessonList } from "@/features/courses/components/sortable-lesson-list";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { LessonQuizList } from "./lesson-quiz-list";
-
-function canEditCourse(status?: number): boolean {
-  return status !== 2 && status !== 6 && status !== 7;
-}
+import { canEditCourseContent } from "@fe/lib/course-editing";
 
 const LESSON_TYPE_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   video: Video,
@@ -87,7 +85,7 @@ export default function CourseContentTab() {
   const course = (courseResponse as any)?.data ?? (courseResponse as any)?.data?.data;
   if (!course) return null;
 
-  const editable = canEditCourse(course.status);
+  const editable = canEditCourseContent(course.status, course.publishedAt);
   const sections: Section[] = course.sections ?? [];
   const numCourseId = courseId ? Number(courseId) : undefined;
   const nextChapterNumber = getNextChapterNumber(sections);
@@ -420,6 +418,19 @@ function SectionItem({
                           <span className="text-xs text-muted-foreground tabular-nums shrink-0">
                             {formatDuration(lesson.duration)}
                           </span>
+                        )}
+                        {!editable && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              navigate(`/lessons/${lesson.id}?courseId=${courseId}`);
+                            }}
+                          >
+                            <Eye className="size-4" /> Xem bài học
+                          </Button>
                         )}
                         {editable && (
                           <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>

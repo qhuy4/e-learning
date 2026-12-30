@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CqrsModule } from '@nestjs/cqrs';
 import { StorageModule } from '@/common/storage/storage.module';
 import { AuthModule } from '@/modules/auth/auth.module';
+import { NotificationsModule } from '@/modules/notifications/notifications.module';
 import {
   BlogCommandHandler,
   BlogQueryHandler,
@@ -17,7 +18,7 @@ import {
 import { BlogMediaService } from './presentation/blog-media.service';
 
 @Module({
-  imports: [CqrsModule, AuthModule, StorageModule],
+  imports: [CqrsModule, AuthModule, StorageModule, NotificationsModule],
   controllers: [
     PublicBlogController,
     BlogStudioController,

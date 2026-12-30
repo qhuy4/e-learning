@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { QuizOrmEntity } from '../entity/quiz.orm-entity';
 import { Quiz } from '../../domain/entity/quiz.entity';
 import { IQuizRepository } from '../../domain/repository/quiz.repository';
@@ -47,8 +47,9 @@ export class QuizRepository implements IQuizRepository {
     return QuizMapper.toDomain(saved);
   }
 
-  async update(quiz: Quiz): Promise<Quiz> {
-    const entity = await this.repository.preload({
+  async update(quiz: Quiz, manager?: EntityManager): Promise<Quiz> {
+    const repository = manager?.getRepository(QuizOrmEntity) ?? this.repository;
+    const entity = await repository.preload({
       id: quiz.id!.toString(),
       title: quiz.title,
       description: quiz.description,
@@ -62,11 +63,11 @@ export class QuizRepository implements IQuizRepository {
       showAnswerAfterSubmit: quiz.showAnswerAfterSubmit,
     });
     if (!entity) throw new Error('Quiz not found');
-    const saved = await this.repository.save(entity);
+    const saved = await repository.save(entity);
     return QuizMapper.toDomain(saved);
   }
 
-  async delete(id: number): Promise<void> {
-    await this.repository.delete(id);
+  async delete(id: number, manager?: EntityManager): Promise<void> {
+    await (manager?.getRepository(QuizOrmEntity) ?? this.repository).delete(id);
   }
 }

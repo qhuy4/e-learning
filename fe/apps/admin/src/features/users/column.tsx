@@ -1,18 +1,13 @@
 "use client"
 
+import { SortHeader } from "@fe/components/data-table/sort-header";
 import {createColumnHelper} from "@tanstack/react-table"
 import type {
-    HeaderContext,
     ColumnDef,
     RowData,
 } from "@tanstack/react-table"
 import type {DataTableFeatures} from "@/components/common/data-table/data-table-features.ts"
-import {
-    ArrowUp,
-    ArrowDown,
-    ArrowUpDown,
-    MoreHorizontal,
-} from "lucide-react"
+import { MoreHorizontal } from "lucide-react";
 
 import {Badge} from "@fe/components/ui/badge.tsx"
 import {Button} from "@fe/components/ui/button.tsx"
@@ -42,66 +37,6 @@ import type {RowAction} from "@/shared/types/row-action.ts"
 import {initials} from "@/features/users/utils/ultis.ts"
 
 const columnHelper = createColumnHelper<DataTableFeatures, User>()
-
-function SortHeader<TValue>({
-    label,
-    columnId,
-    info,
-}: {
-    label: string
-    columnId: string
-    info: HeaderContext<DataTableFeatures, User, TValue>
-}) {
-    const meta = info.table.options.meta
-
-    const isSorted = meta?.sortBy === columnId
-
-    const sortOrder = isSorted
-        ? meta?.sortOrder
-        : null
-
-    return (
-        <button
-            type="button"
-            className="
-                flex items-center gap-1
-                cursor-pointer select-none
-                hover:text-foreground
-                font-medium text-left
-                bg-transparent border-none
-                p-0 outline-none
-            "
-            onClick={(e) => {
-                e.stopPropagation()
-
-                const nextOrder =
-                    sortOrder === "asc"
-                        ? "desc"
-                        : "asc"
-
-                meta?.onSortChange?.(
-                    columnId,
-                    nextOrder
-                )
-            }}
-        >
-            <span>{label}</span>
-
-            {sortOrder === "asc" ? (
-                <ArrowUp className="h-3.5 w-3.5 ml-1"/>
-            ) : sortOrder === "desc" ? (
-                <ArrowDown className="h-3.5 w-3.5 ml-1"/>
-            ) : (
-                <ArrowUpDown
-                    className="
-                        h-3.5 w-3.5 ml-1
-                        text-muted-foreground/30
-                    "
-                />
-            )}
-        </button>
-    )
-}
 
 function createActionsColumn<T extends RowData>(
     getActions: (item: T) => RowAction<T>[]

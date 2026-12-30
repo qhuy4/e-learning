@@ -5,6 +5,7 @@ import { UserOrmEntity } from '@/modules/users/infrastructure/entity/user.orm.en
 import { NotificationService } from '../notification.service';
 import { NotificationMailService } from '../mail/notification-mail.service';
 import { NotificationType } from '../../domain/enum/notification-type.enum';
+import { clientBaseUrl } from '@/common/utils/frontend-url.util';
 import { PaymentSucceededEvent } from '@/modules/payments/application/event/payment-succeeded.event';
 import { PaymentFailedEvent } from '@/modules/payments/application/event/payment-failed.event';
 import { OrderRefundedEvent } from '@/modules/payments/application/event/order-refunded.event';
@@ -72,7 +73,7 @@ export class PaymentSucceededMailHandler {
   async handle(e: PaymentSucceededEvent): Promise<void> {
     const u = await this.userRepo.findOne({ where: { id: e.userId } });
     if (!u?.email) return;
-    const base = process.env.FRONTEND_CLIENT_URL ?? 'http://localhost:5173';
+    const base = clientBaseUrl();
     await this.mail.sendPaymentSucceeded({
       recipientEmail: u.email,
       recipientName: u.name,
@@ -94,7 +95,7 @@ export class OrderRefundedMailHandler {
   async handle(e: OrderRefundedEvent): Promise<void> {
     const u = await this.userRepo.findOne({ where: { id: e.userId } });
     if (!u?.email) return;
-    const base = process.env.FRONTEND_CLIENT_URL ?? 'http://localhost:5173';
+    const base = clientBaseUrl();
     await this.mail.sendOrderRefunded({
       recipientEmail: u.email,
       recipientName: u.name,

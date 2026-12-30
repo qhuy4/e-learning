@@ -1,7 +1,7 @@
 import { checkoutRepository } from '@/common/database/checkout-transaction';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { FindOptionsWhere, Repository } from 'typeorm';
+import { FindOptionsWhere, ILike, Repository } from 'typeorm';
 
 import { PaymentOrmEntity } from '@/modules/payments/infrastructure/entity/payment.orm-entity';
 import { Payment } from '@/modules/payments/domain/entity/payment.entity';
@@ -37,7 +37,7 @@ export class PaymentRepository implements IPaymentRepository {
   async findAll(
     options: FindPaymentsOptions,
   ): Promise<{ payments: Payment[]; total: number }> {
-    const { page, limit, orderId, status, gateway } = options;
+    const { page, limit, orderId, status, gateway, keyword, sortBy, sortOrder } = options;
 
     const where: FindOptionsWhere<PaymentOrmEntity> = {};
 
@@ -53,9 +53,16 @@ export class PaymentRepository implements IPaymentRepository {
       where.gateway = gateway as PaymentOrmEntity['gateway'];
     }
 
+    if (keyword) {
+      where.transactionId = ILike(`%${keyword.replace(/[\\%_]/g, '\\$&')}%`);
+    }
+
+    const sortKey = sortBy === 'amount' || sortBy === 'paidAt' ? sortBy : 'createdAt';
+    const direction = sortOrder === 'asc' ? 'ASC' : 'DESC';
+
     const [entities, total] = await this.repository.findAndCount({
       where,
-      order: { createdAt: 'DESC' },
+      order: { [sortKey]: direction, id: 'DESC' },
       skip: (page - 1) * limit,
       take: limit,
     });

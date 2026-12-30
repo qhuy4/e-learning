@@ -1,6 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, In, IsNull, Not, Repository, SelectQueryBuilder } from 'typeorm';
+import { Brackets, EntityManager, In, IsNull, Repository, SelectQueryBuilder } from 'typeorm';
 import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
 import { Course } from '@/modules/courses/domain/entity/course.entity';
 import { CourseStatus } from '@/modules/courses/domain/enum/course-status.enum';
@@ -36,17 +36,7 @@ export class CourseRepository implements ICourseRepository {
       });
     }
 
-    if (keyword) {
-      query.andWhere(
-        new Brackets((qb) => {
-          qb.where('course.title ILIKE :keyword', {
-            keyword: `%${keyword}%`,
-          }).orWhere('course.description ILIKE :keyword', {
-            keyword: `%${keyword}%`,
-          });
-        }),
-      );
-    }
+    this.filterByKeyword(query, keyword);
 
     query
       .orderBy('course.updatedAt', 'DESC')
@@ -172,8 +162,11 @@ export class CourseRepository implements ICourseRepository {
     return entity;
   }
 
-  private async findOrmEntityById(id: number): Promise<CourseOrmEntity | null> {
-    return this.repository
+  private async findOrmEntityById(
+    id: number,
+    repository = this.repository,
+  ): Promise<CourseOrmEntity | null> {
+    return repository
       .createQueryBuilder('course')
       .leftJoinAndSelect(
         'course.sections',
@@ -236,9 +229,10 @@ export class CourseRepository implements ICourseRepository {
     return CourseMapper.toDomain(saved);
   }
 
-  async update(course: Course): Promise<Course> {
-    const result = await this.repository.update(
-      { id: course.id!.toString(), status: Not(CourseStatus.SUSPENDED) },
+  async update(course: Course, expectedStatus: number, manager?: EntityManager): Promise<Course> {
+    const repository = manager?.getRepository(CourseOrmEntity) ?? this.repository;
+    const result = await repository.update(
+      { id: course.id!.toString(), status: expectedStatus, publishedAt: IsNull(), deletedAt: IsNull() },
       {
         title: course.title,
         slug: course.slug,
@@ -261,7 +255,7 @@ export class CourseRepository implements ICourseRepository {
       },
     );
     if (!result.affected) throw new ConflictException('Khóa học hiện không thể chỉnh sửa.');
-    const updated = await this.findOrmEntityById(Number(course.id));
+    const updated = await this.findOrmEntityById(Number(course.id), repository);
     if (!updated) throw new Error('Course not found after update');
 
     return CourseMapper.toDomain(updated);
@@ -320,17 +314,7 @@ export class CourseRepository implements ICourseRepository {
       query.andWhere('course.status = :status', { status });
     }
 
-    if (keyword) {
-      query.andWhere(
-        new Brackets((qb) => {
-          qb.where('course.title ILIKE :keyword', {
-            keyword: `%${keyword}%`,
-          }).orWhere('course.description ILIKE :keyword', {
-            keyword: `%${keyword}%`,
-          });
-        }),
-      );
-    }
+    this.filterByKeyword(query, keyword);
 
     const sortColumn =
       sortBy === 'updatedAt' ? 'course.updatedAt' :
@@ -346,60 +330,29 @@ export class CourseRepository implements ICourseRepository {
   }
 
   async findAllCourses(options: FindCoursesOptions & { status?: number }) {
-    const { page, limit, level, keyword, status, instructorId } = options;
-
-    const query = this.repository
-      .createQueryBuilder('course')
-      .where('course.deletedAt IS NULL')
-      .andWhere('course.status != :archived', {
-        archived: CourseStatus.ARCHIVED,
-      });
-
-    if (instructorId) {
-      query.andWhere('course.instructorId = :instructorId', { instructorId });
-    }
-
-    if (level) {
-      query.andWhere('course.level = :level', { level });
-    }
-
-    if (status !== undefined) {
-      query.andWhere('course.status = :status', { status });
-    }
-
-    if (keyword) {
-      query.andWhere(
-        new Brackets((qb) => {
-          qb.where('course.title ILIKE :keyword', {
-            keyword: `%${keyword}%`,
-          }).orWhere('course.description ILIKE :keyword', {
-            keyword: `%${keyword}%`,
-          });
-        }),
-      );
-    }
-
-    query
-      .orderBy('course.updatedAt', 'DESC')
-      .skip((page - 1) * limit)
-      .take(limit);
-
-    return query.getManyAndCount();
+    return this.findCoursePage(options, false);
   }
 
-  /**
-   * Dành cho trang duyệt khóa học của admin.
-   * Hiện TẤT CẢ version, không filter NOT EXISTS child.
-   */
-  async findAllCoursesForAdmin(
+  /** Trang quản trị cần đọc cả phiên bản đã lưu trữ. */
+  async findAllCoursesForAdmin(options: FindCoursesOptions & { status?: number }) {
+    return this.findCoursePage(options, true);
+  }
+
+  private async findCoursePage(
     options: FindCoursesOptions & { status?: number },
+    includeArchived: boolean,
   ) {
     const { page, limit, level, keyword, status, instructorId } = options;
-
     const query = this.repository
       .createQueryBuilder('course')
       .where('course.deletedAt IS NULL');
 
+    if (!includeArchived) {
+      query.andWhere('course.status != :archived', {
+        archived: CourseStatus.ARCHIVED,
+      });
+    }
+
     if (instructorId) {
       query.andWhere('course.instructorId = :instructorId', { instructorId });
     }
@@ -412,23 +365,19 @@ export class CourseRepository implements ICourseRepository {
       query.andWhere('course.status = :status', { status });
     }
 
-    if (keyword) {
-      query.andWhere(
-        new Brackets((qb) => {
-          qb.where('course.title ILIKE :keyword', {
-            keyword: `%${keyword}%`,
-          }).orWhere('course.description ILIKE :keyword', {
-            keyword: `%${keyword}%`,
-          });
-        }),
-      );
-    }
-
-    query
-      .orderBy('course.updatedAt', 'DESC')
+    this.filterByKeyword(query, keyword);
+    return query.orderBy('course.updatedAt', 'DESC')
       .skip((page - 1) * limit)
-      .take(limit);
+      .take(limit)
+      .getManyAndCount();
+  }
 
-    return query.getManyAndCount();
+  private filterByKeyword(query: SelectQueryBuilder<CourseOrmEntity>, keyword?: string) {
+    if (!keyword) return;
+    query.andWhere(new Brackets((qb) => {
+      const pattern = '%' + keyword + '%';
+      qb.where('course.title ILIKE :keyword', { keyword: pattern })
+        .orWhere('course.description ILIKE :keyword', { keyword: pattern });
+    }));
   }
 }

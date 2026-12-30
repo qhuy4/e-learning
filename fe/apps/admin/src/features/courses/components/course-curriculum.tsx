@@ -1,19 +1,15 @@
 import { useId, useState } from "react";
+import { Link } from "react-router";
 import {
   BookOpen,
   ChevronDown,
   Eye,
-  EyeOff,
   FileText,
   HelpCircle,
   Play,
 } from "lucide-react";
 import { Badge } from "@fe/components/ui/badge";
-import { Button } from "@fe/components/ui/button";
-import {
-  useToggleLessonPreview,
-  useToggleLessonStatus,
-} from "../hooks/use-admin-course";
+import { buttonVariants } from "@fe/components/ui/button";
 import type {
   AdminCourseLesson,
   AdminCourseSection,
@@ -48,17 +44,13 @@ function LessonVideo({ url, title }: { url: string; title: string }) {
 
 function LessonRow({
   lesson,
-  courseId,
   index,
 }: {
   lesson: AdminCourseLesson;
-  courseId: string;
   index: number;
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  const togglePreview = useToggleLessonPreview(courseId);
-  const toggleStatus = useToggleLessonStatus(courseId);
   const { label, Icon } = lessonTypes[
     lesson.type as keyof typeof lessonTypes
   ] ?? { label: "Bài học", Icon: FileText };
@@ -103,45 +95,9 @@ function LessonRow({
               {lesson.content}
             </p>
           )}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={togglePreview.isPending}
-              onClick={() =>
-                togglePreview.mutate({
-                  lessonId: lesson.id,
-                  isPreview: !lesson.isPreview,
-                })
-              }
-            >
-              <Eye className="size-4" />{" "}
-              {lesson.isPreview ? "Tắt xem thử" : "Bật xem thử"}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={toggleStatus.isPending}
-              onClick={() =>
-                toggleStatus.mutate({
-                  lessonId: lesson.id,
-                  status: lesson.isActive ? 0 : 1,
-                })
-              }
-            >
-              {lesson.isActive ? (
-                <EyeOff className="size-4" />
-              ) : (
-                <Eye className="size-4" />
-              )}
-              {lesson.isActive ? "Ẩn bài học" : "Hiện bài học"}
-            </Button>
-          </div>
-          {(togglePreview.isError || toggleStatus.isError) && (
-            <p role="alert" className="text-sm text-destructive">
-              Không lưu được thiết lập bài học.
-            </p>
-          )}
+          <Link className={buttonVariants({ variant: "outline", size: "sm" })} to={"/lessons/" + lesson.id}>
+            <Eye className="size-4" /> Xem bài học
+          </Link>
         </div>
       )}
     </li>
@@ -149,11 +105,9 @@ function LessonRow({
 }
 
 export function CourseCurriculum({
-  courseId,
   sections,
   totalLessons,
 }: {
-  courseId: string;
   sections: AdminCourseSection[];
   totalLessons: number;
 }) {
@@ -205,7 +159,6 @@ export function CourseCurriculum({
                       key={lesson.id}
                       lesson={lesson}
                       index={i}
-                      courseId={courseId}
                     />
                   ))}
                 </ol>
