@@ -43,6 +43,16 @@ export class StudentBookingsController {
     });
   }
 
+  @Get('checkout/:instructorId/status')
+  getCheckoutStatus(
+    @CurrentUser('id') studentId: number,
+    @Param('instructorId', ParseIntPipe) instructorId: number,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    if (!idempotencyKey || idempotencyKey.length > 128) return null;
+    return this.checkoutService.getCheckoutStatus(studentId, instructorId, idempotencyKey);
+  }
+
   @Get(':id/payment-status')
   getPaymentStatus(
     @CurrentUser('id') studentId: number,
