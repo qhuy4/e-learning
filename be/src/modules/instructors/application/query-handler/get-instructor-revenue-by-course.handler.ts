@@ -1,6 +1,12 @@
+import { Inject } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import {
+  FILE_STORAGE,
+  FileStorage,
+} from '@/common/storage/domain/interface/file-storage.interface';
+import { resolveSignedUrl } from '@/modules/courses/presentation/dto/course-response.dto';
 import { GetInstructorRevenueByCourseQuery } from '@/modules/instructors/application/query/get-instructor-revenue-by-course.query';
 import { OrderItemOrmEntity } from '@/modules/orders/infrastructure/entity/order-item.orm-entity';
 import { CourseOrmEntity } from '@/modules/courses/infrastructure/entity/course.orm-entity';
@@ -17,6 +23,8 @@ export class GetInstructorRevenueByCourseHandler
     private readonly courseRepo: Repository<CourseOrmEntity>,
     @InjectRepository(InstructorProfileTypeOrmEntity)
     private readonly profileRepo: Repository<InstructorProfileTypeOrmEntity>,
+    @Inject(FILE_STORAGE)
+    private readonly storage: FileStorage,
   ) {}
 
   async execute(query: GetInstructorRevenueByCourseQuery) {
@@ -48,16 +56,18 @@ export class GetInstructorRevenueByCourseHandler
       .getRawMany();
 
     return {
-      data: data.map((row) => ({
-        courseId: row.courseId,
-        courseTitle: row.courseTitle,
-        courseThumbnail: row.courseThumbnail,
-        enrollmentCount: parseInt(row.enrollmentCount, 10),
-        totalRevenue: parseFloat(row.totalRevenue ?? '0'),
-        instructorShare:
-          parseFloat(row.totalRevenue ?? '0') * (revenueSharePct / 100),
-        revenueSharePct,
-      })),
+      data: await Promise.all(
+        data.map(async (row) => ({
+          courseId: row.courseId,
+          courseTitle: row.courseTitle,
+          courseThumbnail: await resolveSignedUrl(row.courseThumbnail, this.storage),
+          enrollmentCount: parseInt(row.enrollmentCount, 10),
+          totalRevenue: parseFloat(row.totalRevenue ?? '0'),
+          instructorShare:
+            parseFloat(row.totalRevenue ?? '0') * (revenueSharePct / 100),
+          revenueSharePct,
+        })),
+      ),
       meta: {
         page,
         limit,

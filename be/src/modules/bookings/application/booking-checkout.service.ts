@@ -263,6 +263,30 @@ export class BookingCheckoutService {
     });
   }
 
+  async getCheckoutStatus(
+    studentId: number,
+    instructorId: number,
+    idempotencyKey: string,
+  ) {
+    return this.checkout.run(async (manager) => {
+      const [payment] = await manager.query(
+        `SELECT b.id AS "bookingId", p.status,
+                COALESCE(p.checkout_url IS NOT NULL AND p.checkout_expires_at > NOW(), false) AS "checkoutOpen"
+         FROM checkout_requests r
+         JOIN booking_payments p ON p.id = (r.response->>'paymentId')::int
+         JOIN bookings b ON b.id = p.booking_id
+         WHERE r.operation = 'booking' AND r.user_id = $1 AND r.request_key = $2
+           AND b.student_id = $1 AND b.instructor_id = $3`,
+        [studentId, idempotencyKey, instructorId],
+      );
+      return payment ? {
+        bookingId: Number(payment.bookingId),
+        status: Number(payment.status),
+        checkoutOpen: Number(payment.status) === BookingPaymentStatus.PENDING && payment.checkoutOpen,
+      } : null;
+    });
+  }
+
   async getPaymentStatus(studentId: number, bookingId: number) {
     return this.checkout.run(async (manager) => {
       const [payment] = await manager.query(

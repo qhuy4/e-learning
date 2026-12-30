@@ -158,6 +158,11 @@ export default function CreateQuizPage() {
       return;
     }
 
+    if (timeLimit !== "" && (!Number.isInteger(timeLimit) || timeLimit < 0)) {
+      toast.error("Thời gian làm bài phải là số nguyên từ 0 phút trở lên");
+      return;
+    }
+
     if (maxAttempts !== "" && (!Number.isInteger(maxAttempts) || maxAttempts < 1)) {
       toast.error("Số lần làm tối đa phải là số nguyên lớn hơn 0");
       return;
@@ -190,7 +195,7 @@ export default function CreateQuizPage() {
     const payload: Quiz = {
       title,
       description,
-      timeLimit: timeLimit === "" ? undefined : Number(timeLimit),
+      timeLimit: timeLimit === "" ? null : timeLimit,
       passingScore: passingScore === "" ? undefined : Number(passingScore),
       maxAttempts: maxAttempts === "" ? null : maxAttempts,
       showAnswerAfterSubmit,

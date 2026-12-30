@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import {
+    ArrowRight,
     CheckCircle,
     Clock,
     Headphones,
@@ -9,16 +10,12 @@ import {
     Users,
     Zap,
 } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@fe/components/ui/avatar";
 import { Input } from "@fe/components/ui/input";
 import { Pagination } from "@fe/components/common/Pagination";
+import { formatVND } from "@fe/lib/utils";
 import { useAvailableInstructors, useInstructors } from "@/features/instructors/hooks/use-instructors";
 import { toDateString } from "@/features/instructors/config/slots";
-import type { InstructorListItem } from "@/features/instructors/types/instructor.type";
-
-const getAvatarSrc = (instructor: InstructorListItem): string => {
-    if (instructor.avatarUrl) return instructor.avatarUrl;
-    return `https://ui-avatars.com/api/?name=${encodeURIComponent(instructor.name)}&background=F38181&color=fff&bold=true`;
-};
 
 const CERTIFICATE_TAGS = [
     "IELTS",
@@ -108,7 +105,7 @@ export const FindInstructorsPage = () => {
             {/* Search & Sort */}
             <section className="bg-card p-5 rounded-2xl border border-border shadow-sm flex flex-col gap-4">
                 <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
-                    <div className="relative flex-1 min-w-[280px]">
+                    <div className="relative min-w-0 flex-1">
                         <Search
                             className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground"
                             size={20}
@@ -123,7 +120,7 @@ export const FindInstructorsPage = () => {
                             }}
                         />
                     </div>
-                    <div className="flex items-center gap-3 ml-auto">
+                    <div className="flex flex-wrap items-center gap-3 lg:ml-auto">
                         <select
                             className="bg-card border border-border rounded-lg text-xs font-bold text-foreground py-1.5 pl-2.5 pr-6 cursor-pointer outline-none"
                             value={tag}
@@ -160,7 +157,7 @@ export const FindInstructorsPage = () => {
             </section>
 
             {showLoading && (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
                     {Array.from({ length: limit }, (_, index) => (
                         <div
                             key={index}
@@ -225,92 +222,77 @@ export const FindInstructorsPage = () => {
             )}
 
             {!showLoading && !isError && paginatedInstructors.length > 0 && (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
                     {paginatedInstructors.map((instructor) => (
                         <article
                             key={instructor.id}
-                            className="bg-card rounded-2xl p-6 border border-piemind-pink/30 shadow-sm hover:shadow-md transition-all flex flex-col justify-between group"
+                            className="flex min-w-0 flex-col rounded-2xl border border-border bg-card p-5 shadow-sm transition-colors hover:border-primary/60"
                         >
-                            <div className="flex flex-col gap-4">
-                                <div className="flex items-start justify-between">
-                                    <div className="flex items-center gap-3.5">
-                                        <div className="relative w-16 h-16 rounded-2xl overflow-hidden border border-border flex-shrink-0 bg-muted">
-                                            <img
-                                                alt={instructor.name}
-                                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                                src={getAvatarSrc(instructor)}
-                                            />
-                                        </div>
-                                        <div>
-                                            <h3 className="text-base font-bold text-foreground leading-snug">
-                                                {instructor.name}
-                                            </h3>
-                                            <p className="text-xs text-muted-foreground font-medium line-clamp-1">
-                                                {instructor.headline || "Giảng viên CEFR"}
-                                            </p>
-                                            <div className="flex items-center gap-1 mt-1">
-                                                <Star
-                                                    size={14}
-                                                    className="text-amber-500 fill-current"
-                                                />
-                                                <span className="text-xs font-extrabold text-foreground">
-                                                    {Number(instructor.avgRating || 0).toFixed(1)}
-                                                </span>
-                                                <span className="text-[11px] text-muted-foreground">
-                                                    ({instructor.totalStudents} học viên)
-                                                </span>
-                                            </div>
-                                        </div>
+                            <div className="flex items-start gap-3">
+                                <Avatar className="size-12" aria-hidden>
+                                    {instructor.avatarUrl && <AvatarImage src={instructor.avatarUrl} alt="" />}
+                                    <AvatarFallback className="bg-primary/15 font-bold text-foreground">
+                                        {instructor.name.trim().split(/\s+/).slice(-2).map((part) => part[0]).join("").toUpperCase()}
+                                    </AvatarFallback>
+                                </Avatar>
+                                <div className="min-w-0 flex-1 pt-0.5">
+                                    <h2 className="wrap-anywhere text-base font-bold leading-snug text-foreground">
+                                        {instructor.name}
+                                    </h2>
+                                    <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+                                        {instructor.avgRating > 0 && (
+                                            <span className="inline-flex items-center gap-1 font-semibold text-foreground">
+                                                <Star size={13} className="fill-amber-400 text-amber-500" aria-hidden />
+                                                {instructor.avgRating.toFixed(1)}
+                                            </span>
+                                        )}
+                                        <span>{instructor.totalStudents} học viên</span>
                                     </div>
-                                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-piemind-green text-emerald-800 border border-piemind-mint">
-                                        Sẵn sàng
-                                    </span>
                                 </div>
+                                <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                    <span className="size-1.5 rounded-full bg-current" aria-hidden />
+                                    Sẵn sàng
+                                </span>
+                            </div>
 
+                            <div className="mt-4 flex flex-1 flex-col gap-2.5">
+                                {instructor.headline && (
+                                    <p className="line-clamp-2 wrap-anywhere text-sm font-semibold text-foreground">{instructor.headline}</p>
+                                )}
+                                {instructor.bio && (
+                                    <p className="line-clamp-3 wrap-anywhere text-sm leading-relaxed text-muted-foreground">{instructor.bio}</p>
+                                )}
                                 {instructor.certificateTags.length > 0 && (
                                     <div className="flex flex-wrap gap-1.5">
                                         {instructor.certificateTags.slice(0, 4).map((item) => (
-                                            <span
-                                                key={item}
-                                                className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-muted text-muted-foreground border border-border"
-                                            >
+                                            <span key={item} className="rounded-full border border-border px-2 py-0.5 text-xs text-muted-foreground">
                                                 {item.replaceAll("_", " ")}
                                             </span>
                                         ))}
                                     </div>
                                 )}
-
-                                {instructor.bio && (
-                                    <p className="text-xs text-muted-foreground leading-relaxed font-normal line-clamp-3">
-                                        &quot;{instructor.bio}&quot;
-                                    </p>
-                                )}
-
-                                <div className="bg-muted rounded-xl px-3.5 py-2.5 border border-border flex items-center justify-between text-xs">
-                                    <div className="flex items-center gap-1.5 text-muted-foreground">
-                                        <Clock size={14} className="text-muted-foreground" />
-                                        <span>Sẵn sàng hôm nay</span>
-                                    </div>
-                                    <span className="font-bold text-piemind-pink tabular-nums">
-                                        {instructor.hourlyRate > 0
-                                            ? `${new Intl.NumberFormat("vi-VN").format(instructor.hourlyRate)} ₫/giờ`
-                                            : "Miễn phí"}
-                                    </span>
-                                </div>
                             </div>
 
-                            <div className="flex items-center gap-2 pt-4 mt-4 border-t border-border">
+                            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                                <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                                    <Clock size={14} aria-hidden /> Học phí 1:1
+                                </span>
+                                <span className="font-semibold tabular-nums text-foreground">
+                                    {formatVND(instructor.hourlyRate)}{instructor.hourlyRate > 0 && <span className="ml-1 text-xs font-normal text-muted-foreground">/ giờ</span>}
+                                </span>
+                            </div>
+                            <div className="mt-3 grid grid-cols-2 gap-2">
                                 <Link
-                                    to={`/instructors/${instructor.id}/book`}
-                                    className="flex-1 py-2.5 px-3 rounded-xl bg-piemind-pink hover:bg-piemind-pink/90 text-white text-xs font-bold transition-all text-center cursor-pointer"
+                                    to={`/instructors/${instructor.id}/book#ho-so`}
+                                    className="inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-2 text-center text-sm font-semibold transition-colors hover:bg-muted"
                                 >
-                                    {instructor.hourlyRate === 0 ? "Đặt buổi miễn phí" : "Đặt buổi học"}
+                                    Xem hồ sơ
                                 </Link>
                                 <Link
                                     to={`/instructors/${instructor.id}/book`}
-                                    className="px-3.5 py-2.5 rounded-xl border border-border hover:bg-muted text-foreground text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+                                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-primary px-2 text-center text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                                 >
-                                    Xem hồ sơ
+                                    Đặt lịch <ArrowRight className="size-3.5 shrink-0" aria-hidden />
                                 </Link>
                             </div>
                         </article>
