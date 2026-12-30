@@ -10,7 +10,6 @@ import {
   ParseIntPipe,
   UseGuards,
   ForbiddenException,
-  BadRequestException,
   HttpStatus,
 } from '@nestjs/common';
 import { Inject } from '@nestjs/common';
