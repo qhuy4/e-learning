@@ -62,6 +62,9 @@ export function WithdrawRequestTab() {
             <div>
               <p className="text-sm text-muted-foreground">Số dư khả dụng</p>
               <p className="text-3xl font-bold mt-1">{formatCurrency(availableBalance)}</p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Thu nhập sau hoa hồng, đã trừ các khoản đang chờ duyệt, đã duyệt và đã chi.
+              </p>
             </div>
             <div className="rounded-lg bg-primary/10 p-3">
               <Wallet className="h-6 w-6 text-primary" />
@@ -70,7 +73,7 @@ export function WithdrawRequestTab() {
           {availableBalance <= 0 && (
             <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
               <AlertCircle className="h-4 w-4" />
-              Chưa có số dư để rút. Doanh thu sẽ được cập nhật khi học viên mua khóa học.
+              Hiện chưa có khoản thu nhập khả dụng để rút.
             </div>
           )}
         </CardContent>
@@ -143,7 +146,7 @@ export function WithdrawRequestTab() {
       <ConfirmDialog
         open={confirmOpen}
         title="Xác nhận rút tiền"
-        description="Bạn có chắc chắn muốn gửi yêu cầu rút tiền? Yêu cầu sẽ được gửi cho admin phê duyệt."
+        description={`Gửi yêu cầu rút ${formatCurrency(availableBalance)} sau hoa hồng để quản trị viên phê duyệt?`}
         confirmLabel="Xác nhận"
         onConfirm={handleSubmit}
         onCancel={() => setConfirmOpen(false)}

@@ -42,7 +42,14 @@ function updated(...rows: ReturnType<typeof row>[]) {
 }
 
 function makeService() {
-  const dataSource = { query: jest.fn() };
+  const query = jest.fn();
+  const dataSource = {
+    query,
+    transaction: jest.fn(
+      (work: (manager: { query: typeof query }) => Promise<unknown>) =>
+        work({ query }),
+    ),
+  };
   const profile = {
     resolveAssessmentLevel: jest
       .fn()
@@ -107,7 +114,10 @@ describe('SpeakingAssessmentService', () => {
   it('upload và trả attempt ngay mà không chờ cloud', async () => {
     const { service, dataSource, storage, transcription, evaluation } =
       makeService();
-    dataSource.query.mockResolvedValueOnce([row()]);
+    dataSource.query
+      .mockResolvedValueOnce([{ id: 47 }])
+      .mockResolvedValueOnce(updated())
+      .mockResolvedValueOnce([row()]);
 
     await expect(
       service.submit(
@@ -129,7 +139,10 @@ describe('SpeakingAssessmentService', () => {
 
   it('xóa audio nếu không tạo được job trong database', async () => {
     const { service, dataSource, storage } = makeService();
-    dataSource.query.mockRejectedValueOnce(new Error('database unavailable'));
+    dataSource.query
+      .mockResolvedValueOnce([{ id: 47 }])
+      .mockResolvedValueOnce(updated(row()))
+      .mockRejectedValueOnce(new Error('database unavailable'));
 
     await expect(
       service.submit(
@@ -139,6 +152,50 @@ describe('SpeakingAssessmentService', () => {
       ),
     ).rejects.toThrow('database unavailable');
     expect(storage.delete).toHaveBeenCalledTimes(1);
+    expect(storage.delete).toHaveBeenCalledWith(
+      storage.upload.mock.calls[0][0].key,
+    );
+  });
+
+  it('xóa bản ghi trước đó sau khi lưu bản mới và giữ lại lịch sử bài làm', async () => {
+    const { service, dataSource, storage } = makeService();
+    dataSource.query
+      .mockResolvedValueOnce([{ id: 47 }])
+      .mockResolvedValueOnce(updated(row()))
+      .mockResolvedValueOnce([row({ id: 10, audio_key: 'new.webm' })]);
+    await service.submit(
+      47,
+      { promptId: 'b1-learning', durationSeconds: 42 },
+      file,
+    );
+    expect(storage.delete).toHaveBeenCalledWith(row().audio_key);
+    expect(dataSource.query).toHaveBeenLastCalledWith(
+      expect.stringContaining("SET audio_key = ''"),
+      [9, 47, row().audio_key],
+    );
+  });
+
+  it('chỉ trả đủ dữ liệu audio thuộc về người nộp', async () => {
+    const { service, dataSource } = makeService();
+    dataSource.query
+      .mockResolvedValueOnce([row({ audio_size: 5 })])
+      .mockResolvedValueOnce([row({ audio_size: 6 })])
+      .mockResolvedValueOnce([]);
+    jest
+      .spyOn(global, 'fetch')
+      .mockImplementation(async () => new Response('audio'));
+    await expect(service.getAudio(47, 9)).resolves.toEqual({
+      buffer: Buffer.from('audio'),
+      mimeType: 'audio/webm',
+    });
+    await expect(service.getAudio(47, 9)).rejects.toThrow(
+      'Không thể tải đầy đủ',
+    );
+    await expect(service.getAudio(48, 9)).rejects.toThrow('Không tìm thấy');
+    expect(dataSource.query).toHaveBeenLastCalledWith(
+      expect.stringContaining('user_id = $2 AND audio_size > 0'),
+      [9, 48],
+    );
   });
 
   it('worker tạo transcript rồi đánh giá với stale-run protection', async () => {

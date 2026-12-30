@@ -199,6 +199,15 @@ export const useLatestSpeaking = () =>
         },
     });
 
+export const useSpeakingAudio = (attemptId: number) =>
+    useQuery({
+        queryKey: ["learner-speaking", "audio", attemptId],
+        queryFn: ({ signal }) => matchingService.getSpeakingAudio(attemptId, signal),
+        staleTime: Infinity,
+        gcTime: 0,
+        retry: 1,
+    });
+
 export const useSubmitSpeaking = () => {
     const queryClient = useQueryClient();
     return useMutation({

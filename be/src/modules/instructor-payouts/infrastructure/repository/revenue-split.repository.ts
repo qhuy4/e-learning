@@ -4,6 +4,7 @@ import { Brackets, Repository } from 'typeorm';
 import { RevenueSplitOrmEntity } from '@/modules/instructor-payouts/infrastructure/entity/revenue-split.orm-entity';
 import { IRevenueSplitRepository } from '@/modules/instructor-payouts/domain/repository/revenue-split.repository';
 import { RevenueSplitMapper } from '@/modules/instructor-payouts/infrastructure/mapper/revenue-split.mapper';
+import { validRevenueSplit } from '../../application/instructor-revenue.sql';
 
 @Injectable()
 export class RevenueSplitRepository implements IRevenueSplitRepository {
@@ -36,7 +37,8 @@ export class RevenueSplitRepository implements IRevenueSplitRepository {
     const query = this.repository
       .createQueryBuilder('rs')
       .leftJoinAndSelect('rs.course', 'course')
-      .leftJoinAndSelect('rs.instructor', 'instructor');
+      .leftJoinAndSelect('rs.instructor', 'instructor')
+      .where(validRevenueSplit);
 
     if (instructorId) {
       query.andWhere('rs.instructor_id = :instructorId', { instructorId });
@@ -88,7 +90,7 @@ export class RevenueSplitRepository implements IRevenueSplitRepository {
   }
 
   async getSummary(options: { instructorId?: number; payoutStatus?: string }) {
-    const query = this.repository.createQueryBuilder('rs');
+    const query = this.repository.createQueryBuilder('rs').where(validRevenueSplit);
 
     if (options.instructorId) {
       query.andWhere('rs.instructor_id = :instructorId', {
