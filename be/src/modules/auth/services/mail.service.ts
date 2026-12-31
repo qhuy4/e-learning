@@ -1,7 +1,8 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
-import { emailButton, piemindEmailAttachments, renderPiEMindEmail } from '@/common/mail/piemind-email';
+import { piemindEmailAttachments } from '@/common/mail/piemind-email';
+import { renderEmail } from '@/common/utils/email-template.util';
 import {
   clientBaseUrl,
   instructorBaseUrl,
@@ -88,13 +89,14 @@ export class MailService implements OnModuleInit {
     // email vẫn đúng), chỉ dev local mới dùng localhost.
     const frontendUrl = clientBaseUrl();
     const verificationUrl = `${frontendUrl.replace(/\/$/, '')}/student/verify-email?token=${encodeURIComponent(token)}`;
-    const htmlContent = renderPiEMindEmail(
-      'Xác minh địa chỉ email',
-      `<p>Cảm ơn bạn đã đăng ký PiEMind. Vui lòng xác minh địa chỉ email để kích hoạt tài khoản.</p>
-      ${emailButton('Xác minh email', verificationUrl, true)}
-      <p>Liên kết có hiệu lực trong 24 giờ. Nếu bạn không tạo tài khoản, hãy bỏ qua email này.</p>`,
-      'Bảo mật tài khoản',
-    );
+    const htmlContent = renderEmail({
+      section: 'Bảo mật tài khoản',
+      title: 'Xác minh địa chỉ email',
+      message:
+        'Cảm ơn bạn đã đăng ký PiEMind. Nhấn nút bên dưới để kích hoạt tài khoản.',
+      action: { label: 'Xác minh email', url: verificationUrl },
+      note: 'Liên kết có hiệu lực trong 24 giờ. Nếu bạn không tạo tài khoản, hãy bỏ qua email này.',
+    });
 
     if (!this.transporter) {
       this.logger.warn(`Email verification link for ${email}: ${verificationUrl}`);
@@ -115,13 +117,13 @@ export class MailService implements OnModuleInit {
       ? '/reset-password'
       : '/student/reset-password';
     const resetUrl = `${frontendUrl.replace(/\/$/, '')}${resetPath}?token=${encodeURIComponent(token)}`;
-    const htmlContent = renderPiEMindEmail(
-      'Đặt lại mật khẩu',
-      `<p>PiEMind đã nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn.</p>
-      ${emailButton('Đặt lại mật khẩu', resetUrl, true)}
-      <p>Liên kết có hiệu lực trong 1 giờ. Nếu bạn không yêu cầu thao tác này, hãy bỏ qua email.</p>`,
-      'Bảo mật tài khoản',
-    );
+    const htmlContent = renderEmail({
+      section: 'Bảo mật tài khoản',
+      title: 'Đặt lại mật khẩu',
+      message: 'Chúng tôi nhận được yêu cầu đặt lại mật khẩu PiEMind của bạn.',
+      action: { label: 'Đặt lại mật khẩu', url: resetUrl },
+      note: 'Liên kết có hiệu lực trong 1 giờ. Nếu bạn không yêu cầu thao tác này, hãy bỏ qua email.',
+    });
 
     if (!this.transporter) {
       this.logger.warn(`Password reset link for ${email}: ${resetUrl}`);

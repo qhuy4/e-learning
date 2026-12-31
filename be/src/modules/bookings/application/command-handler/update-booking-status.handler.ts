@@ -1,5 +1,6 @@
 import { CommandHandler, EventBus, ICommandHandler } from '@nestjs/cqrs';
 import { HttpStatus, Logger } from '@nestjs/common';
+import { renderEmail } from '@/common/utils/email-template.util';
 import { AppException } from '@/common/exception/app.exception';
 import { ErrorCode } from '@/common/enum/error-code.enum';
 import { UpdateBookingStatusCommand } from '@/modules/bookings/application/command/update-booking-status.command';
@@ -140,12 +141,18 @@ export class UpdateBookingStatusHandler implements ICommandHandler<UpdateBooking
         await this.mailService.sendHtml(
           result.studentEmail,
           'Voucher 100% cho lần booking tiếp theo',
-          `<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;padding:24px">
-            <h2>Booking đã được giảng viên từ chối</h2>
-            <p>PiEMind gửi bạn voucher giảm 100% cho lần booking tiếp theo.</p>
-            <p style="font-size:22px;font-weight:bold;letter-spacing:2px">${result.voucherCode}</p>
-            <p>Voucher áp dụng cho booking tối đa <strong>${result.voucherMinutes} phút</strong>. Bạn có thể đặt thời lượng ngắn hơn, nhưng không thể dùng cho booking dài hơn.</p>
-          </div>`,
+          renderEmail({
+            section: 'Lịch học',
+            title: 'Giảng viên đã từ chối lịch học',
+            message:
+              'PiEMind gửi bạn voucher giảm 100% cho lần đặt lịch tiếp theo.',
+            detail: {
+              type: 'voucher',
+              label: 'Mã voucher',
+              value: result.voucherCode,
+            },
+            note: `Voucher áp dụng cho buổi học tối đa ${result.voucherMinutes} phút. Bạn có thể đặt thời lượng ngắn hơn, nhưng không thể dùng cho buổi học dài hơn.`,
+          }),
         );
       } catch (error) {
         this.logger.warn(

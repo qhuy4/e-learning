@@ -109,7 +109,7 @@ export default function AdminFlashcardsPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
             <Layers className="h-8 w-8 text-primary" />
-            Quản lý Flashcard (Admin)
+            Quản lý Flashcard
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
             Quản trị các bộ thẻ từ vựng hệ thống
