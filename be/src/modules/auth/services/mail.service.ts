@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
+import { renderEmail } from '@/common/utils/email-template.util';
 import {
   clientBaseUrl,
   instructorBaseUrl,
@@ -86,17 +87,14 @@ export class MailService implements OnModuleInit {
     // email vẫn đúng), chỉ dev local mới dùng localhost.
     const frontendUrl = clientBaseUrl();
     const verificationUrl = `${frontendUrl.replace(/\/$/, '')}/student/verify-email?token=${encodeURIComponent(token)}`;
-    const htmlContent = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px;">
-        <h2 style="color: #f38181;">Xác minh địa chỉ email</h2>
-        <p>Cảm ơn bạn đã đăng ký PiEMind. Nhấn nút bên dưới để kích hoạt tài khoản:</p>
-        <p style="margin: 28px 0;">
-          <a href="${verificationUrl}" style="background: #f38181; color: white; padding: 12px 24px; border-radius: 999px; text-decoration: none; font-weight: bold;">Xác minh email</a>
-        </p>
-        <p>Liên kết có hiệu lực trong 24 giờ. Nếu bạn không tạo tài khoản, hãy bỏ qua email này.</p>
-        <p style="word-break: break-all; color: #666; font-size: 13px;">${verificationUrl}</p>
-      </div>
-    `;
+    const htmlContent = renderEmail({
+      section: 'Tài khoản',
+      title: 'Xác minh địa chỉ email',
+      message:
+        'Cảm ơn bạn đã đăng ký PiEMind. Nhấn nút bên dưới để kích hoạt tài khoản.',
+      action: { label: 'Xác minh email', url: verificationUrl },
+      note: 'Liên kết có hiệu lực trong 24 giờ. Nếu bạn không tạo tài khoản, hãy bỏ qua email này.',
+    });
 
     if (!this.transporter) {
       this.logger.warn(`Email verification link for ${email}: ${verificationUrl}`);
@@ -125,17 +123,13 @@ export class MailService implements OnModuleInit {
       ? '/reset-password'
       : '/student/reset-password';
     const resetUrl = `${frontendUrl.replace(/\/$/, '')}${resetPath}?token=${encodeURIComponent(token)}`;
-    const htmlContent = `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px;">
-        <h2 style="color: #f38181;">Đặt lại mật khẩu</h2>
-        <p>Chúng tôi nhận được yêu cầu đặt lại mật khẩu PiEMind của bạn.</p>
-        <p style="margin: 28px 0;">
-          <a href="${resetUrl}" style="background: #f38181; color: white; padding: 12px 24px; border-radius: 999px; text-decoration: none; font-weight: bold;">Đặt lại mật khẩu</a>
-        </p>
-        <p>Liên kết có hiệu lực trong 1 giờ. Nếu bạn không yêu cầu thao tác này, hãy bỏ qua email.</p>
-        <p style="word-break: break-all; color: #666; font-size: 13px;">${resetUrl}</p>
-      </div>
-    `;
+    const htmlContent = renderEmail({
+      section: 'Bảo mật tài khoản',
+      title: 'Đặt lại mật khẩu',
+      message: 'Chúng tôi nhận được yêu cầu đặt lại mật khẩu PiEMind của bạn.',
+      action: { label: 'Đặt lại mật khẩu', url: resetUrl },
+      note: 'Liên kết có hiệu lực trong 1 giờ. Nếu bạn không yêu cầu thao tác này, hãy bỏ qua email.',
+    });
 
     if (!this.transporter) {
       this.logger.warn(`Password reset link for ${email}: ${resetUrl}`);
