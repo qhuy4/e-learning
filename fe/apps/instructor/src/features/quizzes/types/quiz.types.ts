@@ -28,7 +28,7 @@ export interface Quiz {
   title: string;
   description?: string;
   isPremium?: boolean;
-  timeLimit?: number;
+  timeLimit?: number | null;
   passingScore?: number;
   maxAttempts?: number | null;
   shuffleQuestions?: boolean;

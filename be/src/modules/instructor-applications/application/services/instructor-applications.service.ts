@@ -2,7 +2,7 @@ import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { EventBus } from '@nestjs/cqrs';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, QueryFailedError, Repository } from 'typeorm';
 import { randomBytes, randomUUID } from 'crypto';
 import {
   FILE_STORAGE,
@@ -32,7 +32,9 @@ import {
 } from '@/modules/instructor-applications/domain/utils/derive-certificate-tags';
 import {
   certificateDisplayNameFromOcr,
+  type CertificateOcrData,
   extractCertificateOcr,
+  recoverPendingCertificateOcr,
   isFutureCertificateTestDate,
 } from '@/modules/instructor-applications/domain/utils/extract-certificate-ocr';
 import { InstructorApplicationOrmEntity } from '@/modules/instructor-applications/infrastructure/entity/instructor-application.orm.entity';
@@ -97,6 +99,39 @@ export function validateReviewedCertificateOcr(
         : 'Điểm TOEIC tổng phải từ 10–990; Listening/Reading từ 5–495.',
     ]);
   }
+}
+
+export function lockScannedCertificateFields(
+  submitted: ReviewedCertificateOcrDto,
+  scanned: CertificateOcrData | null,
+): ReviewedCertificateOcrDto {
+  if (!scanned) return submitted;
+  const locked: Partial<ReviewedCertificateOcrDto> = {
+    documentType: scanned.document_type === 'UNKNOWN' ? undefined : scanned.document_type,
+    candidateName: scanned.candidate_name?.value.trim(),
+    credentialNumber: scanned.test_report_form_number?.value.trim(),
+    testDate: scanned.test_date?.value,
+    issuer: scanned.issuing_organization?.value.trim(),
+    overall: scanned.scores.overall ?? undefined,
+    listening: scanned.scores.listening ?? undefined,
+    reading: scanned.scores.reading ?? undefined,
+    writing: scanned.scores.writing ?? undefined,
+    speaking: scanned.scores.speaking ?? undefined,
+  };
+  for (const key of Object.keys(locked) as Array<keyof ReviewedCertificateOcrDto>) {
+    const expected = locked[key];
+    if (expected == null || expected === '') {
+      delete locked[key];
+      continue;
+    }
+    const received = submitted[key];
+    if (received != null && expected !== (typeof received === 'string' ? received.trim() : received)) {
+      throw new AppException(ErrorCode.VALIDATION_ERROR, HttpStatus.BAD_REQUEST, [
+        'Không thể sửa thông tin đã đọc từ chứng chỉ. Vui lòng kiểm tra bản gốc trước khi duyệt.',
+      ]);
+    }
+  }
+  return { ...submitted, ...locked };
 }
 
 @Injectable()
@@ -769,8 +804,9 @@ export class InstructorApplicationsService {
             ['Vui lòng xác nhận loại chứng chỉ và điểm trước khi duyệt.'],
           );
         }
+        const previous = this.getReviewOcr(certificate);
+        reviewedOcr = lockScannedCertificateFields(reviewedOcr, previous);
         validateReviewedCertificateOcr(reviewedOcr);
-        const previous = certificate.ocrExtractedData;
         const field = <T>(value: T | undefined) =>
           value == null || value === '' ? null : { value, confidence: null };
         certificate.ocrExtractedData = {
@@ -1198,10 +1234,17 @@ export class InstructorApplicationsService {
 
       await certificateRepository.save(certificates);
 
-      let user = await userRepository
+      const email = application.email.trim().toLowerCase();
+      const matches = await userRepository
         .createQueryBuilder('u')
-        .where('LOWER(u.email) = :email', { email: application.email })
-        .getOne();
+        .withDeleted()
+        .where('LOWER(u.email) = :email', { email })
+        .take(2)
+        .getMany();
+      if (matches.length > 1 || matches[0]?.deleted_at) {
+        throw new AppException(ErrorCode.INSTRUCTOR_APPLICATION_EMAIL_CONFLICT, HttpStatus.CONFLICT);
+      }
+      let user: UserOrmEntity | undefined = matches[0];
 
       application.reviewedBy = adminUserId;
       application.reviewedAt = reviewedAt;
@@ -1258,7 +1301,7 @@ export class InstructorApplicationsService {
         user = await userRepository.save(
           userRepository.create({
             name: application.fullName ?? application.email,
-            email: application.email,
+            email,
             password: randomPassword,
             role: UserRole.STUDENT,
             status: UserStatus.PENDING,
@@ -1308,6 +1351,14 @@ export class InstructorApplicationsService {
         requiresActivation: true,
         message: 'Đã duyệt hồ sơ giảng viên và gửi liên kết kích hoạt.',
       };
+    }).catch((error: unknown) => {
+      if (error instanceof QueryFailedError) {
+        const { code, constraint } = error.driverError as { code?: string; constraint?: string };
+        if (code === '23505' && ['users_email_unique', 'users_email_key'].includes(constraint ?? '')) {
+          throw new AppException(ErrorCode.INSTRUCTOR_APPLICATION_EMAIL_CONFLICT, HttpStatus.CONFLICT);
+        }
+      }
+      throw error;
     });
 
     const { _refreshUserId, ...clean } = result as {
@@ -1570,10 +1621,16 @@ export class InstructorApplicationsService {
     };
   }
 
+  private getReviewOcr(certificate: InstructorApplicationCertificateOrmEntity) {
+    return certificate.status === InstructorApplicationCertificateStatus.PENDING
+      ? recoverPendingCertificateOcr(certificate.ocrExtractedData, certificate.ocrRawText)
+      : certificate.ocrExtractedData;
+  }
+
   private toCertificateView(
     certificate: InstructorApplicationCertificateOrmEntity,
   ) {
-    const ocrExtractedData = certificate.ocrExtractedData;
+    const ocrExtractedData = this.getReviewOcr(certificate);
     const testDate = ocrExtractedData?.test_date?.value;
     const warnings = ocrExtractedData?.extraction_warnings ?? [];
     const displayOcr =

@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
+import { piemindEmailAttachments } from '@/common/mail/piemind-email';
 import { renderEmail } from '@/common/utils/email-template.util';
 import {
   clientBaseUrl,
@@ -74,11 +75,12 @@ export class MailService implements OnModuleInit {
     await this.transporter.sendMail({
       from: this.configService.get<string>(
         'MAIL_FROM',
-        `"E-Learning Platform" <${this.configService.get<string>('SMTP_USER')}>`,
+        `"PiEMind" <${this.configService.get<string>('SMTP_USER')}>`,
       ),
       to: email,
       subject,
       html,
+      attachments: piemindEmailAttachments(html),
     });
   }
 
@@ -88,7 +90,7 @@ export class MailService implements OnModuleInit {
     const frontendUrl = clientBaseUrl();
     const verificationUrl = `${frontendUrl.replace(/\/$/, '')}/student/verify-email?token=${encodeURIComponent(token)}`;
     const htmlContent = renderEmail({
-      section: 'Tài khoản',
+      section: 'Bảo mật tài khoản',
       title: 'Xác minh địa chỉ email',
       message:
         'Cảm ơn bạn đã đăng ký PiEMind. Nhấn nút bên dưới để kích hoạt tài khoản.',
@@ -101,15 +103,7 @@ export class MailService implements OnModuleInit {
       return;
     }
 
-    await this.transporter.sendMail({
-      from: this.configService.get<string>(
-        'MAIL_FROM',
-        `"E-Learning Platform" <${this.configService.get<string>('SMTP_USER')}>`,
-      ),
-      to: email,
-      subject: 'Xác minh email - PiEMind',
-      html: htmlContent,
-    });
+    await this.sendHtml(email, 'Xác minh email — PiEMind', htmlContent);
   }
 
   async sendPasswordReset(
@@ -136,14 +130,6 @@ export class MailService implements OnModuleInit {
       return;
     }
 
-    await this.transporter.sendMail({
-      from: this.configService.get<string>(
-        'MAIL_FROM',
-        `"E-Learning Platform" <${this.configService.get<string>('SMTP_USER')}>`,
-      ),
-      to: email,
-      subject: 'Đặt lại mật khẩu - PiEMind',
-      html: htmlContent,
-    });
+    await this.sendHtml(email, 'Đặt lại mật khẩu — PiEMind', htmlContent);
   }
 }

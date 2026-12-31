@@ -220,6 +220,19 @@ const local = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
       await expect(
         service.getPaymentStatus(99, first.bookingId),
       ).rejects.toMatchObject({ status: 404 });
+      await expect(
+        service.getCheckoutStatus(input.studentId, input.instructorId, input.idempotencyKey),
+      ).resolves.toEqual({ bookingId: first.bookingId, status: 1, checkoutOpen: true });
+      await expect(
+        service.getCheckoutStatus(99, input.instructorId, input.idempotencyKey),
+      ).resolves.toBeNull();
+      await expect(
+        service.getCheckoutStatus(input.studentId, 999, input.idempotencyKey),
+      ).resolves.toBeNull();
+      await service.settleVnpay(first.paymentId, paid(first.paymentId));
+      await expect(
+        service.getCheckoutStatus(input.studentId, input.instructorId, input.idempotencyKey),
+      ).resolves.toEqual({ bookingId: first.bookingId, status: 2, checkoutOpen: false });
     });
 
     it('allows only one overlapping checkout with different users and keys', async () => {

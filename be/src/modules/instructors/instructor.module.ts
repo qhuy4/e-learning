@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CqrsModule } from '@nestjs/cqrs';
+import { StorageModule } from '@/common/storage/storage.module';
 
 import { InstructorProfileRepository } from '@/modules/instructors/infrastructure/repository/instructor-profile.repository';
 import { InstructorProfileTypeOrmEntity } from '@/modules/instructors/infrastructure/entity/instructor-profile.orm.entity';
@@ -52,6 +53,7 @@ import { SectionOrmEntity } from '@/modules/sections/infrastructure/entity/secti
 import { LessonOrmEntity } from '@/modules/lessons/infrastructure/entity/lesson.orm-entity';
 import { OrderOrmEntity } from '@/modules/orders/infrastructure/entity/order.orm-entity';
 import { SkillProfilingModule } from '@/modules/skill-profiling/skill-profiling.module';
+import { CertificateModule } from '@/modules/certificates/certificate.module';
 
 const QueryHandlers = [
   GetInstructorProfileHandler,
@@ -80,8 +82,10 @@ const CommandHandlers = [
 @Module({
   imports: [
     CqrsModule,
+    StorageModule,
     UserModule,
     SkillProfilingModule,
+    CertificateModule,
     TypeOrmModule.forFeature([
       InstructorProfileTypeOrmEntity,
       UserOrmEntity,

@@ -1,8 +1,11 @@
+import type { CertificateOcrSummaryData } from "@fe/components/certificates/certificate-ocr-summary";
+
 export interface Certificate {
   id: number;
   certificateName: string;
   issuer: string | null;
   filePath: string;
+  ocrSummary?: CertificateOcrSummaryData | null;
   issuedAt: string | null;
   expiresAt: string | null;
   certificateStatus: number;

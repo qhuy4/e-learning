@@ -1,7 +1,9 @@
 import {
   BadRequestException,
+  BadGatewayException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -75,6 +77,8 @@ export class SpeakingProcessingError extends Error {
 
 @Injectable()
 export class SpeakingAssessmentService {
+  private readonly logger = new Logger(SpeakingAssessmentService.name);
+
   constructor(
     private readonly dataSource: DataSource,
     private readonly profile: LearnerProfileService,
@@ -127,32 +131,106 @@ export class SpeakingAssessmentService {
       contentLength: file.size,
     });
 
-    try {
-      const rows: SpeakingAttemptRow[] = await this.dataSource.query(
-        `INSERT INTO student_speaking_attempts (
+    const { saved, replaced } = await this.dataSource
+      .transaction(async (manager) => {
+        // Serialize competing submissions and invalidate any worker holding the old xmin.
+        await manager.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [
+          userId,
+        ]);
+        const [previous]: [
+          Pick<SpeakingAttemptRow, 'id' | 'user_id' | 'audio_key'>[],
+          number,
+        ] = await manager.query(
+          `UPDATE student_speaking_attempts
+           SET audio_size = 0, locked_at = NULL, updated_at = clock_timestamp()
+           WHERE id = (SELECT id FROM student_speaking_attempts
+                       WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1)
+             AND audio_size > 0
+           RETURNING id, user_id, audio_key`,
+          [userId],
+        );
+        const rows: SpeakingAttemptRow[] = await manager.query(
+          `INSERT INTO student_speaking_attempts (
            user_id, prompt_id, level, duration_seconds, audio_key,
            audio_mime_type, audio_size, transcription_status,
            transcription_model, assessment_status, assessment_model,
-           processing_attempts, next_attempt_at
-         ) VALUES ($1,$2,$3,$4,$5,$6,$7,'PROCESSING',$8,'PENDING',$9,0,CURRENT_TIMESTAMP)
+           processing_attempts, next_attempt_at, created_at
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,'PROCESSING',$8,'PENDING',$9,0,CURRENT_TIMESTAMP,clock_timestamp())
          RETURNING *, xmin::text AS row_version`,
-        [
-          userId,
-          prompt.id,
-          prompt.level,
-          dto.durationSeconds,
-          key,
-          mimeType,
-          file.size,
-          this.transcription.model,
-          this.evaluation.model,
-        ],
+          [
+            userId,
+            prompt.id,
+            prompt.level,
+            dto.durationSeconds,
+            key,
+            mimeType,
+            file.size,
+            this.transcription.model,
+            this.evaluation.model,
+          ],
+        );
+        return { saved: rows[0], replaced: previous[0] };
+      })
+      .catch(async (error: unknown) => {
+        await this.storage.delete(key).catch(() => undefined);
+        throw error;
+      });
+    if (replaced) await this.deleteReplacedAudio(replaced);
+    return this.toResponse(saved);
+  }
+
+  // Zero size marks an unavailable recording. Keep its key until storage confirms deletion.
+  private async deleteReplacedAudio(
+    row: Pick<SpeakingAttemptRow, 'id' | 'user_id' | 'audio_key'>,
+  ) {
+    if (
+      !row.audio_key.startsWith(`student-assessments/speaking/${row.user_id}/`)
+    )
+      return;
+    try {
+      await this.storage.delete(row.audio_key);
+      await this.dataSource.query(
+        `UPDATE student_speaking_attempts SET audio_key = ''
+         WHERE id = $1 AND user_id = $2 AND audio_size = 0 AND audio_key = $3`,
+        [row.id, row.user_id, row.audio_key],
       );
-      return this.toResponse(rows[0]);
-    } catch (error) {
-      await this.storage.delete(key).catch(() => undefined);
-      throw error;
+    } catch {
+      this.logger.warn(
+        `Chưa xóa được bản ghi Speaking cũ #${row.id}. Sẽ thử lại.`,
+      );
     }
+  }
+
+  async cleanupReplacedAudio() {
+    const rows: SpeakingAttemptRow[] = await this.dataSource.query(
+      `SELECT id, user_id, audio_key FROM student_speaking_attempts
+       WHERE audio_size = 0 AND audio_key <> '' ORDER BY id LIMIT 10`,
+    );
+    for (const row of rows) await this.deleteReplacedAudio(row);
+  }
+
+  async getAudio(userId: number, attemptId: number) {
+    const attempt = await this.findAttempt(userId, attemptId);
+    try {
+      const buffer = await this.downloadAudio(attempt);
+      if (buffer.length !== attempt.audio_size)
+        throw new Error('Incomplete audio');
+      return { buffer, mimeType: attempt.audio_mime_type };
+    } catch {
+      throw new BadGatewayException(
+        'Không thể tải đầy đủ bản ghi. Vui lòng thử lại.',
+      );
+    }
+  }
+
+  private async downloadAudio(attempt: SpeakingAttemptRow) {
+    const url = await this.storage.createDownloadUrl({
+      key: attempt.audio_key,
+      expiresIn: 300,
+    });
+    const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+    if (!response.ok) throw new Error('Không tải được bản ghi.');
+    return Buffer.from(await response.arrayBuffer());
   }
 
   async retry(userId: number, attemptId: number) {
@@ -206,15 +284,7 @@ export class SpeakingAssessmentService {
 
     let transcript: string;
     try {
-      const url = await this.storage.createDownloadUrl({
-        key: attempt.audio_key,
-        expiresIn: 300,
-      });
-      const response = await fetch(url, {
-        signal: AbortSignal.timeout(30_000),
-      });
-      if (!response.ok) throw new Error('Không tải được bản ghi.');
-      const audio = Buffer.from(await response.arrayBuffer());
+      const audio = await this.downloadAudio(attempt);
       const extension = AUDIO_EXTENSIONS[attempt.audio_mime_type] ?? 'webm';
       transcript = await this.transcription.transcribe(
         audio,
@@ -281,7 +351,7 @@ export class SpeakingAssessmentService {
   private async findAttempt(userId: number, attemptId: number) {
     const rows: SpeakingAttemptRow[] = await this.dataSource.query(
       `SELECT *, xmin::text AS row_version FROM student_speaking_attempts
-       WHERE id = $1 AND user_id = $2
+       WHERE id = $1 AND user_id = $2 AND audio_size > 0
        LIMIT 1`,
       [attemptId, userId],
     );

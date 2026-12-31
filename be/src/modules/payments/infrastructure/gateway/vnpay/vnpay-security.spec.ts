@@ -26,6 +26,28 @@ describe('VNPay callback verification', () => {
     expect(new VnpayService(localConfig as never).canSettleLocalSandboxReturn()).toBe(expected);
   });
 
+  it.each([
+    ['https://sandbox.vnpayment.vn/paymentv2/vpcpay.html', 'https://api.example.invalid/payments/webhook/vnpay', 'true', true],
+    ['https://sandbox.vnpayment.vn/paymentv2/vpcpay.html', 'https://api.example.invalid/payments/webhook/vnpay', 'false', false],
+    ['https://sandbox.vnpayment.vn/paymentv2/vpcpay.html', 'http://api.example.invalid/payments/webhook/vnpay', 'true', false],
+    ['https://sandbox.vnpayment.vn/paymentv2/vpcpay.html', 'https://api.example.invalid/payments/webhook/vnpay/ipn', 'true', false],
+    ['https://pay.vnpay.vn/paymentv2/vpcpay.html', 'https://api.example.invalid/payments/webhook/vnpay', 'true', false],
+  ])('requires explicit opt-in and an HTTPS course return for hosted sandbox (%s, %s, %s)', (gateway, callback, enabled, expected) => {
+    const hostedConfig = {
+      get: (key: string, fallback?: string) => ({
+        NODE_ENV: 'production',
+        VNP_URL: gateway,
+        VNP_RETURN_URL: callback,
+        VNP_SANDBOX_HOSTED_RETURN_ENABLED: enabled,
+      } as Record<string, string>)[key] ?? fallback,
+    };
+    const hosted = new VnpayService(hostedConfig as never);
+    const reference = hosted.createCoursePaymentReference(5, 11);
+    expect(reference).toMatch(expected ? /^C5P11S[a-f0-9]{32}$/ : /^C5P11$/);
+    expect(hosted.canSettleCourseSandboxReturn(reference)).toBe(expected);
+    expect(hosted.canSettleCourseSandboxReturn('C5P11')).toBe(false);
+  });
+
   it('accepts a valid signature and rejects a changed amount', async () => {
     const query = signed({ vnp_TmnCode: 'TEST1234', vnp_TxnRef: '15', vnp_Amount: '25000000', vnp_ResponseCode: '00', vnp_TransactionStatus: '00' });
     await expect(service.verifyCallback({ query })).resolves.toMatchObject({ verified: true, status: 'success', amount: 250000, orderId: 15 });

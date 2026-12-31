@@ -66,20 +66,30 @@ export function QuizSettings({
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label className="flex items-center gap-1.5">
+            <Label htmlFor="quiz-time-limit" className="flex items-center gap-1.5">
               <Clock className="h-3.5 w-3.5 text-muted-foreground" />
               Thời gian
             </Label>
             <div className="relative">
-              <Input 
-                type="number" 
-                placeholder="Vd: 30" 
+              <Input
+                id="quiz-time-limit"
+                inputMode="numeric"
+                aria-describedby="quiz-time-limit-help"
+                placeholder="Vd: 30"
                 value={timeLimit}
-                onChange={(e) => setTimeLimit(e.target.value ? Number(e.target.value) : "")}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  if (/^\d*$/.test(value)) {
+                    setTimeLimit(value === "" ? "" : Number(value));
+                  }
+                }}
                 className="pr-12"
               />
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">phút</span>
             </div>
+            <p id="quiz-time-limit-help" className="text-xs text-muted-foreground">
+              Để trống hoặc nhập 0 nếu không giới hạn.
+            </p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="passing-score" className="flex items-center gap-1.5">

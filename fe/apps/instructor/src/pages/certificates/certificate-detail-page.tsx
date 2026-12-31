@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
+import { certificateFileUrl } from "@fe/lib/certificate-file-url";
+import { CertificateOcrSummary } from "@fe/components/certificates/certificate-ocr-summary";
 import {
   ChevronLeft,
   FileText,
@@ -164,7 +166,7 @@ export default function CertificateDetailPage() {
           <CardContent>
             {cert.filePath ? (
               <a
-                href={cert.filePath}
+                href={certificateFileUrl(cert.filePath)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center gap-3 rounded-lg border p-4 hover:bg-muted transition-colors"
@@ -182,6 +184,8 @@ export default function CertificateDetailPage() {
           </CardContent>
         </Card>
       </div>
+
+      <CertificateOcrSummary result={cert.ocrSummary} />
 
       <ConfirmDialog
         open={showDeleteDialog}

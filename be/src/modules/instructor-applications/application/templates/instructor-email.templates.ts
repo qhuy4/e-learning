@@ -15,26 +15,29 @@ export function renderInstructorEmail(
 ): { subject: string; html: string } {
   const header = {
     section: 'Chương trình giảng viên',
-    name: payload.name || 'bạn',
+    name: payload.name?.trim() || 'bạn',
   };
+
+  const expires = (fallback: string) =>
+    `Liên kết có hiệu lực trong ${payload.expiresIn ?? fallback} và chỉ dùng được một lần.`;
 
   switch (template) {
     case InstructorEmailTemplate.APPLICATION_LINK:
       return {
-        subject: 'Hoàn tất đơn đăng ký giảng viên - PiEMind',
+        subject: 'Hoàn tất hồ sơ đăng ký giảng viên — PiEMind',
         html: renderEmail({
           ...header,
           title: 'Mời bạn hoàn tất đơn đăng ký giảng viên',
           message:
             'Cảm ơn bạn đã quan tâm đến chương trình giảng viên của PiEMind. Vui lòng điền hồ sơ và tải lên chứng chỉ bằng nút bên dưới.',
           action: { label: 'Điền đơn đăng ký', url: payload.applicationUrl },
-          note: `Liên kết có hiệu lực trong ${payload.expiresIn ?? '24 giờ'} và chỉ dùng được một lần.`,
+          note: expires('24 giờ'),
         }),
       };
 
     case InstructorEmailTemplate.APPLICATION_RECEIVED:
       return {
-        subject: 'Đã nhận đơn đăng ký giảng viên - PiEMind',
+        subject: 'Đã tiếp nhận hồ sơ đăng ký giảng viên — PiEMind',
         html: renderEmail({
           ...header,
           title: 'Đã nhận đơn đăng ký của bạn',
@@ -45,7 +48,7 @@ export function renderInstructorEmail(
 
     case InstructorEmailTemplate.APPLICATION_NEEDS_INFORMATION:
       return {
-        subject: 'Cần bổ sung thông tin đơn giảng viên - PiEMind',
+        subject: 'Hồ sơ giảng viên cần bổ sung thông tin — PiEMind',
         html: renderEmail({
           ...header,
           title: 'Cần bổ sung thông tin',
@@ -54,15 +57,16 @@ export function renderInstructorEmail(
           detail: {
             type: 'reason',
             label: 'Thông tin cần bổ sung',
-            value: payload.reason ?? '',
+            value: payload.reason?.trim() ?? '',
           },
           action: { label: 'Cập nhật hồ sơ', url: payload.applicationUrl },
+          note: payload.applicationUrl ? expires('24 giờ') : undefined,
         }),
       };
 
     case InstructorEmailTemplate.APPLICATION_REJECTED:
       return {
-        subject: 'Kết quả đơn đăng ký giảng viên - PiEMind',
+        subject: 'Hồ sơ giảng viên chưa được chấp thuận — PiEMind',
         html: renderEmail({
           ...header,
           title: 'Đơn đăng ký chưa được chấp thuận',
@@ -71,7 +75,7 @@ export function renderInstructorEmail(
           detail: {
             type: 'reason',
             label: 'Lý do',
-            value: payload.reason ?? '',
+            value: payload.reason?.trim() ?? '',
           },
           note: 'Bạn có thể đăng ký lại sau 24 giờ kể từ thời điểm hồ sơ bị từ chối.',
         }),
@@ -79,25 +83,25 @@ export function renderInstructorEmail(
 
     case InstructorEmailTemplate.APPLICATION_APPROVED:
       return {
-        subject: 'Chúc mừng! Hồ sơ giảng viên đã được duyệt - PiEMind',
+        subject: 'Hồ sơ giảng viên đã được duyệt — PiEMind',
         html: renderEmail({
           ...header,
           title: 'Hồ sơ giảng viên đã được duyệt',
           message:
-            'Hồ sơ giảng viên của bạn đã được duyệt. Bạn có thể bắt đầu nhận học viên trên PiEMind.',
+            'PiEMind đã chấp thuận hồ sơ giảng viên của bạn. Bạn có thể đăng nhập vào cổng giảng viên để bắt đầu sử dụng các tính năng dành cho giảng viên.',
         }),
       };
 
     case InstructorEmailTemplate.ACTIVATION_LINK:
       return {
-        subject: 'Kích hoạt tài khoản giảng viên - PiEMind',
+        subject: 'Kích hoạt tài khoản giảng viên — PiEMind',
         html: renderEmail({
           ...header,
           title: 'Kích hoạt tài khoản giảng viên',
           message:
             'Hồ sơ giảng viên của bạn đã được duyệt. Vui lòng kích hoạt tài khoản để bắt đầu.',
           action: { label: 'Kích hoạt tài khoản', url: payload.activationUrl },
-          note: `Liên kết có hiệu lực trong ${payload.expiresIn ?? '7 ngày'} và chỉ dùng được một lần.`,
+          note: expires('7 ngày'),
         }),
       };
   }

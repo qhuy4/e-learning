@@ -131,6 +131,7 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
     };
     const gateway = {
       canSettleLocalSandboxReturn: () => false,
+      createCoursePaymentReference: (orderId: number, paymentId: number) => `C${orderId}P${paymentId}`,
       createPaymentUrl: jest.fn(async () => ({
         paymentUrl: 'https://example.invalid/?vnp_CreateDate=20261202190100',
         transactionId: 'initial',
@@ -301,7 +302,7 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
       expect(row.total).toBe(1);
     });
 
-    it('uses one QueryDR worker claim then grants access after a missing IPN', async () => {
+    it('retries and settles a legacy VNPay reference through QueryDR when the IPN is missing', async () => {
       const [order] = await db.query(
         "INSERT INTO orders (user_id,status,total,currency) VALUES (7,'1',10000,'VND') RETURNING id",
       );
@@ -313,7 +314,7 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
         data: { orderId: order.id, userId: 7, gateway: PaymentGateway.VNPAY },
       });
       await db.query(
-        "UPDATE payments SET reconcile_after=NOW()-INTERVAL '1 minute' WHERE id=$1",
+        "UPDATE payments SET vnpay_reference=NULL, reconcile_after=NOW()-INTERVAL '1 minute' WHERE id=$1",
         [payment.id],
       );
       const vnpay = {
@@ -322,7 +323,7 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
           amount: 10_000,
           status: 'success',
           transactionId: 'sandbox-verified-2',
-          rawResponse: {},
+          rawResponse: { vnp_TxnRef: String(order.id) },
         }),
       };
       const bus = { execute: (command) => settle.execute(command) };
@@ -347,6 +348,7 @@ const fixture = process.env.CHECKOUT_TEST_LOCAL_DB === '1';
       );
       await Promise.all(workers.map((worker) => worker.reconcileDuePayments()));
       expect(vnpay.queryTransaction).toHaveBeenCalledTimes(2);
+      expect(vnpay.queryTransaction).toHaveBeenLastCalledWith(String(order.id), expect.any(String));
       expect(
         await db.query(
           'SELECT status, reconcile_after FROM payments WHERE id=$1',

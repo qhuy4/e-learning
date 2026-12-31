@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as nodemailer from 'nodemailer';
+import { piemindEmailAttachments } from '@/common/mail/piemind-email';
 import { renderEmail } from '@/common/utils/email-template.util';
 
 export interface EmailContext {
@@ -182,6 +183,7 @@ export class NotificationMailService {
         to,
         subject,
         html,
+        attachments: piemindEmailAttachments(html),
       });
       this.logger.log(`Mail sent: ${subject} → ${to}`);
     } catch (err) {

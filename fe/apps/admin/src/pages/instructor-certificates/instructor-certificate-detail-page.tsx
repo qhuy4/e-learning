@@ -6,6 +6,8 @@ import { Button } from "@fe/components/ui/button";
 import { Badge } from "@fe/components/ui/badge";
 import { ArrowLeft, Check, X } from "lucide-react";
 import { toast } from "sonner";
+import { certificateFileUrl } from "@fe/lib/certificate-file-url";
+import { CertificateOcrSummary } from "@fe/components/certificates/certificate-ocr-summary";
 
 export function InstructorCertificateDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -143,12 +145,14 @@ export function InstructorCertificateDetailPage() {
           </div>
           <div className="col-span-2">
             <p className="text-sm text-muted-foreground">File</p>
-            <a href={certificate.filePath} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+            <a href={certificateFileUrl(certificate.filePath)} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
               Xem file
             </a>
           </div>
         </div>
       </div>
+
+      <CertificateOcrSummary result={certificate.ocrSummary} />
 
       {certificate.rejectReason && (
         <div className="rounded-xl border bg-card">

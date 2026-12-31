@@ -26,7 +26,6 @@ import CourseAnalyticsPage from "@/pages/analytics/course-analytics-page"
 import CourseRevenuePage from "@/pages/analytics/course-revenue-page"
 import CourseReviewsPage from "@/pages/analytics/course-reviews-page"
 import PaymentsPage from "@/pages/payments/payments-page"
-import CasCallbackPage from "@/pages/payments/cas-callback-page"
 import InstructorApplyPage from "@/pages/instructor/instructor-apply-page"
 import InstructorActivatePage from "@/pages/instructor/instructor-activate-page"
 import QuestionsPage from "@/pages/qa/questions-page"
@@ -88,7 +87,6 @@ export const router = createBrowserRouter([
                     { path: "schedule", element: <SchedulePage /> },
                     { path: "revenue", element: <RevenuePage /> },
                     { path: "payments", element: <PaymentsPage /> },
-                    { path: "payments/cas-callback", element: <CasCallbackPage /> },
                     { path: "availability", element: <AvailabilityPage /> },
                     { path: "certificates", element: <CertificatesPage /> },
                     { path: "certificates/create", element: <CertificateCreatePage /> },

@@ -67,7 +67,7 @@ export const revenueByCourseColumns: ColumnDef<
     header: "Tỷ lệ",
     cell: ({ row }) => (
       <span className="text-muted-foreground">
-        {row.original.revenueSharePct}%
+        {row.original.revenueSharePct == null ? "—" : `${row.original.revenueSharePct}%`}
       </span>
     ),
   },
