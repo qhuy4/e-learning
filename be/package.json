@@ -14,6 +14,8 @@
     "start:prod": "node dist/main.js",
     "migration:run": "node --env-file-if-exists=.env dist/database/run-migrations.js",
     "migration:mark": "node --env-file-if-exists=.env dist/database/run-migrations.js --mark-all",
+    "migration:generate": "node --env-file-if-exists=.env -r ts-node/register -r tsconfig-paths/register src/database/generate-migration.ts",
+    "migration:generate:dry": "node --env-file-if-exists=.env -r ts-node/register -r tsconfig-paths/register src/database/generate-migration.ts --dry-run",
     "seed:exams": "ts-node src/database/seed-exams.ts",
     "seed:matching-demo": "ts-node src/database/seed-matching-demo.ts",
     "eval:skill-match": "ts-node src/database/evaluate-skill-match.ts",

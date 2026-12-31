@@ -8,8 +8,8 @@
 // Quy tắc:
 //   - Mỗi file .sql trong src/database/migrate chạy ĐÚNG 1 lần,
 //     trong 1 transaction (fail => rollback cả file, ledger không ghi).
-//   - Baseline tự động: DB đã có schema sẵn nhưng ledger còn trống
-//     => ghi nhận toàn bộ file đã ship là "đã áp dụng" mà KHÔNG chạy lại.
+//   - Baseline chỉ chạy khi có --mark-all tường minh. Không tự động baseline
+//     khi ledger trống vì có thể bỏ qua migration mới vừa thêm.
 //   - Không dùng CREATE INDEX CONCURRENTLY (không chạy được trong tx).
 // ============================================================
 import { DataSource } from 'typeorm';
@@ -44,9 +44,9 @@ async function main() {
       .sort();
     const applied = new Set<string>(
       (
-        (
-          await dataSource.query('SELECT name FROM schema_migrations')
-        ) as Array<{ name: string }>
+        (await dataSource.query(
+          'SELECT name FROM schema_migrations',
+        )) as Array<{ name: string }>
       ).map((row) => row.name),
     );
 
@@ -55,13 +55,18 @@ async function main() {
     )[0] as { users: string | null } | undefined;
     const hasCoreSchema = !!coreRow?.users;
 
-    // Baseline một lần: ledger trống nhưng DB đã mang schema đầy đủ
-    // (prod đang chạy hoặc DB vừa init bằng deploy/db/schema.sql).
-    // --mark-all: force ghi nhận thủ công từ VPS host.
-    const needsBaseline =
-      applied.size === 0 && files.length > 0 && (hasCoreSchema || markAll);
+    // Không được tự động baseline khi ledger trống: một migration mới có thể
+    // bị ghi nhận là đã chạy mà chưa được thực thi. Chỉ cho phép baseline khi
+    // operator đã kiểm tra schema và chủ động dùng --mark-all.
+    if (applied.size === 0 && files.length > 0 && hasCoreSchema && !markAll) {
+      throw new Error(
+        'schema_migrations is empty but the database already has a schema. ' +
+          'Verify the schema, then run the migration runner with --mark-all ' +
+          'to create an explicit baseline; automatic baseline is disabled.',
+      );
+    }
 
-    if (needsBaseline) {
+    if (applied.size === 0 && files.length > 0 && markAll) {
       for (const file of files) {
         await dataSource.query(
           'INSERT INTO schema_migrations (name) VALUES ($1) ON CONFLICT DO NOTHING',
