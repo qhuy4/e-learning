@@ -308,7 +308,11 @@ describe('extractCertificateOcr', () => {
   afterAll(() => jest.useRealTimers());
 
   describe('IELTS Academic Test Report Form in markdown tables', () => {
-    const data = extractCertificateOcr(IELTS_TRF_MARKDOWN);
+    let data: ReturnType<typeof extractCertificateOcr>;
+
+    beforeAll(() => {
+      data = extractCertificateOcr(IELTS_TRF_MARKDOWN);
+    });
 
     it('detects the document type and test type', () => {
       expect(data.document_type).toBe('IELTS_TRF');
@@ -360,7 +364,11 @@ describe('extractCertificateOcr', () => {
   });
 
   describe('TOEIC score report in markdown tables', () => {
-    const data = extractCertificateOcr(TOEIC_TABLE_MARKDOWN);
+    let data: ReturnType<typeof extractCertificateOcr>;
+
+    beforeAll(() => {
+      data = extractCertificateOcr(TOEIC_TABLE_MARKDOWN);
+    });
 
     it('keeps TOEIC detection working through the flattening', () => {
       expect(data.document_type).toBe('TOEIC');
