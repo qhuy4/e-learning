@@ -1,7 +1,13 @@
 import { HttpStatus } from '@nestjs/common';
+import {
+  INSTRUCTOR_LOGIN_ROLES,
+  USER_LOGIN_ROLES as USER_ROLES,
+} from '@/common/constants/allow-role';
 
 import { AppException } from '@/common/exception/app.exception';
 import { ErrorCode } from '@/common/enum/error-code.enum';
+import { TokenService } from '@/common/service/token.service';
+import { RefreshSessionRepository } from '@/modules/auth/infrastructure/repository/refresh-session.repository';
 import { GoogleLoginCommand } from '@/modules/auth/application/command/google-login.command';
 import { GoogleLoginHandler } from '@/modules/auth/application/command-handler/google-login.handler';
 import { GoogleAuthService } from '@/modules/auth/services/google-auth.service';
@@ -10,8 +16,6 @@ import { UserRole } from '@/modules/users/domain/enum/user.role';
 import { UserStatus } from '@/modules/users/domain/enum/user.status';
 import { UserProfileRepository } from '@/modules/users/infrastructure/repository/user-profile.repository';
 import { UserRepository } from '@/modules/users/infrastructure/repository/user.repository';
-
-const USER_ROLES = [UserRole.STUDENT, UserRole.INSTRUCTOR] as const;
 
 function buildUser(params: {
   id: number;
@@ -75,7 +79,11 @@ describe('GoogleLoginHandler', () => {
     save = jest.fn().mockResolvedValue(undefined);
     profileCreate = jest
       .fn()
-      .mockResolvedValue({ id: 1, userId: 10, avatarUrl: googleProfile.picture });
+      .mockResolvedValue({
+        id: 1,
+        userId: 10,
+        avatarUrl: googleProfile.picture,
+      });
     findByUserId = jest
       .fn()
       .mockResolvedValue({ avatarUrl: googleProfile.picture });
@@ -84,14 +92,22 @@ describe('GoogleLoginHandler', () => {
     handler = new GoogleLoginHandler(
       { verifyIdToken } as unknown as GoogleAuthService,
       { findByEmail, create, save } as unknown as UserRepository,
-      { findByUserId, create: profileCreate } as unknown as UserProfileRepository,
-      { hash: jest.fn().mockResolvedValue('hashed-random-password') },
+      {
+        findByUserId,
+        create: profileCreate,
+      } as unknown as UserProfileRepository,
+      {
+        hash: jest.fn().mockResolvedValue('hashed-random-password'),
+        compare: jest.fn(),
+      },
       {
         generateAccessToken: jest.fn().mockReturnValue('access-token'),
-        generateRefreshToken: jest.fn().mockReturnValue({ token: 'refresh-token' }),
+        generateRefreshToken: jest
+          .fn()
+          .mockReturnValue({ token: 'refresh-token' }),
         hashRefreshToken: jest.fn().mockReturnValue('hashed-refresh'),
-      },
-      { create: refreshCreate },
+      } as unknown as TokenService,
+      { create: refreshCreate } as unknown as RefreshSessionRepository,
     );
   });
 
@@ -121,7 +137,9 @@ describe('GoogleLoginHandler', () => {
   });
 
   it('signs in an existing account and keeps its data', async () => {
-    findByEmail.mockResolvedValue(buildUser({ id: 42, email: googleProfile.email }));
+    findByEmail.mockResolvedValue(
+      buildUser({ id: 42, email: googleProfile.email }),
+    );
 
     const result = await handler.execute(
       new GoogleLoginCommand('fake-credential', USER_ROLES),
@@ -181,9 +199,84 @@ describe('GoogleLoginHandler', () => {
     expect(refreshCreate).not.toHaveBeenCalled();
   });
 
+  describe('instructor portal', () => {
+    const command = new GoogleLoginCommand('google-id', INSTRUCTOR_LOGIN_ROLES);
+
+    it('uses the same active instructor account in both portals', async () => {
+      findByEmail.mockResolvedValue(
+        buildUser({
+          id: 42,
+          email: googleProfile.email,
+          role: UserRole.INSTRUCTOR,
+        }),
+      );
+      const instructor = await handler.execute(command);
+      const student = await handler.execute(
+        new GoogleLoginCommand('google-id', USER_ROLES),
+      );
+
+      expect(findByEmail).toHaveBeenCalledWith(googleProfile.email);
+      expect(instructor.user.id).toBe(42);
+      expect(instructor.user).toEqual(student.user);
+      expect(refreshCreate).toHaveBeenCalledTimes(2);
+      expect(create).not.toHaveBeenCalled();
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [null, UserStatus.ACTIVE, ErrorCode.INVALID_PERMISSION],
+      [UserRole.STUDENT, UserStatus.ACTIVE, ErrorCode.INVALID_PERMISSION],
+      [UserRole.STUDENT, UserStatus.PENDING, ErrorCode.INVALID_PERMISSION],
+      [UserRole.ADMIN, UserStatus.ACTIVE, ErrorCode.INVALID_PERMISSION],
+      [
+        UserRole.INSTRUCTOR,
+        UserStatus.PENDING,
+        ErrorCode.EMAIL_VERIFICATION_REQUIRED,
+      ],
+      [UserRole.INSTRUCTOR, UserStatus.BLOCKED, ErrorCode.ACCOUNT_BLOCKED],
+    ] as const)(
+      'denies role %s with status %s without writes',
+      async (role, status, code) => {
+        const user =
+          role === null
+            ? null
+            : buildUser({ id: 8, email: googleProfile.email, role, status });
+        findByEmail.mockResolvedValue(user);
+        await expect(handler.execute(command)).rejects.toMatchObject({
+          code,
+          statusCode: HttpStatus.FORBIDDEN,
+        });
+        if (user) expect(user.status).toBe(status);
+        expect(create).not.toHaveBeenCalled();
+        expect(profileCreate).not.toHaveBeenCalled();
+        expect(save).not.toHaveBeenCalled();
+        expect(refreshCreate).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  it('does not activate a pending instructor through student Google login', async () => {
+    findByEmail.mockResolvedValue(
+      buildUser({
+        id: 42,
+        email: googleProfile.email,
+        role: UserRole.INSTRUCTOR,
+        status: UserStatus.PENDING,
+      }),
+    );
+    await expect(
+      handler.execute(new GoogleLoginCommand('google-id', USER_ROLES)),
+    ).rejects.toMatchObject({ code: ErrorCode.EMAIL_VERIFICATION_REQUIRED });
+    expect(save).not.toHaveBeenCalled();
+    expect(refreshCreate).not.toHaveBeenCalled();
+  });
+
   it('propagates invalid Google credential errors', async () => {
     verifyIdToken.mockRejectedValue(
-      new AppException(ErrorCode.INVALID_GOOGLE_CREDENTIAL, HttpStatus.UNAUTHORIZED),
+      new AppException(
+        ErrorCode.INVALID_GOOGLE_CREDENTIAL,
+        HttpStatus.UNAUTHORIZED,
+      ),
     );
 
     await expect(

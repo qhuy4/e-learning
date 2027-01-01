@@ -67,7 +67,7 @@ export class AdminAuthController {
     }
 
     const result = await this.commandBus.execute(
-      new RefreshTokenCommand(refreshToken),
+      new RefreshTokenCommand(refreshToken, ADMIN_LOGIN_ROLES),
     );
 
     response.cookie('refresh_token', result.refreshToken, {

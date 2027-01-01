@@ -127,6 +127,8 @@ export const createApi = (
 
             if (
                 error.response?.status !== 401 ||
+                // A rejected Google credential cannot be fixed by refreshing a PiEMind session.
+                originalRequest.url === "/auth/google" ||
                 originalRequest._retry ||
                 !refreshPath
             ) {

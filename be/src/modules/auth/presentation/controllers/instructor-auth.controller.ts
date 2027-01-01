@@ -1,8 +1,19 @@
-import { Body, Controller, HttpCode, HttpStatus, Post, Req, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
 import { Request, Response } from 'express';
 
 import { LoginDto } from '@/modules/auth/presentation/dto/login.dto';
+import { GoogleLoginDto } from '@/modules/auth/presentation/dto/google-login.dto';
+import { GoogleLoginCommand } from '@/modules/auth/application/command/google-login.command';
+import { LoginResult } from '@/modules/auth/application/command/login.result';
 import { LoginCommand } from '@/modules/auth/application/command/login.command';
 import { LoginHttpResponse } from '@/modules/auth/application/command/login.response';
 import { RefreshTokenCommand } from '@/modules/auth/application/command/refresh-token.command';
@@ -34,10 +45,27 @@ export class InstructorAuthController {
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) response: Response,
   ): Promise<LoginHttpResponse> {
-    const result = await this.commandBus.execute(
+    const result: LoginResult = await this.commandBus.execute(
       new LoginCommand(dto.email, dto.password, INSTRUCTOR_LOGIN_ROLES),
     );
+    return this.startSession(result, response);
+  }
 
+  @Post('google')
+  async loginWithGoogle(
+    @Body() dto: GoogleLoginDto,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<LoginHttpResponse> {
+    const result: LoginResult = await this.commandBus.execute(
+      new GoogleLoginCommand(dto.credential, INSTRUCTOR_LOGIN_ROLES),
+    );
+    return this.startSession(result, response);
+  }
+
+  private startSession(
+    result: LoginResult,
+    response: Response,
+  ): LoginHttpResponse {
     response.cookie('refresh_token', result.refreshToken, COOKIE_OPTIONS);
 
     return {
@@ -58,7 +86,7 @@ export class InstructorAuthController {
     }
 
     const result = await this.commandBus.execute(
-      new RefreshTokenCommand(refreshToken),
+      new RefreshTokenCommand(refreshToken, INSTRUCTOR_LOGIN_ROLES),
     );
 
     response.cookie('refresh_token', result.refreshToken, COOKIE_OPTIONS);

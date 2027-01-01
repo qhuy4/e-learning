@@ -23,6 +23,8 @@ const LOGIN_ERROR_MESSAGES: Record<string, string> = {
   INVALID_PASSWORD:
     "Email hoặc mật khẩu không đúng, hoặc tài khoản không có quyền vào cổng này.",
   INVALID_PERMISSION: "Tài khoản không có quyền truy cập cổng này.",
+  INVALID_GOOGLE_CREDENTIAL:
+    "Phiên đăng nhập Google không hợp lệ hoặc đã hết hạn. Vui lòng chọn lại tài khoản Google.",
   EMAIL_VERIFICATION_REQUIRED:
     "Tài khoản chưa được kích hoạt. Vui lòng xác minh email trước khi đăng nhập.",
   ACCOUNT_BLOCKED:
@@ -62,6 +64,10 @@ function isUnavailable(error: unknown): boolean {
 /** Đổi lỗi đăng nhập (BE hoặc mạng) thành thông báo tiếng Việt thân thiện. */
 export function loginErrorMessage(error: unknown): string {
   const code = errorCodeOf(error);
+  const googleLogin = isAxiosError(error) && error.config?.url === "/auth/google";
+  if (googleLogin && code === "INVALID_PERMISSION") {
+    return "Email này chưa có quyền giảng viên. Hãy chọn tài khoản đã kích hoạt hoặc kiểm tra email duyệt hồ sơ.";
+  }
 
   if (code === "ACCOUNT_BLOCKED" && isAxiosError(error)) {
     const details = error.response?.data?.error?.details;
@@ -71,6 +77,9 @@ export function loginErrorMessage(error: unknown): string {
       : LOGIN_ERROR_MESSAGES.ACCOUNT_BLOCKED;
   }
 
+  if (googleLogin && code !== "INVALID_GOOGLE_CREDENTIAL" && code !== "EMAIL_VERIFICATION_REQUIRED") {
+    return isUnavailable(error) ? GENERIC_UNAVAILABLE : "Không thể đăng nhập bằng Google. Vui lòng thử lại.";
+  }
   if (code && LOGIN_ERROR_MESSAGES[code]) return LOGIN_ERROR_MESSAGES[code];
   if (isUnavailable(error)) return GENERIC_UNAVAILABLE;
 
