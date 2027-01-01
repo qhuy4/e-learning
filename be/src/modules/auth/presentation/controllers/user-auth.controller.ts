@@ -90,7 +90,7 @@ export class UserAuthController {
     }
 
     const result: RefreshTokenResult = await this.commandBus.execute(
-      new RefreshTokenCommand(refreshToken),
+      new RefreshTokenCommand(refreshToken, USER_LOGIN_ROLES),
     );
 
     response.cookie('refresh_token', result.refreshToken, COOKIE_OPTIONS);
