@@ -12,6 +12,7 @@ import { RefreshSessionRepository } from '@/modules/auth/infrastructure/reposito
 import { GoogleAuthService } from '@/modules/auth/services/google-auth.service';
 import { User } from '@/modules/users/domain/entity/user.entity';
 import { UserProfile } from '@/modules/users/domain/entity/user-profile.entity';
+import { UserRole } from '@/modules/users/domain/enum/user.role';
 import { UserStatus } from '@/modules/users/domain/enum/user.status';
 import { UserProfileRepository } from '@/modules/users/infrastructure/repository/user-profile.repository';
 import { UserRepository } from '@/modules/users/infrastructure/repository/user.repository';
@@ -32,9 +33,8 @@ export class GoogleLoginHandler implements ICommandHandler<GoogleLoginCommand> {
   /**
    * Sign a user in with a Google ID token issued by Google Identity Services.
    *
-   * Existing accounts are signed in directly; accounts that do not exist yet
-   * are created as active students because Google has already verified the
-   * email address (no email verification step is needed).
+   * Only the student portal allows registration. Instructor access requires
+   * an existing account activated through the application process.
    *
    * @param command Google credential (ID token) plus the roles allowed on
    * this login surface.
@@ -50,6 +50,12 @@ export class GoogleLoginHandler implements ICommandHandler<GoogleLoginCommand> {
     let user = await this.userRepository.findByEmail(googleProfile.email);
 
     if (!user) {
+      if (!command.allowedRoles.includes(UserRole.STUDENT)) {
+        throw new AppException(
+          ErrorCode.INVALID_PERMISSION,
+          HttpStatus.FORBIDDEN,
+        );
+      }
       const randomPassword = await this.passwordService.hash(randomUUID());
       const createdUser = await this.userRepository.create(
         User.create({
@@ -91,11 +97,16 @@ export class GoogleLoginHandler implements ICommandHandler<GoogleLoginCommand> {
         reason: user.blockReason,
       });
     }
-    // Google already proved ownership of the email, so pending accounts are
-    // activated instead of being asked to verify via email link.
-    if (user.status === UserStatus.PENDING) {
+    // Google verifies the student email only. It cannot activate instructors.
+    if (user.status === UserStatus.PENDING && user.role === UserRole.STUDENT) {
       user.activate();
       await this.userRepository.save(user);
+    }
+    if (user.status !== UserStatus.ACTIVE) {
+      throw new AppException(
+        ErrorCode.EMAIL_VERIFICATION_REQUIRED,
+        HttpStatus.FORBIDDEN,
+      );
     }
     if (user.id === null) {
       throw new AppException(

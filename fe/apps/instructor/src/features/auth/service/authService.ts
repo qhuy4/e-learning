@@ -16,9 +16,9 @@ export interface ChangePasswordRequest {
 }
 
 export const authService = {
-    async login(data: LoginRequest): Promise<LoginResponse> {
+    async login(data: LoginRequest | { credential: string }): Promise<LoginResponse> {
         const response = await instructorApi.post<LoginResponse>(
-            "/auth/login",
+            "credential" in data ? "/auth/google" : "/auth/login",
             data,
         );
 

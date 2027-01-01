@@ -217,7 +217,9 @@ export default function InstructorActivatePage() {
               </>
             ) : (
               <p className="text-sm text-muted-foreground">
-                Tài khoản đã có mật khẩu. Nhấn kích hoạt để hoàn tất.
+                Nhấn kích hoạt để mở quyền giảng viên cho tài khoản PiEMind hiện có.
+                {import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() &&
+                  " Nếu bạn đã dùng Google, hãy đăng nhập lại bằng chính tài khoản Google đó."}
               </p>
             )}
 

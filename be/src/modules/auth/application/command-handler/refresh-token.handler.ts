@@ -7,12 +7,15 @@ import { RefreshSessionRepository } from '@/modules/auth/infrastructure/reposito
 import { TokenService } from '@/common/service/token.service';
 import { AppException } from '@/common/exception/app.exception';
 import { ErrorCode } from '@/common/enum/error-code.enum';
+import { UserRepository } from '@/modules/users/infrastructure/repository/user.repository';
+import { UserStatus } from '@/modules/users/domain/enum/user.status';
 
 @CommandHandler(RefreshTokenCommand)
 export class RefreshTokenHandler implements ICommandHandler<RefreshTokenCommand> {
   constructor(
     private readonly tokenService: TokenService,
     private readonly refreshSessionRepository: RefreshSessionRepository,
+    private readonly userRepository: UserRepository,
   ) {}
 
   async execute(command: RefreshTokenCommand): Promise<RefreshTokenResult> {
@@ -24,7 +27,16 @@ export class RefreshTokenHandler implements ICommandHandler<RefreshTokenCommand>
       throw new AppException(ErrorCode.UNAUTHORIZED, HttpStatus.UNAUTHORIZED);
     }
 
-    if (payload.type !== 'refresh') {
+    if (payload.type !== 'refresh' || !Number.isInteger(payload.sub)) {
+      throw new AppException(ErrorCode.UNAUTHORIZED, HttpStatus.UNAUTHORIZED);
+    }
+
+    const user = await this.userRepository.findById(payload.sub);
+    if (
+      !user ||
+      user.status !== UserStatus.ACTIVE ||
+      !command.allowedRoles.includes(user.role)
+    ) {
       throw new AppException(ErrorCode.UNAUTHORIZED, HttpStatus.UNAUTHORIZED);
     }
 
@@ -36,11 +48,9 @@ export class RefreshTokenHandler implements ICommandHandler<RefreshTokenCommand>
 
     const newTokenHash = this.tokenService.hashRefreshToken(newRefreshToken);
 
-     const newExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const newExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
     try {
-
-
       const session = await this.refreshSessionRepository.rotate(
         tokenHash,
         payload.sub,
